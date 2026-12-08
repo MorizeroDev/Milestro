@@ -1048,10 +1048,10 @@ namespace Milestro.Components
                 producer.ClearVisibleRange();
             }
 
-            producer.RebuildOutput(forceText: false);
-            ApplyProducerOutput(producer, force: true);
+            producer.RequestPreparation();
             SetVerticesDirty();
             SetMaterialDirty();
+            RefreshInlineImagePresentation(producer);
         }
 
         internal void SetFlowVisibleRange(bool visible, float localStartY, float localEndY)
@@ -1116,16 +1116,11 @@ namespace Milestro.Components
                 return;
             }
 
-            producer.RebuildOutput(forceText: false);
-            ApplyProducerOutput(producer, force: true);
-            DebugFlow("after rebuild " +
-                      $"flowVisible={flowVisible} flowRange=[{flowVisibleStartY:F3},{flowVisibleEndY:F3}] capacity={flowVisibleCapacityHeight:F3} " +
-                      $"texture={(Texture != null ? "set" : "null")} " +
-                      $"producerHasOutput={producer.HasOutput} producerOutput={producer.OutputWidth}x{producer.OutputHeight}");
             if (geometryChanged)
             {
                 SetVerticesDirty();
                 SetMaterialDirty();
+                RefreshInlineImagePresentation(producer);
             }
         }
 
@@ -1546,9 +1541,15 @@ namespace Milestro.Components
                 }
             }
 
+            producerCache.SetCanvasPresenter(this);
             ShowConfigurationComponent(producerCache);
             SetObservedProducer(producerCache);
             return producerCache;
+        }
+
+        protected override void RequestGlyphMeshPreparation()
+        {
+            ProducerComponent().RequestPreparation();
         }
 
         private bool ShouldForwardPointerScrollToParent()
@@ -1600,7 +1601,6 @@ namespace Milestro.Components
         {
             ClearLinkPresses();
             ClearHoveredLink(notify: true);
-            LayoutChanged?.Invoke();
         }
 
         private void ApplyProducerOutput(TextBlockRenderTextureProducer producer, bool force)
@@ -1619,6 +1619,7 @@ namespace Milestro.Components
                 }
 
                 observedOutputVersion = long.MinValue;
+                RefreshInlineImagePresentation(producer);
                 return;
             }
 
@@ -1627,6 +1628,7 @@ namespace Milestro.Components
             var outputUvRect = producer.OutputUvRect;
             if (!force && observedOutputVersion == outputVersion && Texture == outputTexture && UvRect == outputUvRect)
             {
+                RefreshInlineImagePresentation(producer);
                 return;
             }
 
@@ -1640,6 +1642,8 @@ namespace Milestro.Components
                 SetVerticesDirty();
                 SetMaterialDirty();
             }
+
+            RefreshInlineImagePresentation(producer);
         }
 
         private static void ShowConfigurationComponent(Component configurationComponent)

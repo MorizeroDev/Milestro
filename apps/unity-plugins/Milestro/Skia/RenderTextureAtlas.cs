@@ -112,6 +112,15 @@ namespace Milestro.Skia
         }
 #endif
 
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        internal static void ResetForSubsystemRegistration()
+        {
+            Shutdown();
+            FlushPages.Clear();
+            flushing = false;
+            SubmissionCount = 0;
+        }
+
         private static void Shutdown()
         {
             UnityEngine.Canvas.willRenderCanvases -= Flush;

@@ -558,6 +558,7 @@ namespace Milestro.Components
                 }
             }
 
+            producerCache.SetWorldSpaceConsumer();
             if (producerCache == m_ownedProducer)
             {
                 if (isActiveAndEnabled && !producerCache.enabled)

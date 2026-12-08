@@ -23,7 +23,9 @@ namespace Milestro.Tests
             target = new CountingRenderTarget();
             producer.DisposeRenderTarget();
             producer.renderTargetFactory = () => target;
+            producer.screenSpaceRasterization = false;
             root.SetActive(true);
+            Canvas.ForceUpdateCanvases();
         }
 
         [TearDown]

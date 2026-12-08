@@ -1,8 +1,9 @@
 using UnityEngine;
+using UnityEngine.EventSystems;
 
 namespace Milestro.Components.Internal
 {
-    public abstract class RenderTextureProducer : MonoBehaviour
+    public abstract class RenderTextureProducer : UIBehaviour
     {
         internal event System.Action? OutputChanged;
 

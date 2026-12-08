@@ -211,7 +211,7 @@ namespace Milestro.Components.Internal
                 targetDisplay,
                 rectTransform.localToWorldMatrix,
                 rootCanvas.transform.localToWorldMatrix,
-                eventCamera != null ? eventCamera.transform.localToWorldMatrix : Matrix4x4.identity,
+                eventCamera != null ? eventCamera.worldToCameraMatrix : Matrix4x4.identity,
                 eventCamera != null ? eventCamera.projectionMatrix : Matrix4x4.identity,
                 rootCanvas.pixelRect,
                 eventCamera != null ? eventCamera.pixelRect : default,
@@ -223,13 +223,17 @@ namespace Milestro.Components.Internal
 
         internal readonly struct RasterizationContext
         {
+            private const float ParallelPlaneEpsilon = 1e-5f;
+            private const float MinimumDepthEpsilon = 1e-5f;
+            private const float RelativeDepthEpsilon = 1e-4f;
+
             internal RasterizationContext(Canvas rootCanvas,
                 Camera? eventCamera,
                 RenderMode renderMode,
                 int targetDisplay,
                 Matrix4x4 rectToWorld,
                 Matrix4x4 canvasToWorld,
-                Matrix4x4 cameraToWorld,
+                Matrix4x4 worldToCamera,
                 Matrix4x4 cameraProjection,
                 Rect canvasPixelRect,
                 Rect cameraPixelRect,
@@ -243,7 +247,7 @@ namespace Milestro.Components.Internal
                 TargetDisplay = targetDisplay;
                 RectToWorld = rectToWorld;
                 CanvasToWorld = canvasToWorld;
-                CameraToWorld = cameraToWorld;
+                WorldToCamera = worldToCamera;
                 CameraProjection = cameraProjection;
                 CanvasPixelRect = canvasPixelRect;
                 CameraPixelRect = cameraPixelRect;
@@ -258,7 +262,7 @@ namespace Milestro.Components.Internal
             internal int TargetDisplay { get; }
             internal Matrix4x4 RectToWorld { get; }
             internal Matrix4x4 CanvasToWorld { get; }
-            internal Matrix4x4 CameraToWorld { get; }
+            internal Matrix4x4 WorldToCamera { get; }
             internal Matrix4x4 CameraProjection { get; }
             internal Rect CanvasPixelRect { get; }
             internal Rect CameraPixelRect { get; }
@@ -268,19 +272,74 @@ namespace Milestro.Components.Internal
 
             internal bool Matches(in RasterizationContext other)
             {
-                return RootCanvas == other.RootCanvas &&
-                       EventCamera == other.EventCamera &&
-                       RenderMode == other.RenderMode &&
-                       TargetDisplay == other.TargetDisplay &&
-                       RectToWorld == other.RectToWorld &&
-                       CanvasToWorld == other.CanvasToWorld &&
-                       CameraToWorld == other.CameraToWorld &&
-                       CameraProjection == other.CameraProjection &&
-                       CanvasPixelRect == other.CanvasPixelRect &&
-                       CameraPixelRect == other.CameraPixelRect &&
-                       CanvasScaleFactor == other.CanvasScaleFactor &&
-                       ScreenWidth == other.ScreenWidth &&
-                       ScreenHeight == other.ScreenHeight;
+                if (RootCanvas != other.RootCanvas ||
+                    EventCamera != other.EventCamera ||
+                    RenderMode != other.RenderMode ||
+                    TargetDisplay != other.TargetDisplay ||
+                    CameraProjection != other.CameraProjection ||
+                    CanvasPixelRect.size != other.CanvasPixelRect.size ||
+                    CameraPixelRect.size != other.CameraPixelRect.size ||
+                    CanvasScaleFactor != other.CanvasScaleFactor ||
+                    ScreenWidth != other.ScreenWidth ||
+                    ScreenHeight != other.ScreenHeight)
+                {
+                    return false;
+                }
+
+                if (RenderMode == RenderMode.ScreenSpaceOverlay ||
+                    EventCamera == null ||
+                    IsOrthographicProjection(CameraProjection))
+                {
+                    return LinearBasisMatches(RectToWorld, other.RectToWorld) &&
+                           LinearBasisMatches(CanvasToWorld, other.CanvasToWorld) &&
+                           LinearBasisMatches(WorldToCamera, other.WorldToCamera);
+                }
+
+                var rectToCamera = WorldToCamera * RectToWorld;
+                var otherRectToCamera = other.WorldToCamera * other.RectToWorld;
+                if (IsParallelToCameraPlane(rectToCamera) &&
+                    IsParallelToCameraPlane(otherRectToCamera) &&
+                    IsStandardPinholePerspective(CameraProjection))
+                {
+                    return LinearBasisMatches(rectToCamera, otherRectToCamera) &&
+                           CameraDepthMatches(rectToCamera.m23, otherRectToCamera.m23);
+                }
+
+                return rectToCamera == otherRectToCamera;
+            }
+
+            private static bool IsOrthographicProjection(in Matrix4x4 projection)
+            {
+                return Mathf.Approximately(projection.m30, 0f) &&
+                       Mathf.Approximately(projection.m31, 0f) &&
+                       Mathf.Approximately(projection.m32, 0f);
+            }
+
+            private static bool IsStandardPinholePerspective(in Matrix4x4 projection)
+            {
+                return Mathf.Approximately(projection.m30, 0f) &&
+                       Mathf.Approximately(projection.m31, 0f);
+            }
+
+            private static bool IsParallelToCameraPlane(in Matrix4x4 rectToCamera)
+            {
+                return Mathf.Abs(rectToCamera.m20) <= ParallelPlaneEpsilon &&
+                       Mathf.Abs(rectToCamera.m21) <= ParallelPlaneEpsilon;
+            }
+
+            private static bool CameraDepthMatches(float depth, float otherDepth)
+            {
+                var scale = Mathf.Max(Mathf.Abs(depth), Mathf.Abs(otherDepth));
+                return Mathf.Abs(depth - otherDepth) <= Mathf.Max(MinimumDepthEpsilon, scale * RelativeDepthEpsilon);
+            }
+
+            private static bool LinearBasisMatches(in Matrix4x4 lhs, in Matrix4x4 rhs)
+            {
+                return new Vector3(lhs.m00, lhs.m10, lhs.m20) == new Vector3(rhs.m00, rhs.m10, rhs.m20) &&
+                       new Vector3(lhs.m01, lhs.m11, lhs.m21) == new Vector3(rhs.m01, rhs.m11, rhs.m21) &&
+                       new Vector3(lhs.m02, lhs.m12, lhs.m22) == new Vector3(rhs.m02, rhs.m12, rhs.m22) &&
+                       new Vector4(lhs.m30, lhs.m31, lhs.m32, lhs.m33) ==
+                       new Vector4(rhs.m30, rhs.m31, rhs.m32, rhs.m33);
             }
         }
     }

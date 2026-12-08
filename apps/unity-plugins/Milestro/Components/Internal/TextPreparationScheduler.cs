@@ -90,7 +90,7 @@ namespace Milestro.Components.Internal
         }
     }
 
-    internal sealed class TextPreparationScheduler : ICanvasElement
+    internal sealed class TextPreparationScheduler : IClipper
     {
         private static readonly TextPreparationScheduler Instance = new TextPreparationScheduler();
         private static readonly TextPreparationQueue Queue = new TextPreparationQueue();
@@ -99,13 +99,10 @@ namespace Milestro.Components.Internal
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void Reset()
         {
-            UnityEngine.Canvas.preWillRenderCanvases -= RegisterLayoutPass;
-            CanvasUpdateRegistry.UnRegisterCanvasElementForRebuild(Instance);
+            ClipperRegistry.Unregister(Instance);
             Queue.Clear();
             registered = false;
         }
-
-        public Transform transform => null!;
 
         internal static void Request(ITextPreparationParticipant participant)
         {
@@ -117,11 +114,10 @@ namespace Milestro.Components.Internal
             Queue.Enqueue(participant);
             if (!registered)
             {
+                _ = CanvasUpdateRegistry.instance;
                 registered = true;
-                UnityEngine.Canvas.preWillRenderCanvases += RegisterLayoutPass;
+                ClipperRegistry.Register(Instance);
             }
-
-            RegisterLayoutPass();
         }
 
         internal static void Cancel(ITextPreparationParticipant participant)
@@ -129,17 +125,9 @@ namespace Milestro.Components.Internal
             Queue.Remove(participant);
         }
 
-        private static void RegisterLayoutPass()
+        public void PerformClipping()
         {
-            if (Queue.Count != 0 && !CanvasUpdateRegistry.IsRebuildingLayout())
-            {
-                CanvasUpdateRegistry.TryRegisterCanvasElementForLayoutRebuild(Instance);
-            }
-        }
-
-        public void Rebuild(CanvasUpdate executing)
-        {
-            if (executing != CanvasUpdate.PostLayout)
+            if (Queue.Count == 0)
             {
                 return;
             }
@@ -148,9 +136,5 @@ namespace Milestro.Components.Internal
             TextGlyphAtlas.Flush();
             RenderTextureAtlas.Flush();
         }
-
-        public void LayoutComplete() { }
-        public void GraphicUpdateComplete() { }
-        public bool IsDestroyed() => false;
     }
 }

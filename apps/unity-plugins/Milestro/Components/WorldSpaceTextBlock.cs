@@ -269,6 +269,7 @@ namespace Milestro.Components
                 }
             }
 
+            producerCache.SetWorldSpaceConsumer();
             ShowConfigurationComponent(producerCache);
 
             return producerCache;

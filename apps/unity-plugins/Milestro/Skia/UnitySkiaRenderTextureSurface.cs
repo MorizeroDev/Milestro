@@ -590,7 +590,7 @@ namespace Milestro.Skia
             };
         private static long nextSerial;
         private static long nextDirectBatchToken;
-        private static MilestroRenderEventLifetimePump lifetimePump;
+        private static MilestroRenderEventLifetimePump? lifetimePump;
 #if UNITY_EDITOR
         private static bool editorLifetimePumpRegistered;
 #endif
@@ -2487,6 +2487,32 @@ namespace Milestro.Skia
             if (firstException != null)
             {
                 ExceptionDispatchInfo.Capture(firstException).Throw();
+            }
+        }
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        internal static void ResetForSubsystemRegistration()
+        {
+            CollectCompletedEvents();
+#if UNITY_EDITOR
+            if (!HasPendingLifetimeWork())
+            {
+                EditorApplication.update -= CollectCompletedEventsFromEditorPump;
+                editorLifetimePumpRegistered = false;
+            }
+#endif
+            if (lifetimePump != null)
+            {
+                var pumpGameObject = lifetimePump.gameObject;
+                lifetimePump = null;
+                if (Application.isPlaying)
+                {
+                    UnityEngine.Object.Destroy(pumpGameObject);
+                }
+                else
+                {
+                    UnityEngine.Object.DestroyImmediate(pumpGameObject);
+                }
             }
         }
 

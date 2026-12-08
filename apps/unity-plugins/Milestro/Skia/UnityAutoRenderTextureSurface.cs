@@ -79,6 +79,13 @@ namespace Milestro.Skia
             return true;
         }
 
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        internal static void ResetForSubsystemRegistration()
+        {
+            cachedDeviceEpoch = 0;
+            cachedDeviceEpochFrame = int.MinValue;
+        }
+
         internal static ulong ReadCurrentDeviceEpoch()
         {
             var frame = Time.frameCount;

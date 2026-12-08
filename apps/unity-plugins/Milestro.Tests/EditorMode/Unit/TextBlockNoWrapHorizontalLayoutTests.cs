@@ -611,6 +611,8 @@ namespace Milestro.Tests
                 Assert.That(producer.scrollY, Is.EqualTo(13f));
 
                 InvokeNonPublic(producer, "OnEnable");
+                Assert.That(createCount, Is.EqualTo(1));
+                producer.RebuildOutput(forceText: false);
 
                 Assert.That(createCount, Is.EqualTo(2));
                 Assert.That(recreatedTarget.RebuildCalls, Is.EqualTo(1));

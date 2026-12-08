@@ -15,18 +15,6 @@ namespace Milestro.Components
             ProducerComponent().RefreshInlineImages();
         }
 
-        private void LateUpdate()
-        {
-            // Flow mode is driven by TextBlockLayoutElement, which presents images
-            // after publishing the visible range for the current frame.
-            if (flowModeActive)
-            {
-                return;
-            }
-
-            RefreshInlineImagePresentation();
-        }
-
         internal void RefreshInlineImagePresentation()
         {
             if (!isActiveAndEnabled)
@@ -34,13 +22,29 @@ namespace Milestro.Components
                 return;
             }
 
-            var producer = ProducerComponent();
-            producer.RebuildOutput(forceText: false);
-            ApplyProducerOutput(producer, force: false);
+            RefreshInlineImagePresentation(ProducerComponent());
+        }
+
+        internal void RefreshInlineImagePresentation(TextBlockRenderTextureProducer producer)
+        {
+            if (!isActiveAndEnabled)
+            {
+                return;
+            }
+
             if (producer.TryGetContentSnapshot(out var currentContent) &&
                 producer.TryGetInlineImageGeometrySnapshot(out var snapshot) &&
                 currentContent.ContentVersion == snapshot.ContentVersion)
             {
+                if (snapshot.Placeholders.Count == 0)
+                {
+                    if (inlineImageLayout != null || inlineImageViews.Count > 0)
+                    {
+                        HideInlineImages();
+                    }
+                    return;
+                }
+
                 var layout = InlineImageLayout.From(snapshot);
                 inlineImageLayout = layout;
                 PresentInlineImages(layout);
@@ -49,7 +53,7 @@ namespace Milestro.Components
 
             if (inlineImageLayout is { } cached)
             {
-                if (!ProducerComponent().TryGetContentSnapshot(out var content) ||
+                if (!producer.TryGetContentSnapshot(out var content) ||
                     content.ContentVersion == cached.ContentVersion)
                 {
                     PresentInlineImages(cached);
@@ -57,21 +61,29 @@ namespace Milestro.Components
                 }
             }
 
-            HideInlineImages();
+            if (inlineImageLayout != null || inlineImageViews.Count > 0)
+            {
+                HideInlineImages();
+            }
         }
 
         private void PresentInlineImages(InlineImageLayout layout)
         {
             var used = 0;
-            foreach (var item in layout.Placeholders)
+            var activatedAny = false;
+            var placeholders = layout.Placeholders;
+            for (var itemIndex = 0; itemIndex < placeholders.Count; ++itemIndex)
             {
+                var item = placeholders[itemIndex];
                 var style = item.Presentation;
                 var sprite = style?.Binding?.Sprite;
                 if (style == null || !sprite || !item.Visible || !style.Visible) continue;
+                var created = false;
                 if (used == inlineImageViews.Count)
                 {
                     var viewObject = new GameObject("Milestro Inline Image", typeof(RectTransform), typeof(CanvasRenderer), typeof(InlineImageGraphic));
                     viewObject.hideFlags = HideFlags.HideAndDontSave;
+                    viewObject.layer = gameObject.layer;
                     viewObject.transform.SetParent(transform, false);
                     var view = viewObject.GetComponent<InlineImageGraphic>();
                     view.raycastTarget = false;
@@ -81,19 +93,36 @@ namespace Milestro.Components
                     view.rectTransform.offsetMax = Vector2.zero;
                     view.rectTransform.pivot = rectTransform.pivot;
                     inlineImageViews.Add(view);
+                    created = true;
                 }
                 var graphic = inlineImageViews[used++];
+                var wasActive = graphic.gameObject.activeSelf;
+                var becameMaskable = !graphic.maskable && maskable;
+                graphic.gameObject.layer = gameObject.layer;
+                graphic.rectTransform.pivot = rectTransform.pivot;
+                graphic.maskable = maskable;
                 var outputRect = OffsetRect(ScaleRect(item.Rect, layout.FitScale), layout.PaintPosition);
                 var box = OutputRectToLocal(outputRect, layout.VisibleOutputSize);
                 var clip = OutputRectToLocal(layout.ClipRect, layout.VisibleOutputSize);
                 var pixelsToLocal = layout.FitScale * GetPixelAdjustedRect().width / Mathf.Max(1, layout.VisibleOutputSize.x);
                 graphic.Present(sprite!, box, clip, style, pixelsToLocal);
-                graphic.gameObject.SetActive(true);
+                if (!wasActive)
+                {
+                    graphic.gameObject.SetActive(true);
+                }
+                if ((created || !wasActive || becameMaskable) && graphic.maskable)
+                {
+                    activatedAny = true;
+                }
             }
             for (var index = used; index < inlineImageViews.Count; ++index)
             {
                 inlineImageViews[index].Clear();
                 inlineImageViews[index].gameObject.SetActive(false);
+            }
+            if (activatedAny)
+            {
+                RefreshParentRectMasks();
             }
         }
 

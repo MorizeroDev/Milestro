@@ -203,6 +203,7 @@ namespace Milestro.Tests
             producer.content = content;
             var textBlock = child.AddComponent<TextBlock>();
             root.SetActive(true);
+            Canvas.ForceUpdateCanvases();
             return textBlock;
         }
 

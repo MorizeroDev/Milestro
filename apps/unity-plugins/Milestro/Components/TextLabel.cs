@@ -1,7 +1,10 @@
 using System;
+using System.Collections.Generic;
 using Milestro.Components.Internal;
+using Milestro.Configuration;
 using Milestro.Model;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.UI;
 
 namespace Milestro.Components
@@ -12,7 +15,7 @@ namespace Milestro.Components
     [RequireComponent(typeof(RawImage))]
     [RequireComponent(typeof(TextLabelRenderTextureProducer))]
     [AddComponentMenu("Milestro/Text Label")]
-    public sealed class TextLabel : MonoBehaviour, IClipper
+    public sealed class TextLabel : UIBehaviour, IClippable
     {
         [NonSerialized] private RawImage image;
         [NonSerialized] private TextLabelRenderTextureProducer producer;
@@ -20,16 +23,30 @@ namespace Milestro.Components
         internal long ObservedOutputVersion => observedOutputVersion;
         [NonSerialized] private TextGlyphMeshGraphic? glyphGraphic;
         [NonSerialized] private bool observedGlyphMeshCapability;
-        [NonSerialized] private bool outputApplyDeferred;
-        [NonSerialized] private bool deferredForceApply;
-        [NonSerialized] private bool clipperRegistered;
-        [NonSerialized] private bool applyingDeferredOutput;
+        [NonSerialized] private bool hasObservedGlyphMeshCapability;
+        [NonSerialized] private readonly List<RectMask2D> ancestorRectMasks = new List<RectMask2D>();
+        [NonSerialized] private bool ancestorRectMasksDirty = true;
+        [NonSerialized] private Mask? selfMaskCache;
+        [NonSerialized] private RectMask2D? selfRectMaskCache;
+        [NonSerialized] private bool selfMasksValid;
+        [NonSerialized] private bool hadSelfMask;
+        [NonSerialized] private bool hadSelfRectMask;
+#if UNITY_2022_2_OR_NEWER
+        [NonSerialized] private int observedSelfComponentCount = -1;
+#endif
 
-        internal bool SupportsGlyphMesh => !Image.raycastTarget && GetComponent<Mask>() == null &&
-            GetComponent<RectMask2D>() == null &&
+        private bool IsGlyphMeshActiveOrEnabled =>
+            MilestroConfiguration.Configuration?.RenderSurface?.EnableTextGlyphMesh == true ||
+            (glyphGraphic != null && glyphGraphic.enabled) ||
+            (producer != null && producer.GlyphMeshOutput != null);
+
+        internal bool SupportsGlyphMesh => !Image.raycastTarget && !HasSelfMask() &&
             (Image.material == Image.defaultMaterial || TextTextureMaterial.IsOwned(Image.material)) && Image.color.a >= 1f &&
             Image.canvasRenderer.GetAlpha() >= 1f && Image.canvasRenderer.GetInheritedAlpha() >= 1f &&
-            !TextGlyphPresentationSupport.HasSoftRectMask(Image);
+            !TextGlyphPresentationSupport.HasSoftRectMask(Image,
+                ancestorRectMasks,
+                ref ancestorRectMasksDirty,
+                isActiveAndEnabled);
 
         public string Text
         {
@@ -109,28 +126,43 @@ namespace Milestro.Components
                     producer = GetComponent<TextLabelRenderTextureProducer>();
                 }
 
-                return producer;
+                if (producer != null)
+                {
+                    producer.SetCanvasPresenter(this);
+                }
+
+                return producer!;
             }
         }
 
-        private void OnEnable()
+        protected override void OnEnable()
         {
+            base.OnEnable();
+            ancestorRectMasksDirty = true;
+            selfMasksValid = false;
             EnsureTextureMaterial();
             observedOutputVersion = long.MinValue;
-            observedGlyphMeshCapability = SupportsGlyphMesh;
+            if (IsGlyphMeshActiveOrEnabled)
+            {
+                observedGlyphMeshCapability = SupportsGlyphMesh;
+                hasObservedGlyphMeshCapability = true;
+            }
+            else
+            {
+                hasObservedGlyphMeshCapability = false;
+            }
             UnityEngine.Canvas.preWillRenderCanvases += SynchronizeGlyphPresentation;
             Producer.OutputChanged += OnProducerOutputChanged;
             Producer.RequestPreparation();
             ApplyProducerOutput(force: true);
         }
 
-        private void OnDisable()
+        protected override void OnDisable()
         {
             UnityEngine.Canvas.preWillRenderCanvases -= SynchronizeGlyphPresentation;
-            ClipperRegistry.Unregister(this);
-            clipperRegistered = false;
-            outputApplyDeferred = false;
-            deferredForceApply = false;
+            ancestorRectMasksDirty = true;
+            selfMasksValid = false;
+            hasObservedGlyphMeshCapability = false;
             if (glyphGraphic != null)
             {
                 glyphGraphic.SetOutput(null, Color.white);
@@ -149,6 +181,70 @@ namespace Milestro.Components
             }
 
             observedOutputVersion = long.MinValue;
+            base.OnDisable();
+        }
+
+        protected override void OnTransformParentChanged()
+        {
+            base.OnTransformParentChanged();
+            ancestorRectMasksDirty = true;
+        }
+
+        protected override void OnCanvasHierarchyChanged()
+        {
+            base.OnCanvasHierarchyChanged();
+            ancestorRectMasksDirty = true;
+        }
+
+#if UNITY_EDITOR
+        protected override void OnValidate()
+        {
+            base.OnValidate();
+            ancestorRectMasksDirty = true;
+            selfMasksValid = false;
+        }
+#endif
+
+        RectTransform IClippable.rectTransform => (RectTransform)transform;
+
+        void IClippable.RecalculateClipping()
+        {
+            ancestorRectMasksDirty = true;
+        }
+
+        void IClippable.Cull(Rect clipRect, bool validRect)
+        {
+        }
+
+        void IClippable.SetClipRect(Rect value, bool validRect)
+        {
+        }
+
+        void IClippable.SetClipSoftness(Vector2 clipSoftness)
+        {
+        }
+
+        private bool HasSelfMask()
+        {
+#if UNITY_2022_2_OR_NEWER
+            var componentCount = gameObject.GetComponentCount();
+            if (!selfMasksValid ||
+                observedSelfComponentCount != componentCount ||
+                (hadSelfMask && selfMaskCache == null) ||
+                (hadSelfRectMask && selfRectMaskCache == null))
+            {
+                observedSelfComponentCount = componentCount;
+                TryGetComponent(out selfMaskCache);
+                TryGetComponent(out selfRectMaskCache);
+                hadSelfMask = (object?)selfMaskCache != null;
+                hadSelfRectMask = (object?)selfRectMaskCache != null;
+                selfMasksValid = isActiveAndEnabled;
+            }
+
+            return Image.isMaskingGraphic || selfMaskCache != null || selfRectMaskCache != null;
+#else
+            return Image.isMaskingGraphic || TryGetComponent<Mask>(out _) || TryGetComponent<RectMask2D>(out _);
+#endif
         }
 
         private void OnProducerOutputChanged()
@@ -162,16 +258,19 @@ namespace Milestro.Components
         private void SynchronizeGlyphPresentation()
         {
             EnsureTextureMaterial();
-            if (clipperRegistered && !outputApplyDeferred && !applyingDeferredOutput)
+            if (IsGlyphMeshActiveOrEnabled)
             {
-                ClipperRegistry.Unregister(this);
-                clipperRegistered = false;
+                var capability = SupportsGlyphMesh;
+                if (!hasObservedGlyphMeshCapability || observedGlyphMeshCapability != capability)
+                {
+                    hasObservedGlyphMeshCapability = true;
+                    observedGlyphMeshCapability = capability;
+                    Producer.RequestPreparation();
+                }
             }
-            var capability = SupportsGlyphMesh;
-            if (observedGlyphMeshCapability != capability)
+            else
             {
-                observedGlyphMeshCapability = capability;
-                Producer.RequestPreparation();
+                hasObservedGlyphMeshCapability = false;
             }
             if (glyphGraphic == null || !glyphGraphic.enabled)
             {
@@ -193,44 +292,31 @@ namespace Milestro.Components
             }
         }
 
-        private void OnDestroy()
+        protected override void OnDestroy()
         {
-            if (glyphGraphic == null)
+            if (glyphGraphic != null)
             {
-                return;
+                glyphGraphic.SetOutput(null, Color.white);
+                if (Application.isPlaying)
+                {
+                    Destroy(glyphGraphic.gameObject);
+                }
+                else
+                {
+                    DestroyImmediate(glyphGraphic.gameObject);
+                }
             }
-            glyphGraphic.SetOutput(null, Color.white);
-            if (Application.isPlaying)
-            {
-                Destroy(glyphGraphic.gameObject);
-            }
-            else
-            {
-                DestroyImmediate(glyphGraphic.gameObject);
-            }
+            base.OnDestroy();
         }
 
         private void ApplyProducerOutput(bool force)
         {
-            if (CanvasUpdateRegistry.IsRebuildingLayout() || CanvasUpdateRegistry.IsRebuildingGraphics())
-            {
-                outputApplyDeferred = true;
-                deferredForceApply |= force;
-                if (!clipperRegistered)
-                {
-                    ClipperRegistry.Register(this);
-                    clipperRegistered = true;
-                }
-                return;
-            }
-            force |= deferredForceApply;
-            outputApplyDeferred = false;
-            deferredForceApply = false;
             var target = Producer;
             var outputImage = Image;
             var glyphOutput = target.GlyphMeshOutput;
             if (glyphOutput?.IsValid == true && target.HasOutput)
             {
+                var activatedGlyphGraphic = false;
                 if (glyphGraphic == null)
                 {
                     var child = new GameObject("Milestro Glyph Mesh", typeof(RectTransform),
@@ -247,12 +333,23 @@ namespace Milestro.Components
                     childRect.offsetMax = Vector2.zero;
                     glyphGraphic = child.GetComponent<TextGlyphMeshGraphic>();
                     glyphGraphic.raycastTarget = false;
+                    activatedGlyphGraphic = true;
                 }
-                glyphGraphic.enabled = true;
+                else if (!glyphGraphic.enabled)
+                {
+                    glyphGraphic.enabled = true;
+                    activatedGlyphGraphic = true;
+                }
+
                 glyphGraphic.SetOutput(glyphOutput.Output, outputImage.color);
+                var becameMaskable = !glyphGraphic.maskable && outputImage.maskable;
                 SynchronizeGlyphPresentation();
                 outputImage.enabled = false;
                 outputImage.texture = null;
+                if ((activatedGlyphGraphic || becameMaskable) && glyphGraphic.maskable)
+                {
+                    RefreshParentRectMasks();
+                }
                 observedOutputVersion = target.OutputVersion;
                 return;
             }
@@ -274,7 +371,12 @@ namespace Milestro.Components
                 return;
             }
 
+            var activatedOutputImage = !outputImage.enabled;
             outputImage.enabled = true;
+            if (activatedOutputImage && outputImage.maskable)
+            {
+                RefreshParentRectMasks();
+            }
             if (!force &&
                 observedOutputVersion == target.OutputVersion &&
                 outputImage.texture == target.OutputTexture &&
@@ -288,39 +390,18 @@ namespace Milestro.Components
             observedOutputVersion = target.OutputVersion;
         }
 
-        public void PerformClipping()
-        {
-            if (!outputApplyDeferred || !isActiveAndEnabled)
-            {
-                return;
-            }
-            var force = deferredForceApply;
-            outputApplyDeferred = false;
-            deferredForceApply = false;
-            applyingDeferredOutput = true;
-            try
-            {
-                ApplyProducerOutput(force);
-                RefreshParentRectMasks();
-            }
-            finally
-            {
-                applyingDeferredOutput = false;
-            }
-        }
-
         private void RefreshParentRectMasks()
         {
-            var ancestor = glyphGraphic != null && glyphGraphic.enabled ? transform : transform.parent;
-            while (ancestor != null)
+            _ = HasSelfMask();
+            if (selfRectMaskCache != null && selfRectMaskCache.isActiveAndEnabled)
             {
-                var mask = ancestor.GetComponent<RectMask2D>();
-                if (mask != null && mask.isActiveAndEnabled)
-                {
-                    mask.PerformClipping();
-                }
-                ancestor = ancestor.parent;
+                selfRectMaskCache.PerformClipping();
             }
+
+            TextGlyphPresentationSupport.PerformAncestorRectMaskClipping(transform,
+                ancestorRectMasks,
+                ref ancestorRectMasksDirty,
+                isActiveAndEnabled);
         }
     }
 }

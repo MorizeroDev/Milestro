@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using Milestro.Configuration;
 using Milestro.Model;
 using Milestro.Skia;
 using UnityEngine;
@@ -15,10 +17,20 @@ namespace Milestro.Components.Internal
         [NonSerialized] private bool warnedSiblingGraphic;
         [NonSerialized] private TextGlyphMeshOutput? glyphMeshOutput;
         [NonSerialized] private bool observedGlyphMeshCapability;
+        [NonSerialized] private bool hasObservedGlyphMeshCapability;
+        [NonSerialized] private readonly List<RectMask2D> ancestorRectMasks = new List<RectMask2D>();
+        [NonSerialized] private bool ancestorRectMasksDirty = true;
+
+        private bool IsGlyphMeshActiveOrEnabled =>
+            MilestroConfiguration.Configuration?.RenderSurface?.EnableTextGlyphMesh == true ||
+            glyphMeshOutput != null;
 
         internal bool SupportsGlyphMeshPresentation => !m_enableColorGradient && base.material == defaultMaterial &&
             color.a >= 1f && canvasRenderer.GetAlpha() >= 1f && canvasRenderer.GetInheritedAlpha() >= 1f &&
-            !TextGlyphPresentationSupport.HasSoftRectMask(this);
+            !TextGlyphPresentationSupport.HasSoftRectMask(this,
+                ancestorRectMasks,
+                ref ancestorRectMasksDirty,
+                isActiveAndEnabled);
 
         internal void SetGlyphMeshOutput(TextGlyphMeshOutput? output)
         {
@@ -153,26 +165,84 @@ namespace Milestro.Components.Internal
         {
             EnsureInitializedGraphicColor();
             WarnSiblingGraphics();
+            ancestorRectMasksDirty = true;
             base.OnEnable();
-            observedGlyphMeshCapability = SupportsGlyphMeshPresentation;
+            if (IsGlyphMeshActiveOrEnabled)
+            {
+                observedGlyphMeshCapability = SupportsGlyphMeshPresentation;
+                hasObservedGlyphMeshCapability = true;
+            }
+            else
+            {
+                hasObservedGlyphMeshCapability = false;
+            }
             UnityEngine.Canvas.preWillRenderCanvases += RefreshGlyphMeshCapability;
         }
 
         protected override void OnDisable()
         {
             UnityEngine.Canvas.preWillRenderCanvases -= RefreshGlyphMeshCapability;
+            ancestorRectMasksDirty = true;
+            hasObservedGlyphMeshCapability = false;
             base.OnDisable();
+        }
+
+        protected override void OnTransformParentChanged()
+        {
+            ancestorRectMasksDirty = true;
+            base.OnTransformParentChanged();
+        }
+
+        protected override void OnCanvasHierarchyChanged()
+        {
+            ancestorRectMasksDirty = true;
+            base.OnCanvasHierarchyChanged();
+        }
+
+        public override void RecalculateClipping()
+        {
+            ancestorRectMasksDirty = true;
+            base.RecalculateClipping();
+        }
+
+        public override void RecalculateMasking()
+        {
+            ancestorRectMasksDirty = true;
+            base.RecalculateMasking();
+        }
+
+        protected virtual void RequestGlyphMeshPreparation()
+        {
+        }
+
+        protected void RefreshParentRectMasks()
+        {
+            if (TryGetComponent<RectMask2D>(out var selfRectMask) && selfRectMask.isActiveAndEnabled)
+            {
+                selfRectMask.PerformClipping();
+            }
+
+            TextGlyphPresentationSupport.PerformAncestorRectMaskClipping(transform,
+                ancestorRectMasks,
+                ref ancestorRectMasksDirty,
+                isActiveAndEnabled);
         }
 
         private void RefreshGlyphMeshCapability()
         {
+            if (!IsGlyphMeshActiveOrEnabled)
+            {
+                hasObservedGlyphMeshCapability = false;
+                return;
+            }
             var capability = SupportsGlyphMeshPresentation;
-            if (observedGlyphMeshCapability == capability)
+            if (hasObservedGlyphMeshCapability && observedGlyphMeshCapability == capability)
             {
                 return;
             }
+            hasObservedGlyphMeshCapability = true;
             observedGlyphMeshCapability = capability;
-            GetComponent<TextBlockRenderTextureProducer>()?.RequestPreparation();
+            RequestGlyphMeshPreparation();
         }
 
         protected override void OnPopulateMesh(VertexHelper vh)

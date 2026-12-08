@@ -1,3 +1,4 @@
+using Milestro.Configuration;
 using Milestro.Skia;
 
 namespace Milestro.Components.Internal
@@ -17,11 +18,19 @@ namespace Milestro.Components.Internal
 
         private void UpdateGlyphMeshPresentationCapability()
         {
-            if (renderTarget is TextBlockRenderTarget target)
+            if (renderTarget is not TextBlockRenderTarget target)
             {
-                var graphic = GetComponent<TextBlock>();
-                target.SetGlyphMeshPresentationAllowed(graphic != null && graphic.SupportsGlyphMeshPresentation);
+                return;
             }
+
+            var glyphMeshEnabled = MilestroConfiguration.Configuration?.RenderSurface?.EnableTextGlyphMesh == true;
+            if (!glyphMeshEnabled && target.GlyphMeshOutput == null)
+            {
+                return;
+            }
+
+            var graphic = CanvasPresenterComponent();
+            target.SetGlyphMeshPresentationAllowed(graphic != null && graphic.SupportsGlyphMeshPresentation);
         }
     }
 }

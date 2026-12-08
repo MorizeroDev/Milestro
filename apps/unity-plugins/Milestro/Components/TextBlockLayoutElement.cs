@@ -12,6 +12,7 @@ namespace Milestro.Components
     // Resolve the visible range after that so text and images use the same frame.
     [DefaultExecutionOrder(1000)]
     [DisallowMultipleComponent]
+    [ExecuteAlways]
     [RequireComponent(typeof(RectTransform), typeof(TextBlock))]
     [AddComponentMenu("Milestro/Text Block Layout Element")]
     public class TextBlockLayoutElement : UIBehaviour, ILayoutElement
@@ -30,6 +31,7 @@ namespace Milestro.Components
 #endif
 
         [NonSerialized] private TextBlock? textBlockCache;
+        [NonSerialized] private TextBlockRenderTextureProducer? producerCache;
         [NonSerialized] private TextBlockRenderTextureProducer? observedProducer;
         [NonSerialized] private bool subscribed;
         [NonSerialized] private bool hasHorizontalMeasurement;
@@ -138,13 +140,14 @@ namespace Milestro.Components
         {
             base.OnEnable();
             NormalizeModes();
-            Subscribe();
             var textBlock = TextBlockComponent();
             textBlock?.EnsureLayoutProducerObserved();
+            Subscribe();
 #if MILESTRO_FLOW_TEXTBLOCK_DEBUG
             textBlock?.SetFlowDiagnosticsEnabled(m_debugFlowVisibleRange);
 #endif
             UpdateFlowMode();
+            UpdateVisibleRange();
             SetLayoutDirty();
         }
 
@@ -154,6 +157,12 @@ namespace Milestro.Components
             Unsubscribe();
             SetLayoutDirty(requireActive: false);
             base.OnDisable();
+        }
+
+        protected override void OnDestroy()
+        {
+            producerCache?.ClearLayoutElement(this);
+            base.OnDestroy();
         }
 
 #if UNITY_EDITOR
@@ -173,12 +182,22 @@ namespace Milestro.Components
             // an exposed preferred size.
             hasHorizontalMeasurement = false;
             hasVerticalMeasurement = false;
+            UpdateVisibleRange();
         }
 
         protected override void OnTransformParentChanged()
         {
             base.OnTransformParentChanged();
             scrollRectCache = null;
+            UpdateVisibleRange();
+            SetLayoutDirty();
+        }
+
+        protected override void OnCanvasHierarchyChanged()
+        {
+            base.OnCanvasHierarchyChanged();
+            scrollRectCache = null;
+            UpdateVisibleRange();
             SetLayoutDirty();
         }
 
@@ -256,12 +275,17 @@ namespace Milestro.Components
             }
         }
 
-        private static bool TryResolveMeasurement(TextBlock textBlock,
+        private bool TryResolveMeasurement(TextBlock textBlock,
             bool assignedWidth,
             out TextSizingResult measurement)
         {
             textBlock.EnsureLayoutProducerObserved();
-            var producer = textBlock.GetComponent<TextBlockRenderTextureProducer>();
+            var producer = ProducerComponent();
+            if (producer == null)
+            {
+                measurement = default;
+                return false;
+            }
             measurement = assignedWidth ? producer.ResolveSizingAtLayoutWidth() : producer.ResolveSizing();
             return true;
         }
@@ -276,10 +300,22 @@ namespace Milestro.Components
             return textBlockCache;
         }
 
+        private TextBlockRenderTextureProducer? ProducerComponent()
+        {
+            if (producerCache == null)
+            {
+                producerCache = GetComponent<TextBlockRenderTextureProducer>();
+            }
+
+            return producerCache;
+        }
+
         private void Subscribe()
         {
             var textBlock = TextBlockComponent();
-            var producer = GetComponent<TextBlockRenderTextureProducer>();
+            textBlock?.EnsureLayoutProducerObserved();
+            var producer = ProducerComponent();
+            producer?.SetLayoutElement(this);
             if (!subscribed)
             {
                 if (textBlock != null)
@@ -332,23 +368,23 @@ namespace Milestro.Components
         private void OnTextBlockLayoutChanged()
         {
             UpdateFlowMode();
+            UpdateVisibleRange();
             SetLayoutDirty();
         }
 
-        internal void NotifyProducerConfigurationChanged()
+        internal void NotifyDependentAxisDimensionChanged()
         {
             if (!isActiveAndEnabled)
             {
                 return;
             }
 
-            UpdateFlowMode();
             SetLayoutDirty();
         }
 
         private bool IsVerticalRequested()
         {
-            var producer = GetComponent<TextBlockRenderTextureProducer>();
+            var producer = ProducerComponent();
             return producer != null && producer.paragraphStyle != null &&
                    producer.paragraphStyle.writingMode == WritingMode.VerticalRl;
         }
@@ -387,12 +423,10 @@ namespace Milestro.Components
             {
                 DebugFlow("resolve failed: no RectTransform");
                 textBlock.SetFlowVisibleRange(false, 0f, 0f, 0f);
-                textBlock.RefreshInlineImagePresentation();
                 return;
             }
 
             textBlock.SetFlowVisibleRange(visible, localStartY, localEndY, visibleCapacityHeight);
-            textBlock.RefreshInlineImagePresentation();
         }
 
         private bool TryResolveVisibleRange(out bool visible,
@@ -519,7 +553,7 @@ namespace Milestro.Components
 
         private void InvalidateProducerSizing()
         {
-            GetComponent<TextBlockRenderTextureProducer>()?.InvalidateSizing();
+            ProducerComponent()?.InvalidateSizing();
         }
 
         private void NormalizeModes()

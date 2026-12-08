@@ -2290,6 +2290,7 @@ namespace Milestro.Components.Internal
             {
                 var rect = default(Rect);
                 var visible = false;
+                var hasBox = false;
                 for (var index = 0; index < paragraphs.Count; ++index)
                 {
                     var start = blockStartsUtf16[index];
@@ -2308,10 +2309,11 @@ namespace Milestro.Components.Internal
                     rect = new Rect(boxes[0].position + offset, boxes[0].size);
                     var outputRect = new Rect(rect.position * fitScale + paintPosition, rect.size * fitScale);
                     visible = outputRect.Overlaps(clipRect);
+                    hasBox = true;
                     break;
                 }
                 var outerRect = rect;
-                if (annotation.Presentation is { } presentation)
+                if (hasBox && annotation.Presentation is { } presentation)
                 {
                     rect = new Rect(rect.position + presentation.ContentRect.position, presentation.ContentRect.size);
                     visible &= presentation.Visible;

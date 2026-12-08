@@ -7,17 +7,22 @@ using Milestro.Util;
 using UnityEditor;
 #endif
 using UnityEngine;
+using UnityEngine.UI;
 using Canvas = UnityEngine.Canvas;
 
 namespace Milestro.Components.Internal
 {
     [DisallowMultipleComponent]
+    [ExecuteAlways]
     [AddComponentMenu("Milestro/Internal/Text Block Render Texture Producer")]
     public partial class TextBlockRenderTextureProducer : RenderTextureProducer, ITextIntrinsicMeasurement,
         ITextPreparationParticipant
     {
         [NonSerialized] private bool worldSpaceConsumer;
         [NonSerialized] private Milestro.Components.TextBlock? canvasPresenter;
+        [NonSerialized] private bool canvasPresenterLookupAttempted;
+        [NonSerialized] private Milestro.Components.TextBlockLayoutElement? layoutElementCache;
+        [NonSerialized] private bool layoutElementLookupAttempted;
         [NonSerialized] private bool preparationForceText;
         internal readonly Milestro.ResourceManagement.InlineImageSession InlineImages = new Milestro.ResourceManagement.InlineImageSession();
 
@@ -63,7 +68,15 @@ namespace Milestro.Components.Internal
         [NonSerialized] private readonly Vector3[] worldCorners = new Vector3[4];
         [NonSerialized] private Canvas? canvasCache;
         [NonSerialized] private bool canvasLookupAttempted;
-        [NonSerialized] private int canvasLookupRetryFrame;
+        [NonSerialized] private Canvas? inactiveOrActiveCanvasCache;
+        [NonSerialized] private bool inactiveCanvasLookupAttempted;
+        [NonSerialized] private RectTransform? observedParentRectTransform;
+        [NonSerialized] private LayoutGroup? parentLayoutGroupCache;
+        [NonSerialized] private bool parentLayoutGroupLookupAttempted;
+        [NonSerialized] private bool hadParentLayoutGroup;
+#if UNITY_2022_2_OR_NEWER
+        [NonSerialized] private int observedParentComponentCount = -1;
+#endif
         [NonSerialized] private ScreenSpaceRasterMetrics.RasterizationContext rasterContextCache;
         [NonSerialized] private float rasterDesiredScaleCache = 1f;
         [NonSerialized] private bool rasterContextValid;
@@ -71,7 +84,6 @@ namespace Milestro.Components.Internal
         [NonSerialized] private TextBlockIntrinsicMeasurement? intrinsicMeasurement;
         [NonSerialized] private TextBlockIntrinsicMeasurement? horizontalFallbackMeasurement;
         [NonSerialized] private TextBlockVerticalIntrinsicMeasurement? verticalMeasurement;
-        [NonSerialized] private TextSizingResult? lastSizing;
         [NonSerialized] private Exception? m_lastLayoutError;
         [NonSerialized] private bool m_hasObservedMargin;
         [NonSerialized] private MarginValue m_observedMarginLeft;
@@ -121,7 +133,7 @@ namespace Milestro.Components.Internal
         private TextSizingResult ResolveSizing(float? assignedWidth, out bool usesVerticalSizing)
         {
             var rect = RectTransformComponent();
-            var layout = GetComponent<TextBlockLayoutElement>();
+            var layout = LayoutElementComponent();
             var widthMode = layout != null && layout.isActiveAndEnabled ? layout.widthMode : TextWidthMode.Fixed;
             var heightMode = layout != null && layout.isActiveAndEnabled ? layout.heightMode : TextHeightMode.Fixed;
             var size = rect != null ? rect.rect.size : Vector2.zero;
@@ -247,11 +259,11 @@ namespace Milestro.Components.Internal
         private MarginResolveContext ResolveVerticalMarginContext(float fontSize,
             RectTransform? rect)
         {
-            var hasContainer = TextSizingBounds.TryGetContainingBlockWidth(rect!, out var cbWidth);
+            var hasContainer = TryResolveContainingBlockWidth(rect, out var cbWidth);
             var viewportWidth = 0f;
             var viewportHeight = 0f;
             var hasViewport = false;
-            var canvas = CanvasComponent() ?? GetComponentInParent<Canvas>(true);
+            var canvas = ResolveCanvasIncludingInactive();
             var root = canvas != null ? canvas.rootCanvas : null;
             if (root != null)
             {
@@ -273,6 +285,42 @@ namespace Milestro.Components.Internal
                 viewportHeight,
                 hasContainer,
                 hasViewport);
+        }
+
+        private bool TryResolveContainingBlockWidth(RectTransform? rect, out float width)
+        {
+            width = 0f;
+            var parent = rect != null ? rect.parent as RectTransform : null;
+            if (parent == null || !FloatUtil.IsFinite(parent.rect.width))
+            {
+                return false;
+            }
+
+            width = Mathf.Max(0f, parent.rect.width);
+#if UNITY_2022_2_OR_NEWER
+            var parentComponentCount = parent.gameObject.GetComponentCount();
+            if (!ReferenceEquals(parent, observedParentRectTransform) ||
+                !parentLayoutGroupLookupAttempted ||
+                observedParentComponentCount != parentComponentCount ||
+                (hadParentLayoutGroup && parentLayoutGroupCache == null))
+            {
+                observedParentRectTransform = parent;
+                observedParentComponentCount = parentComponentCount;
+                parentLayoutGroupCache = parent.GetComponent<LayoutGroup>();
+                hadParentLayoutGroup = (object?)parentLayoutGroupCache != null;
+                parentLayoutGroupLookupAttempted = true;
+            }
+
+            var group = parentLayoutGroupCache;
+#else
+            var group = parent.GetComponent<LayoutGroup>();
+#endif
+            if (group != null && group.isActiveAndEnabled)
+            {
+                width = Mathf.Max(0f, width - group.padding.horizontal);
+            }
+
+            return true;
         }
 
         internal void InvalidateSizing()
@@ -622,22 +670,38 @@ namespace Milestro.Components.Internal
             return true;
         }
 
-        protected virtual void OnEnable()
+        protected override void OnEnable()
         {
+            base.OnEnable();
+            HookStyleModels();
             canvasPresenter = GetComponent<Milestro.Components.TextBlock>();
+            canvasPresenterLookupAttempted = true;
+            if (layoutElementCache == null)
+            {
+                layoutElementLookupAttempted = false;
+            }
             rectTransformCache = GetComponent<RectTransform>();
             CaptureObservedRectSize();
             worldSpaceConsumer = GetComponent<Milestro.Components.WorldSpaceTextBlock>() != null;
+            ResetRasterizationContext();
             if (worldSpaceConsumer)
             {
                 m_screenSpaceRasterization = false;
+                RebuildResources(forceText: true);
+                return;
             }
 
-            ResetRasterizationContext();
-            RebuildResources(forceText: true);
+            renderTarget?.MarkContentChanged();
+            RequestPreparation(forceText: true);
+#if UNITY_EDITOR
+            if (!Application.isPlaying)
+            {
+                QueueEditorRebuild();
+            }
+#endif
         }
 
-        protected virtual void OnDisable()
+        protected override void OnDisable()
         {
             InlineImages.Dispose();
             TextPreparationScheduler.Cancel(this);
@@ -653,14 +717,134 @@ namespace Milestro.Components.Internal
             m_hasObservedVerticalMarginContext = false;
             m_hasObservedRectSize = false;
             ResetRasterizationContext();
+            base.OnDisable();
         }
 
-        private void OnTransformParentChanged()
+        protected override void OnDestroy()
         {
-            canvasCache = null;
-            canvasLookupAttempted = false;
-            rasterContextValid = false;
+            InlineImages.Dispose();
+            TextPreparationScheduler.Cancel(this);
+            preparationForceText = false;
+            DisposeRenderTarget();
+            intrinsicMeasurement?.Dispose();
+            intrinsicMeasurement = null;
+            horizontalFallbackMeasurement?.Dispose();
+            horizontalFallbackMeasurement = null;
+            verticalMeasurement?.Dispose();
+            verticalMeasurement = null;
+            if (m_paragraphStyle != null)
+            {
+                m_paragraphStyle.Changed -= MarkPropertiesChanged;
+            }
+            if (m_textStyle != null)
+            {
+                m_textStyle.Changed -= MarkPropertiesChanged;
+            }
+            base.OnDestroy();
+        }
+
+        protected override void OnTransformParentChanged()
+        {
+            base.OnTransformParentChanged();
+            HandleHierarchyChanged();
+        }
+
+        protected override void OnCanvasHierarchyChanged()
+        {
+            base.OnCanvasHierarchyChanged();
+            HandleHierarchyChanged();
+        }
+
+        private void HandleHierarchyChanged()
+        {
+            ResetRasterizationContext();
+            if (!isActiveAndEnabled)
+            {
+                return;
+            }
+
             RequestPreparation();
+#if UNITY_EDITOR
+            if (!Application.isPlaying)
+            {
+                QueueEditorRebuild();
+            }
+#endif
+        }
+
+        internal void SetCanvasPresenter(Milestro.Components.TextBlock presenter)
+        {
+            canvasPresenter = presenter;
+            canvasPresenterLookupAttempted = true;
+        }
+
+        internal void SetWorldSpaceConsumer()
+        {
+            m_screenSpaceRasterization = false;
+            if (worldSpaceConsumer)
+            {
+                return;
+            }
+
+            worldSpaceConsumer = true;
+            if (!isActiveAndEnabled)
+            {
+                return;
+            }
+
+            var forceText = preparationForceText;
+            preparationForceText = false;
+            TextPreparationScheduler.Cancel(this);
+            RebuildResources(forceText || renderTarget == null);
+        }
+
+        private Milestro.Components.TextBlock? CanvasPresenterComponent()
+        {
+            if (canvasPresenter != null)
+            {
+                return canvasPresenter;
+            }
+
+            if (canvasPresenterLookupAttempted || worldSpaceConsumer)
+            {
+                return null;
+            }
+
+            canvasPresenterLookupAttempted = true;
+            canvasPresenter = GetComponent<Milestro.Components.TextBlock>();
+            return canvasPresenter;
+        }
+
+        internal void SetLayoutElement(Milestro.Components.TextBlockLayoutElement layoutElement)
+        {
+            layoutElementCache = layoutElement;
+            layoutElementLookupAttempted = true;
+        }
+
+        internal void ClearLayoutElement(Milestro.Components.TextBlockLayoutElement layoutElement)
+        {
+            if (ReferenceEquals(layoutElementCache, layoutElement))
+            {
+                layoutElementCache = null;
+                layoutElementLookupAttempted = false;
+            }
+        }
+
+        private Milestro.Components.TextBlockLayoutElement? LayoutElementComponent()
+        {
+            if (layoutElementCache != null)
+            {
+                return layoutElementCache;
+            }
+
+            if (layoutElementLookupAttempted)
+            {
+                return null;
+            }
+
+            layoutElementLookupAttempted = true;
+            layoutElementCache = GetComponent<Milestro.Components.TextBlockLayoutElement>();
+            return layoutElementCache;
         }
 
         private void Update()
@@ -676,7 +860,7 @@ namespace Milestro.Components.Internal
             if (preparationForceText || renderTarget == null || renderTarget.HasPendingWork ||
                 RasterizationContextChanged())
             {
-                if (worldSpaceConsumer || canvasPresenter == null)
+                if (worldSpaceConsumer || CanvasPresenterComponent() == null)
                 {
                     TextPreparationScheduler.Cancel(this);
                     var forceText = preparationForceText;
@@ -702,10 +886,7 @@ namespace Milestro.Components.Internal
         internal void RequestPreparation(bool forceText = false)
         {
             preparationForceText |= forceText;
-            if (canvasPresenter == null)
-            {
-                canvasPresenter = GetComponent<Milestro.Components.TextBlock>();
-            }
+            _ = CanvasPresenterComponent();
             if (!worldSpaceConsumer)
             {
                 TextPreparationScheduler.Request(this);
@@ -713,8 +894,9 @@ namespace Milestro.Components.Internal
         }
 
 #if UNITY_EDITOR
-        private void OnValidate()
+        protected override void OnValidate()
         {
+            base.OnValidate();
             if (m_margin == null)
             {
                 m_margin = new Margin();
@@ -740,33 +922,71 @@ namespace Milestro.Components.Internal
         }
 #endif
 
-        private void OnRectTransformDimensionsChange()
+        protected override void OnRectTransformDimensionsChange()
         {
-            if (!isActiveAndEnabled)
-            {
-                return;
-            }
-
-            var rectTransform = transform as RectTransform;
+            base.OnRectTransformDimensionsChange();
+            var rectTransform = RectTransformComponent();
             var nextSize = rectTransform != null ? rectTransform.rect.size : Vector2.zero;
             var hadSize = m_hasObservedRectSize;
             var heightChanged = !hadSize || !Mathf.Approximately(nextSize.y, m_observedRectSize.y);
             var widthChanged = !hadSize || !Mathf.Approximately(nextSize.x, m_observedRectSize.x);
+            if (!isActiveAndEnabled)
+            {
+                if (widthChanged || heightChanged)
+                {
+                    rasterContextValid = false;
+                }
+                return;
+            }
+
             m_observedRectSize = nextSize;
             m_hasObservedRectSize = true;
+            if (hadSize && !widthChanged && !heightChanged)
+            {
+                return;
+            }
+
+            rasterContextValid = false;
+            m_hasObservedVerticalMarginContext = false;
             if (!heightChanged && widthChanged &&
                 renderTarget != null && renderTarget.IsVertical)
             {
-                RenderTarget.MarkPaintChanged();
-                RequestPreparation();
+                renderTarget.MarkPaintChanged();
             }
             else
             {
-                MarkPropertiesChanged();
+                renderTarget?.MarkPropertiesChanged();
+            }
+
+            RequestPreparation();
+            if (!CanvasUpdateRegistry.IsRebuildingLayout())
+            {
+                var layout = LayoutElementComponent();
+                if (layout != null && layout.isActiveAndEnabled &&
+                    HasDependentAutoSizedAxis(layout, widthChanged, heightChanged))
+                {
+                    layout.NotifyDependentAxisDimensionChanged();
+                }
             }
 #if UNITY_EDITOR
             QueueEditorRebuild();
 #endif
+        }
+
+        private bool HasDependentAutoSizedAxis(Milestro.Components.TextBlockLayoutElement layout,
+            bool widthChanged,
+            bool heightChanged)
+        {
+            if (IsVerticalRequested())
+            {
+                return (heightChanged && layout.widthMode != TextWidthMode.Fixed) ||
+                       (widthChanged && layout.heightMode == TextHeightMode.Auto);
+            }
+
+            return (widthChanged && layout.heightMode == TextHeightMode.Auto) ||
+                   (enableAutoFontSize && heightChanged &&
+                    layout.heightMode == TextHeightMode.Fixed &&
+                    layout.widthMode != TextWidthMode.Fixed);
         }
 
 #if UNITY_EDITOR
@@ -789,7 +1009,10 @@ namespace Milestro.Components.Internal
                 return;
             }
 
-            RebuildResources(forceText: false);
+            var forceText = preparationForceText;
+            preparationForceText = false;
+            TextPreparationScheduler.Cancel(this);
+            RebuildResources(forceText);
         }
 #endif
 
@@ -798,6 +1021,7 @@ namespace Milestro.Components.Internal
             UpdateGlyphMeshPresentationCapability();
             var previousOutputVersion = OutputVersion;
             var previousTexture = OutputTexture;
+            var previousUvRect = OutputUvRect;
             var previousHasOutput = HasOutput;
             ObserveMarginChanges();
             ObserveVerticalLayoutChanges();
@@ -809,6 +1033,8 @@ namespace Milestro.Components.Internal
                 return;
             }
 
+            var notifiedOutputChanged = false;
+            var targetRebuildExecuted = false;
             var profiling = TextBlockPipelineProfiler.Enabled;
             using var rebuildScope = profiling
                 ? TextBlockPipelineProfiler.RebuildMarker.Auto()
@@ -845,6 +1071,7 @@ namespace Milestro.Components.Internal
 
                 bool rebuilt;
                 var hadOutput = HasOutput;
+                targetRebuildExecuted = true;
                 using (profiling ? TextBlockPipelineProfiler.TargetRebuildMarker.Auto() : default)
                 {
                     rebuilt = RenderTarget.Rebuild(viewport,
@@ -858,6 +1085,7 @@ namespace Milestro.Components.Internal
                     m_lastLayoutError = RenderTarget.LastLayoutError;
                     if (hadOutput && !HasOutput)
                     {
+                        notifiedOutputChanged = true;
                         NotifyOutputChanged();
                     }
                     return;
@@ -865,6 +1093,7 @@ namespace Milestro.Components.Internal
                 m_lastLayoutError = null;
                 if (hadOutput && !HasOutput)
                 {
+                    notifiedOutputChanged = true;
                     NotifyOutputChanged();
                 }
                 DebugFlow("rebuild " +
@@ -894,6 +1123,7 @@ namespace Milestro.Components.Internal
             }
             catch (Exception error)
             {
+                targetRebuildExecuted = true;
                 m_lastLayoutError = error;
                 if (renderTarget != null)
                 {
@@ -903,6 +1133,7 @@ namespace Milestro.Components.Internal
                 // the rebuild exception interrupts the caller's normal apply
                 // step. HasOutput is false at this point, so the observer clears
                 // the stale graphic immediately.
+                notifiedOutputChanged = true;
                 NotifyOutputChanged();
 #if UNITY_EDITOR
                 Debug.LogException(error, this);
@@ -910,10 +1141,18 @@ namespace Milestro.Components.Internal
             }
             finally
             {
-                if (HasOutput && (previousOutputVersion != OutputVersion || previousTexture != OutputTexture ||
+                if (HasOutput && (previousOutputVersion != OutputVersion ||
+                    previousTexture != OutputTexture ||
+                    previousUvRect != OutputUvRect ||
                     previousHasOutput != HasOutput))
                 {
+                    notifiedOutputChanged = true;
                     NotifyOutputChanged();
+                }
+
+                if (!notifiedOutputChanged && targetRebuildExecuted)
+                {
+                    CanvasPresenterComponent()?.RefreshInlineImagePresentation(this);
                 }
             }
         }
@@ -988,7 +1227,7 @@ namespace Milestro.Components.Internal
         {
             HookStyleModels();
             var settings = TextBlockRenderTargetSettingsBuilder.BuildFrom(this);
-            var layout = GetComponent<TextBlockLayoutElement>();
+            var layout = LayoutElementComponent();
             var requestedVertical = IsVerticalRequested();
             var marginContext = requestedVertical
                 ? ResolveVerticalMarginContext(m_textStyle.size, RectTransformComponent())
@@ -1013,13 +1252,6 @@ namespace Milestro.Components.Internal
                     layout.heightMode,
                     marginContext,
                     usesVerticalSizing);
-                if (!lastSizing.HasValue ||
-                    !Mathf.Approximately(lastSizing.Value.PreferredWidth, sizing.PreferredWidth) ||
-                    !Mathf.Approximately(lastSizing.Value.PreferredHeight, sizing.PreferredHeight))
-                {
-                    lastSizing = sizing;
-                    NotifyLayoutChanged();
-                }
             }
             return settings;
         }
@@ -1064,7 +1296,7 @@ namespace Milestro.Components.Internal
                 if (renderTarget == null)
                 {
                     renderTarget = renderTargetFactory?.Invoke() ??
-                        new TextBlockRenderTarget(allowGlyphMesh: GetComponent<Milestro.Components.TextBlock>() != null);
+                        new TextBlockRenderTarget(allowGlyphMesh: CanvasPresenterComponent() != null);
                     if (TextPipelineDiagnostics.FreshnessEnabled && renderTarget is TextBlockRenderTarget target)
                     {
                         target.Freshness = retiredFreshness;
@@ -1142,12 +1374,10 @@ namespace Milestro.Components.Internal
             horizontalFallbackMeasurement = null;
             verticalMeasurement?.Dispose();
             verticalMeasurement = null;
-            lastSizing = null;
             m_hasObservedVerticalMarginContext = false;
-            RenderTarget.MarkPropertiesChanged();
+            renderTarget?.MarkPropertiesChanged();
             RequestPreparation();
             NotifyLayoutChanged();
-            GetComponent<TextBlockLayoutElement>()?.NotifyProducerConfigurationChanged();
             CaptureObservedMargin();
         }
 
@@ -1265,9 +1495,8 @@ namespace Milestro.Components.Internal
             horizontalFallbackMeasurement = null;
             verticalMeasurement?.Dispose();
             verticalMeasurement = null;
-            lastSizing = null;
             m_hasObservedVerticalMarginContext = false;
-            RenderTarget.MarkContentChanged();
+            renderTarget?.MarkContentChanged();
             RequestPreparation();
             NotifyLayoutChanged();
         }
@@ -1285,7 +1514,7 @@ namespace Milestro.Components.Internal
 #if UNITY_EDITOR
             m_editorSkippedRenderRetries = 0;
 #endif
-            RenderTarget.MarkPaintChanged();
+            renderTarget?.MarkPaintChanged();
             RequestPreparation();
         }
 
@@ -1309,7 +1538,7 @@ namespace Milestro.Components.Internal
 #if UNITY_EDITOR
             m_editorSkippedRenderRetries = 0;
 #endif
-            RenderTarget.MarkPaintChanged();
+            renderTarget?.MarkPaintChanged();
             RequestPreparation();
         }
 
@@ -1436,23 +1665,52 @@ namespace Milestro.Components.Internal
                 return canvasCache;
             }
 
-            var frame = Time.frameCount;
-            if (canvasLookupAttempted && frame < canvasLookupRetryFrame)
+            if (canvasLookupAttempted)
             {
                 return null;
             }
 
             canvasLookupAttempted = true;
-            canvasLookupRetryFrame = frame + 30;
             canvasCache = GetComponentInParent<Canvas>();
             return canvasCache;
+        }
+
+        private Canvas? ResolveCanvasIncludingInactive()
+        {
+            var activeCanvas = CanvasComponent();
+            if (activeCanvas != null)
+            {
+                return activeCanvas;
+            }
+
+            if (inactiveOrActiveCanvasCache != null)
+            {
+                return inactiveOrActiveCanvasCache;
+            }
+
+            if (inactiveCanvasLookupAttempted)
+            {
+                return null;
+            }
+
+            inactiveCanvasLookupAttempted = true;
+            inactiveOrActiveCanvasCache = GetComponentInParent<Canvas>(true);
+            return inactiveOrActiveCanvasCache;
         }
 
         private void ResetRasterizationContext()
         {
             canvasCache = null;
             canvasLookupAttempted = false;
-            canvasLookupRetryFrame = 0;
+            inactiveOrActiveCanvasCache = null;
+            inactiveCanvasLookupAttempted = false;
+            observedParentRectTransform = null;
+            parentLayoutGroupCache = null;
+            parentLayoutGroupLookupAttempted = false;
+            hadParentLayoutGroup = false;
+#if UNITY_2022_2_OR_NEWER
+            observedParentComponentCount = -1;
+#endif
             rasterContextValid = false;
         }
 
@@ -1461,7 +1719,7 @@ namespace Milestro.Components.Internal
 #if UNITY_EDITOR
             m_editorSkippedRenderRetries = 0;
 #endif
-            RenderTarget.MarkPaintChanged();
+            renderTarget?.MarkPaintChanged();
             RequestPreparation();
         }
 
