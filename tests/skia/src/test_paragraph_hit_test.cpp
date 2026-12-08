@@ -111,6 +111,37 @@ TEST_F(SkiaParagraphHitTest, UsesLaidOutRtlAndAlignmentGeometry) {
     EXPECT_FALSE(paragraph->hitTestRange(0, Utf16Length(linked), 1, center.y()));
 }
 
+TEST_F(SkiaParagraphHitTest, TrailingSpacesFollowParagraphDirectionForBoxesAndCaret) {
+    const std::string text = "abc \xD7\x90\xD7\x91  ";
+    for (auto direction : {skia_text::TextDirection::kLtr, skia_text::TextDirection::kRtl}) {
+        auto paragraph = BuildParagraph(text, 400, skia_text::TextAlign::kLeft, direction);
+        const bool leftToRight = direction == skia_text::TextDirection::kLtr;
+        const auto first = BoxesForRange(paragraph.get(), 6, 7);
+        const auto second = BoxesForRange(paragraph.get(), 7, 8);
+        ASSERT_EQ(first.size(), 1u);
+        ASSERT_EQ(second.size(), 1u);
+        EXPECT_EQ(first.front().direction, direction);
+        EXPECT_EQ(second.front().direction, direction);
+        const auto& firstRect = first.front().rect;
+        const auto& secondRect = second.front().rect;
+        ASSERT_GT(firstRect.width(), 0);
+        ASSERT_GT(secondRect.width(), 0);
+        if (leftToRight) {
+            EXPECT_NEAR(firstRect.right(), secondRect.left(), 0.01f);
+        } else {
+            EXPECT_NEAR(secondRect.right(), firstRect.left(), 0.01f);
+        }
+        const auto leading = paragraph->unwrap()->getGlyphPositionAtCoordinate(
+                firstRect.left() + firstRect.width() * (leftToRight ? 0.25f : 0.75f),
+                firstRect.centerY());
+        const auto trailing = paragraph->unwrap()->getGlyphPositionAtCoordinate(
+                secondRect.left() + secondRect.width() * (leftToRight ? 0.75f : 0.25f),
+                secondRect.centerY());
+        EXPECT_EQ(leading.position, 6);
+        EXPECT_EQ(trailing.position, 8);
+    }
+}
+
 TEST_F(SkiaParagraphHitTest, EnumeratesTheSameTightBoxesUsedByHitTesting) {
     const std::string linked = "linked words that wrap";
     auto paragraph = BuildParagraph(linked, 100);

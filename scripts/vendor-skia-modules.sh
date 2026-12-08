@@ -119,6 +119,9 @@ if [[ -n "$(git -C "${skia_source}" status --porcelain --untracked-files=all -- 
 fi
 
 overlay_paths=(
+    modules/skparagraph/include/TextStyle.h
+    modules/skparagraph/src/TextLine.h
+    modules/skparagraph/src/FontCollection.cpp
     modules/skparagraph/include/Metrics.h
     modules/skparagraph/include/ParagraphPainter.h
     modules/skparagraph/src/OneLineShaper.cpp

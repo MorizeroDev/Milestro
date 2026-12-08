@@ -69,7 +69,7 @@ void TextStyle::setLocale(const SkString &locale) {
     textStyle.setLocale(SkString(locale.c_str(), locale.size()));
 }
 
-const ::skia::textlayout::TextStyle TextStyle::spawn() const {
+const ::skia::textlayout::TextStyle &TextStyle::spawn() const {
     return textStyle;
 }
 

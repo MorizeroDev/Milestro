@@ -611,8 +611,8 @@ TEST_F(GlyphLayoutSnapshotTest, TextLineSystemFallbackAndColorEmojiRespectCollec
     }
 
     const SkFontStyle defaultStyle;
-    auto systemCjk = collection->unwrap()->defaultFallback(
-            0x5929, {SkString("Liberation Sans")}, defaultStyle, SkString(), std::nullopt);
+    auto systemCjk = registry->GetSystemFontMgr()->matchFamilyStyleCharacter(
+            "Liberation Sans", defaultStyle, nullptr, 0, 0x5929);
     if (systemCjk == nullptr || systemCjk->unicharToGlyph(0x5929) == 0) {
         return;
     }

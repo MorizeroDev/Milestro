@@ -2,6 +2,10 @@
 #include "modules/skparagraph/include/DartTypes.h"
 
 #include <gtest/gtest.h>
+#include <type_traits>
+
+static_assert(std::is_same_v<decltype(std::declval<const milestro::skia::textlayout::TextStyle&>().spawn()),
+                             const skia::textlayout::TextStyle&>);
 
 namespace milestro_textlayout = milestro::skia::textlayout;
 namespace skia_textlayout = skia::textlayout;

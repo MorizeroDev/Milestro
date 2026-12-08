@@ -8,7 +8,7 @@ the text modules against Milestro's ICU target instead.
 ## Source and version contract
 
 The current upstream revision is
-`4802f18c7cd248700dd6f813d5299e9b8759f1e9`.
+`e81c32d414f0149af37da3095dcbd7d86c7e7441`.
 
 `vendor-meta` records two revisions:
 
@@ -59,8 +59,26 @@ retain zero width under letter spacing, and shaped ellipses are cached within
 each paragraph. Upstream paragraph tests are split by feature; the decoration
 and shaping test overlays retain Milestro's painter and visitor extensions.
 
+Line-final whitespace follows the paragraph direction at the visual line end
+(UAX #9 L1), including selection rectangles and hit testing across bidirectional
+runs. SkUnicode's hardcoded character properties use the upstream range tables;
+Milestro continues to select its own ICU backend.
+
 See [Ruby layout](../../docs/en/reference/ruby-layout.md) and
 [the layout engine](../../docs/en/reference/layout-engine.md) for public behavior.
+
+## Native C++ ownership
+
+`milestro::skia::textlayout::TextStyle::spawn()` returns a borrowed const reference.
+Keep the owning wrapper alive while using it; use `const auto&` when inspecting
+the native style. Copy the Milestro wrapper when an independent snapshot is
+needed. The wrapper performs its copy and destruction inside the native library.
+Returning a raw Skia style by value across a Windows DLL boundary can destroy
+its empty `SkString` locale against another statically linked Skia instance.
+
+Native callers must also avoid mutating DLL-owned SkParagraph caches through
+their own statically linked SkParagraph implementation. Use Milestro's wrapper
+operations; query the system font manager directly for system-font availability.
 
 ## Updating Skia
 

@@ -17,7 +17,7 @@ TEST(SkiaTextStyleProjection, KeepsFeatureValuesAndOwnsIndependentState) {
     source.addShadow(SK_ColorBLUE, SkPoint::Make(2, 3), 4);
 
     auto projected = source.richTextBase();
-    const auto projectedStyle = projected.spawn();
+    const auto &projectedStyle = projected.spawn();
     ASSERT_EQ(projectedStyle.getFontFeatures().size(), 2u);
     EXPECT_EQ(projectedStyle.getFontFeatures()[0].fName, SkString("liga"));
     EXPECT_EQ(projectedStyle.getFontFeatures()[0].fValue, 0);
@@ -34,7 +34,7 @@ TEST(SkiaTextStyleProjection, KeepsFeatureValuesAndOwnsIndependentState) {
     projected.setFontFamilyTokens({FontFamilyToken::Bare("monospace")});
     projected.setLocale(SkString("en"));
     projected.resetShadows();
-    const auto sourceStyle = source.spawn();
+    const auto &sourceStyle = source.spawn();
     ASSERT_EQ(sourceStyle.getFontFeatures().size(), 2u);
     EXPECT_EQ(sourceStyle.getFontFeatures()[0].fValue, 0);
     EXPECT_EQ(sourceStyle.getFontFeatures()[1].fValue, 3);
@@ -66,7 +66,8 @@ TEST(SkiaTextStyleProjection, ExcludesNonInheritedPainterAndPlaceholderState) {
     nativeStyle.setWordSpacing(4);
     milestro_text::TextStyle source(nativeStyle);
 
-    const auto projected = source.richTextBase().spawn();
+    const auto projectedOwner = source.richTextBase();
+    const auto &projected = projectedOwner.spawn();
     EXPECT_EQ(projected.getTypeface(), nullptr);
     EXPECT_FALSE(projected.isPlaceholder());
     EXPECT_FALSE(projected.hasForeground());
@@ -81,7 +82,7 @@ TEST(SkiaTextStyleProjection, ExcludesNonInheritedPainterAndPlaceholderState) {
     EXPECT_TRUE(projected.getHalfLeading());
     EXPECT_FLOAT_EQ(projected.getLetterSpacing(), 2);
     EXPECT_FLOAT_EQ(projected.getWordSpacing(), 4);
-    const auto unchanged = source.spawn();
+    const auto &unchanged = source.spawn();
     EXPECT_NE(unchanged.getTypeface(), nullptr);
     EXPECT_TRUE(unchanged.isPlaceholder());
     EXPECT_TRUE(unchanged.hasForeground());

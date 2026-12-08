@@ -199,7 +199,7 @@ public:
     bool isPlaceholder() const { return textStyle.isPlaceholder(); }
     void setPlaceholder() { textStyle.setPlaceholder(); }
 
-    const ::skia::textlayout::TextStyle spawn() const;
+    const ::skia::textlayout::TextStyle &spawn() const;
 private:
     void applyFontVariations() {
         if (fontVariations.empty()) {

@@ -175,9 +175,19 @@ if (NOT ANDROID)
             NAME ${MILESTRO_TEST_NAME}
             WORKING_DIRECTORY "${MILESTRO_TEST_NO_ICU_WORKDIR}"
             COMMAND ${MILESTRO_TEST_NAME}
+                    --gtest_filter=-SkiaUnicodeFallbackTest.ProviderExistsWhenIcuDataWasNotLoaded
     )
     set_tests_properties(${MILESTRO_TEST_NAME} PROPERTIES ENVIRONMENT "LD_LIBRARY_PATH=${CMAKE_RUNTIME_OUTPUT_DIRECTORY}")
     set_property(TEST ${MILESTRO_TEST_NAME} APPEND PROPERTY ENVIRONMENT "DYLD_LIBRARY_PATH=${CMAKE_LIBRARY_OUTPUT_DIRECTORY}")
+
+    add_test(NAME MilestroTest_SkiaUnicodeInitialization
+            WORKING_DIRECTORY "${MILESTRO_TEST_NO_ICU_WORKDIR}"
+            COMMAND ${MILESTRO_TEST_NAME}
+                    --gtest_filter=SkiaUnicodeFallbackTest.ProviderExistsWhenIcuDataWasNotLoaded)
+    set_tests_properties(MilestroTest_SkiaUnicodeInitialization PROPERTIES
+            ENVIRONMENT "LD_LIBRARY_PATH=${CMAKE_RUNTIME_OUTPUT_DIRECTORY}")
+    set_property(TEST MilestroTest_SkiaUnicodeInitialization APPEND PROPERTY
+            ENVIRONMENT "DYLD_LIBRARY_PATH=${CMAKE_LIBRARY_OUTPUT_DIRECTORY}")
 
     add_test(NAME ${MILESTRO_VARIABLE_FONT_WEIGHT_TEST_NAME}
             COMMAND ${MILESTRO_VARIABLE_FONT_WEIGHT_TEST_NAME})
