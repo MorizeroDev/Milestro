@@ -1,5 +1,6 @@
 #include "Milestro/skia/textlayout/NoWrapLayout.h"
 
+#include "modules/skparagraph/src/ParagraphImpl.h"
 #include "modules/skunicode/include/SkUnicode.h"
 
 #include <algorithm>
@@ -17,6 +18,10 @@ bool IsFinitePositive(SkScalar value) {
     return std::isfinite(value) && value > 0.0f;
 }
 
+SkScalar LittleRoundScalar(SkScalar a) {
+    return static_cast<SkScalar>(SkScalarRoundToScalar(a * 100.0) / 100.0);
+}
+
 size_t Utf16Length(const char* text, size_t length) {
     if (text == nullptr || length == 0) {
         return 0;
@@ -25,7 +30,9 @@ size_t Utf16Length(const char* text, size_t length) {
     size_t count = 0;
     const bool mapped = SkUnicode::extractUtfConversionMapping(
             SkSpan<const char>(text, length),
-            [&count](size_t) { ++count; },
+            [&count](size_t) {
+                ++count;
+            },
             [](size_t) {});
     return mapped && count > 0 ? count - 1 : length;
 }
@@ -48,14 +55,11 @@ SkScalar ResolveNoWrapContentWidth(::skia::textlayout::Paragraph* paragraph, siz
     auto width =
             static_cast<double>(std::max<SkScalar>(paragraph->getLongestLine(), paragraph->getMaxIntrinsicWidth()));
 
-    const auto lineCount = static_cast<int>(paragraph->lineNumber());
-    for (int line = 0; line < lineCount; ++line) {
-        ::skia::textlayout::LineMetrics lineMetrics;
-        if (!paragraph->getLineMetricsAt(line, &lineMetrics)) {
-            continue;
-        }
-
-        width = std::max(width, static_cast<double>(lineMetrics.fWidth));
+    auto* impl = static_cast<::skia::textlayout::ParagraphImpl*>(paragraph);
+    const bool round = impl->getApplyRoundingHack();
+    for (const auto& line: impl->lines()) {
+        const SkScalar lineWidth = round ? LittleRoundScalar(line.widthWithoutEllipsis()) : line.widthWithoutEllipsis();
+        width = std::max(width, static_cast<double>(lineWidth));
     }
 
     if (utf16Length > 0) {

@@ -405,6 +405,55 @@ namespace Milestro.Tests
             Assert.That(input.allowCopy, Is.False);
         }
 
+        [Test]
+        public void IdleInputFramesKeepTextInstanceAndDoNotDirtyPaintOnLongMultilineInput()
+        {
+            input.lineMode = TextInputLineMode.MultiLine;
+            input.wrapMode = TextInputWrapMode.Wrap;
+            var lines = new System.Text.StringBuilder();
+            for (var i = 0; i < 500; ++i)
+            {
+                lines.Append("Line ").Append(i).Append(": mixed 中文 emoji 🤔 text for input.\n");
+            }
+
+            input.SetTextWithoutNotify(lines.ToString());
+            var retainedTextReference = input.Text;
+            var notifications = 0;
+            input.onValueChanged.AddListener(_ => ++notifications);
+            CreateNativeEditor();
+            SetField("paintDirty", false);
+
+            for (var frameIndex = 1; frameIndex <= 5; ++frameIndex)
+            {
+                Invoke("ReadKeyboardInput",
+                    new HybridInputFrame(frameIndex, frameIndex, "test", 1, 1,
+                        Array.Empty<HybridInputEvent>(), Array.Empty<KeyCode>()));
+            }
+
+            Assert.That(ReferenceEquals(input.Text, retainedTextReference), Is.True);
+            Assert.That(notifications, Is.Zero);
+            Assert.That(typeof(TextInput).GetField("paintDirty", PrivateInstance)!.GetValue(input), Is.EqualTo(false));
+
+            Assert.That(editor!.SelectAll(), Is.True);
+            Assert.That(editor.GetMetrics().ScrollY, Is.GreaterThan(0f));
+            using (var selectedSnapshot = editor.CreateDrawSnapshot())
+            {
+                Assert.That(selectedSnapshot, Is.Not.Null);
+            }
+
+            Assert.That(editor.ScrollByY(-120f), Is.True);
+            using (var scrolledSnapshot = editor.CreateDrawSnapshot())
+            {
+                Assert.That(scrolledSnapshot, Is.Not.Null);
+            }
+
+            Invoke("ReadKeyboardInput",
+                new HybridInputFrame(6, 6d, "test", 1, 1,
+                    new[] { HybridInputEvent.CommittedText("!", 6d) }, Array.Empty<KeyCode>()));
+            Assert.That(input.Text, Is.EqualTo("!"));
+            Assert.That(typeof(TextInput).GetField("paintDirty", PrivateInstance)!.GetValue(input), Is.EqualTo(true));
+        }
+
         private void CreateNativeEditor()
         {
             SetField("rectTransformCache", owner.GetComponent<RectTransform>());

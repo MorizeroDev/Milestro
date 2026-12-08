@@ -43,6 +43,11 @@ namespace Milestro.Components
 
         private void SyncTouchKeyboardConfiguration()
         {
+            if (!touchKeyboardController.IsActive)
+            {
+                return;
+            }
+
             touchKeyboardController.UpdateConfiguration(GetTouchKeyboardSettings(),
                 m_text,
                 CurrentTouchKeyboardSelection());
@@ -108,20 +113,26 @@ namespace Milestro.Components
                 return new RangeInt(m_text.Length, 0);
             }
 
+            var text = editor.Text;
             var selection = editor.Selection;
             if (selection.HasSelection)
             {
-                var start = ClampUtf16Offset(editor.Utf8ToUtf16(selection.StartUtf8), editor.Text);
-                var end = ClampUtf16Offset(editor.Utf8ToUtf16(selection.EndUtf8), editor.Text);
+                var start = ClampUtf16Offset(editor.Utf8ToUtf16(selection.StartUtf8), text);
+                var end = ClampUtf16Offset(editor.Utf8ToUtf16(selection.EndUtf8), text);
                 return new RangeInt(start, end - start);
             }
 
-            var caret = ClampUtf16Offset(editor.Cursor.Utf16Offset, editor.Text);
+            var caret = ClampUtf16Offset(editor.Cursor.Utf16Offset, text);
             return new RangeInt(caret, 0);
         }
 
         private void SyncTouchKeyboardState()
         {
+            if (!touchKeyboardController.UsesHiddenInput)
+            {
+                return;
+            }
+
             touchKeyboardController.SyncHidden(m_text, CurrentTouchKeyboardSelection());
         }
 

@@ -1220,10 +1220,8 @@ TEST_F(InputBoxTest, LineEndRangeProbePreservesEmojiAndRtlDirection) {
     EXPECT_GT(emojiInputBox->getCaretRect().left, beforeEmoji.left);
 
     const std::string rtlText = "\xD7\x90\xD7\x91  ";
-    auto rtlInputBox = MakeInputBox(::skia::textlayout::TextAlign::kRight,
-                                    true,
-                                    false,
-                                    ::skia::textlayout::TextDirection::kRtl);
+    auto rtlInputBox =
+            MakeInputBox(::skia::textlayout::TextAlign::kRight, true, false, ::skia::textlayout::TextDirection::kRtl);
     rtlInputBox->setText(rtlText.c_str(), rtlText.size());
     rtlInputBox->setCursorUtf8(4, skia::textlayout::Affinity::kDownstream);
     const auto beforeSpaces = rtlInputBox->getCaretRect();
@@ -1247,8 +1245,7 @@ TEST_F(InputBoxTest, CompositionTrailingSpacesAdvanceAndStayHorizontallyVisible)
     ASSERT_TRUE(inputBox->setComposition("  ", 2));
     const auto duringComposition = inputBox->getCaretRect();
     EXPECT_GT(duringComposition.left, beforeComposition.left);
-    EXPECT_LE(duringComposition.right - inputBox->getMetrics().scrollX,
-              inputBox->getMetrics().viewportWidth + 0.001f);
+    EXPECT_LE(duringComposition.right - inputBox->getMetrics().scrollX, inputBox->getMetrics().viewportWidth + 0.001f);
 
     ASSERT_TRUE(inputBox->commitComposition(nullptr, 0));
     EXPECT_EQ(inputBox->getText(), committed + "  ");
@@ -1665,4 +1662,155 @@ TEST_F(InputBoxTest, SingleLineGeometryUsesStableBaselineInViewport) {
     }
 
     EXPECT_TRUE(inputBox->hitTest(1.0f, (mixedCaret.top + mixedCaret.bottom) * 0.5f));
+}
+
+TEST_F(InputBoxTest, CaretWidthChangeInvalidatesAutoMarginSelectionAndCaretCache) {
+    auto inputBox = MakeInputBox(::skia::textlayout::TextAlign::kLeft, true, false);
+    inputBox->setViewport(320, 64);
+    inputBox->setSoftWrap(false);
+    inputBox->setAutoMargin(true, false, true, false);
+    inputBox->setCaretWidth(2.0f);
+    inputBox->setText("abc", 3);
+
+    ASSERT_TRUE(inputBox->selectAll());
+    const auto caretBefore = inputBox->getCaretRect();
+    const auto rectsBefore = inputBox->getSelectionRects();
+    ASSERT_FALSE(rectsBefore.empty());
+
+    inputBox->setCaretWidth(26.0f);
+    const auto caretAfter = inputBox->getCaretRect();
+    const auto rectsAfter = inputBox->getSelectionRects();
+    ASSERT_EQ(rectsAfter.size(), rectsBefore.size());
+
+    // Wider caret increases visualContentWidth, reducing centered auto-margin visualOffsetX.
+    EXPECT_LT(caretAfter.left, caretBefore.left - 5.0f);
+    EXPECT_NEAR(caretAfter.right - caretAfter.left, 26.0f, 0.001f);
+    EXPECT_NEAR(rectsAfter.front().left - rectsBefore.front().left, caretAfter.left - caretBefore.left, 0.001f);
+}
+
+TEST_F(InputBoxTest, ViewportHeightChangeUpdatesVerticalAutoMarginGeometryWithoutBreakingLayout) {
+    auto inputBox = MakeInputBox(::skia::textlayout::TextAlign::kLeft, true, false);
+    inputBox->setViewport(320, 64);
+    inputBox->setSoftWrap(false);
+    inputBox->setAutoMargin(false, true, false, true);
+    inputBox->setText("hello", 5);
+    ASSERT_TRUE(inputBox->selectAll());
+
+    const auto caret64 = inputBox->getCaretRect();
+    const auto rects64 = inputBox->getSelectionRects();
+    ASSERT_FALSE(rects64.empty());
+
+    inputBox->setViewport(320, 144);
+    const auto caret144 = inputBox->getCaretRect();
+    const auto rects144 = inputBox->getSelectionRects();
+    ASSERT_EQ(rects144.size(), rects64.size());
+    EXPECT_EQ(inputBox->getLineCount(), 1U);
+    EXPECT_FLOAT_EQ(caret144.left, caret64.left);
+    EXPECT_GT(caret144.top, caret64.top + 30.0f);
+    EXPECT_NEAR(rects144.front().top - rects64.front().top, caret144.top - caret64.top, 0.001f);
+}
+
+TEST_F(InputBoxTest, FocusAndEllipsisTogglesInvalidatePaintSnapshotWithoutStaleLayout) {
+    auto inputBox = MakeInputBox(::skia::textlayout::TextAlign::kLeft, true, false);
+    inputBox->setViewport(120, 64);
+    inputBox->setSoftWrap(false);
+    inputBox->setTextOverflow(milestro_text::TextOverflow::Ellipsis);
+    const std::string text = "abcdefghijklmnopqrstuvwxyz0123456789";
+    inputBox->setText(text.c_str(), text.size());
+    ASSERT_TRUE(inputBox->selectAll());
+
+    inputBox->setFocused(false);
+    const auto defaultEllipsisImage = PaintSnapshot(*inputBox, 120, 64, 120.0f, 64.0f);
+    EXPECT_GT(CountInkPixels(defaultEllipsisImage), 0U);
+
+    inputBox->setEllipsis(">>>", 3);
+    const auto customEllipsisImage = PaintSnapshot(*inputBox, 120, 64, 120.0f, 64.0f);
+    EXPECT_FALSE(ImagesEqual(defaultEllipsisImage, customEllipsisImage));
+
+    inputBox->setFocused(true);
+    const auto focusedImage = PaintSnapshot(*inputBox, 120, 64, 120.0f, 64.0f);
+    EXPECT_FALSE(ImagesEqual(customEllipsisImage, focusedImage));
+    EXPECT_FALSE(inputBox->getSelectionRects().empty());
+}
+
+TEST_F(InputBoxTest, LongMultiLineSelectionAndClippedPaintPreserveExactGeometry) {
+    auto inputBox = MakeInputBox(::skia::textlayout::TextAlign::kLeft, false, true);
+    inputBox->setViewport(320, 120);
+    inputBox->setSoftWrap(true);
+
+    std::string text;
+    for (int i = 0; i < 80; ++i) {
+        text += "Line " + std::to_string(i) +
+                ": A\xF0\x9F\xA4\x94\xE6\x97\xA5"
+                "B mixed fallback text for scrolling.\n";
+    }
+    inputBox->setText(text.c_str(), text.size());
+    ASSERT_GT(inputBox->getLineCount(), 80U);
+
+    // Trailing newline at end of long document places caret on a new line below the last content line.
+    inputBox->setCursorUtf8(text.size() - 1, ::skia::textlayout::Affinity::kUpstream);
+    const auto caretBeforeFinalNewline = inputBox->getCaretRect();
+    inputBox->setCursorUtf8(text.size(), ::skia::textlayout::Affinity::kDownstream);
+    const auto trailingCaret = inputBox->getCaretRect();
+    EXPECT_GT(trailingCaret.top, caretBeforeFinalNewline.top + 1.0f);
+    EXPECT_NEAR(trailingCaret.left, 0.0f, 0.001f);
+
+    ASSERT_TRUE(inputBox->selectAll());
+    const auto rects = inputBox->getSelectionRects();
+    ASSERT_GT(rects.size(), 80U);
+    ExpectNoSelectionRectOverlap(rects);
+
+    // Scroll to middle of document and verify snapshot paint matches direct InputBox::paint pixel-for-pixel.
+    inputBox->setCursorUtf8(0, ::skia::textlayout::Affinity::kDownstream);
+    ASSERT_TRUE(inputBox->setSelectionUtf8(0,
+                                           text.size(),
+                                           ::skia::textlayout::Affinity::kDownstream,
+                                           ::skia::textlayout::Affinity::kDownstream));
+    inputBox->scrollByY(-100000.0f);
+    ASSERT_TRUE(inputBox->scrollByY(600.0f));
+
+    const auto snapshotImage = PaintSnapshot(*inputBox, 320, 120, 320.0f, 120.0f);
+    PaintedInputBox directImage{
+            320,
+            120,
+            std::vector<uint8_t>(320U * 120U * 4U, 0),
+    };
+    milestro::skia::Canvas directCanvas(320, 120, directImage.pixels.data());
+    inputBox->paint(directCanvas.unwrap(), 0.0f, 0.0f, 320.0f, 120.0f);
+
+    EXPECT_GT(CountInkPixels(snapshotImage), 0U);
+    EXPECT_TRUE(ImagesEqual(snapshotImage, directImage));
+}
+
+TEST_F(InputBoxTest, MaskedMultilineCursorAndCompositionInvalidationStayConsistent) {
+    auto inputBox = MakeInputBox(::skia::textlayout::TextAlign::kLeft, false, true);
+    inputBox->setViewport(320, 120);
+    inputBox->setMaskInput(true);
+    inputBox->setMaskChar("\xE2\x97\x8F", 3); // "●"
+
+    const std::string text = "A\xF0\x9F\xA4\x94\xE6\x97\xA5\nBC\xE6\xB5\x8B";
+    inputBox->setText(text.c_str(), text.size());
+    ASSERT_EQ(inputBox->getLineCount(), 2U);
+
+    inputBox->setCursorUtf8(0, ::skia::textlayout::Affinity::kDownstream);
+    const auto caretStart = inputBox->getCaretRect();
+    ASSERT_TRUE(inputBox->moveNext(false));
+    const auto caretCluster1 = inputBox->getCaretRect();
+    EXPECT_GT(caretCluster1.left, caretStart.left);
+
+    ASSERT_TRUE(inputBox->moveDown(false));
+    const auto caretLine2 = inputBox->getCaretRect();
+    EXPECT_GT(caretLine2.top, caretStart.top);
+
+    ASSERT_TRUE(inputBox->setComposition("\xE6\x8B\xBC\xE9\x9F\xB3", 6));
+    const auto compRect = inputBox->getCompositionRect();
+    const auto caretDuringComp = inputBox->getCaretRect();
+    EXPECT_GT(compRect.right, compRect.left);
+    EXPECT_GE(caretDuringComp.left, compRect.right - 1.0f);
+    EXPECT_TRUE(inputBox->getSelectionRects().empty());
+
+    ASSERT_TRUE(inputBox->clearComposition());
+    const auto caretAfterClear = inputBox->getCaretRect();
+    EXPECT_NEAR(caretAfterClear.left, caretLine2.left, 0.001f);
+    EXPECT_NEAR(caretAfterClear.top, caretLine2.top, 0.001f);
 }

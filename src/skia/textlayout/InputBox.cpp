@@ -8,6 +8,8 @@
 #include "include/core/SkSpan.h"
 #include "include/core/SkString.h"
 #include "modules/skparagraph/include/ParagraphBuilder.h"
+#include "modules/skparagraph/src/ParagraphImpl.h"
+#include "modules/skparagraph/src/ParagraphPainterImpl.h"
 
 #include <algorithm>
 #include <cmath>
@@ -50,6 +52,10 @@ float ToFloat(double value) {
     return static_cast<float>(value);
 }
 
+SkScalar LittleRoundScalar(SkScalar a) {
+    return static_cast<SkScalar>(SkScalarRoundToScalar(a * 100.0) / 100.0);
+}
+
 SkScalar ClampScalar(SkScalar value, SkScalar minValue, SkScalar maxValue) {
     return std::min(std::max(value, minValue), maxValue);
 }
@@ -73,24 +79,6 @@ SkScalar BaselineOffsetY(SkScalar viewportHeight, SkScalar lineBaseline, const V
     return DefaultBaselineY(viewportHeight, metrics) - lineBaseline;
 }
 
-size_t LineMetricStartUtf8(const ::skia::textlayout::LineMetrics& lineMetrics, const TextBoundaryMap& map) {
-    return map.utf16ToUtf8(static_cast<size_t>(lineMetrics.fStartIndex));
-}
-
-size_t LineMetricEndUtf8(const ::skia::textlayout::LineMetrics& lineMetrics, const TextBoundaryMap& map) {
-    const auto end = map.utf16ToUtf8(static_cast<size_t>(lineMetrics.fEndIndex));
-    const auto& text = map.text();
-    if (lineMetrics.fHardBreak && end > 0 && end <= text.size() && text[end - 1] == '\n') {
-        return end - 1;
-    }
-    return end;
-}
-
-size_t LineMetricEndIncludingNewlineUtf8(const ::skia::textlayout::LineMetrics& lineMetrics,
-                                         const TextBoundaryMap& map) {
-    return map.utf16ToUtf8(static_cast<size_t>(lineMetrics.fEndIncludingNewline));
-}
-
 bool HasPositiveArea(const InputBoxCaretRect& rect) {
     return rect.right - rect.left > 0.001f && rect.bottom - rect.top > 0.001f;
 }
@@ -103,14 +91,15 @@ bool IntersectRects(const InputBoxCaretRect& a, const InputBoxCaretRect& b, Inpu
     return HasPositiveArea(intersection);
 }
 
-std::vector<InputBoxCaretRect> SubtractRect(const InputBoxCaretRect& rect, const InputBoxCaretRect& cut) {
+void AppendSubtractedRect(const InputBoxCaretRect& rect,
+                          const InputBoxCaretRect& cut,
+                          std::vector<InputBoxCaretRect>& out) {
     InputBoxCaretRect intersection;
     if (!IntersectRects(rect, cut, intersection)) {
-        return {rect};
+        out.push_back(rect);
+        return;
     }
 
-    std::vector<InputBoxCaretRect> pieces;
-    pieces.reserve(4);
     const InputBoxCaretRect candidates[] = {
             {rect.left, rect.top, rect.right, intersection.top},
             {rect.left, intersection.bottom, rect.right, rect.bottom},
@@ -119,36 +108,106 @@ std::vector<InputBoxCaretRect> SubtractRect(const InputBoxCaretRect& rect, const
     };
     for (const auto& candidate: candidates) {
         if (HasPositiveArea(candidate)) {
-            pieces.push_back(candidate);
+            out.push_back(candidate);
         }
     }
-    return pieces;
 }
 
 std::vector<InputBoxCaretRect> RemoveSelectionRectOverlaps(const std::vector<InputBoxCaretRect>& rects) {
     std::vector<InputBoxCaretRect> result;
     result.reserve(rects.size());
+    std::vector<float> prefixMaxBottom;
+    prefixMaxBottom.reserve(rects.size());
+    std::vector<InputBoxCaretRect> fragments;
+    fragments.reserve(8);
+    std::vector<InputBoxCaretRect> nextFragments;
+    nextFragments.reserve(8);
+
     for (const auto& rect: rects) {
         if (!HasPositiveArea(rect)) {
             continue;
         }
 
-        std::vector<InputBoxCaretRect> fragments = {rect};
-        for (const auto& existing: result) {
-            std::vector<InputBoxCaretRect> nextFragments;
-            for (const auto& fragment: fragments) {
-                auto pieces = SubtractRect(fragment, existing);
-                nextFragments.insert(nextFragments.end(), pieces.begin(), pieces.end());
+        const float minIntersectingBottom = rect.top + 0.001f;
+        size_t startIndex = prefixMaxBottom.size();
+        if (startIndex > 0 && prefixMaxBottom.back() > minIntersectingBottom) {
+            constexpr size_t kLinearProbeLimit = 8;
+            size_t probed = 0;
+            while (startIndex > 0 && probed < kLinearProbeLimit &&
+                   prefixMaxBottom[startIndex - 1] > minIntersectingBottom) {
+                --startIndex;
+                ++probed;
             }
-            fragments = std::move(nextFragments);
+            if (startIndex > 0 && prefixMaxBottom[startIndex - 1] > minIntersectingBottom) {
+                auto it = std::upper_bound(prefixMaxBottom.begin(),
+                                           prefixMaxBottom.begin() + static_cast<std::ptrdiff_t>(startIndex),
+                                           minIntersectingBottom);
+                startIndex = static_cast<size_t>(it - prefixMaxBottom.begin());
+            }
+        }
+
+        fragments.clear();
+        fragments.push_back(rect);
+        for (size_t i = startIndex; i < result.size(); ++i) {
+            const auto& existing = result[i];
+            if (existing.bottom <= rect.top + 0.001f || existing.top >= rect.bottom - 0.001f) {
+                continue;
+            }
+            nextFragments.clear();
+            for (const auto& fragment: fragments) {
+                AppendSubtractedRect(fragment, existing, nextFragments);
+            }
+            fragments.swap(nextFragments);
             if (fragments.empty()) {
                 break;
             }
         }
 
-        result.insert(result.end(), fragments.begin(), fragments.end());
+        for (const auto& fragment: fragments) {
+            result.push_back(fragment);
+            const float maxBottom =
+                    prefixMaxBottom.empty() ? fragment.bottom : std::max(prefixMaxBottom.back(), fragment.bottom);
+            prefixMaxBottom.push_back(maxBottom);
+        }
     }
     return result;
+}
+
+void PaintInputParagraph(::skia::textlayout::Paragraph* paragraph, SkCanvas* canvas, SkScalar x, SkScalar y) {
+    if (paragraph == nullptr || canvas == nullptr) {
+        return;
+    }
+
+    auto* impl = static_cast<::skia::textlayout::ParagraphImpl*>(paragraph);
+    if (impl->isVertical() || impl->hasRuby() || impl->lines().size() <= 16) {
+        paragraph->paint(canvas, x, y);
+        return;
+    }
+
+    for (const auto& block: impl->styles()) {
+        if (block.fStyle.hasBackground() || !block.fStyle.getShadows().empty() ||
+            block.fStyle.getDecorationType() != ::skia::textlayout::TextDecoration::kNoDecoration) {
+            paragraph->paint(canvas, x, y);
+            return;
+        }
+    }
+
+    ::skia::textlayout::CanvasParagraphPainter painter(canvas);
+    for (auto& line: impl->lines()) {
+        line.ensureTextBlobCachePopulated();
+        for (auto& record: line.fTextBlobCache) {
+            if (record.fBlob == nullptr) {
+                continue;
+            }
+            if (!record.fBounds.isEmpty()) {
+                const SkRect blobBounds = record.fBounds.makeOffset(x + record.fOffset.x(), y + record.fOffset.y());
+                if (canvas->quickReject(blobBounds)) {
+                    continue;
+                }
+            }
+            record.paint(&painter, x, y);
+        }
+    }
 }
 
 SkScalar EmptyCaretX(::skia::textlayout::TextAlign align, SkScalar viewportWidth, SkScalar caretWidth) {
@@ -537,9 +596,17 @@ void InputBox::setText(const char* text, size_t length) {
 }
 
 void InputBox::setViewport(SkScalar width, SkScalar height) {
-    viewportWidth_ = std::max<SkScalar>(1.0f, width);
-    viewportHeight_ = std::max<SkScalar>(1.0f, height);
-    markParagraphDirty();
+    const auto nextWidth = std::max<SkScalar>(1.0f, width);
+    const auto nextHeight = std::max<SkScalar>(1.0f, height);
+    const bool widthChanged = nextWidth != viewportWidth_;
+    const bool heightChanged = nextHeight != viewportHeight_;
+    viewportWidth_ = nextWidth;
+    viewportHeight_ = nextHeight;
+    if (widthChanged) {
+        markLayoutDirty();
+    } else if (heightChanged) {
+        markVisualGeometryDirty();
+    }
     ensureCaretVisible();
 }
 
@@ -549,7 +616,7 @@ void InputBox::setSoftWrap(bool softWrap) {
     }
 
     softWrap_ = softWrap;
-    markParagraphDirty();
+    markLayoutDirty();
     if (softWrap_) {
         scrollX_ = 0.0f;
     }
@@ -562,7 +629,9 @@ void InputBox::setFocused(bool focused) {
     }
 
     focused_ = focused;
-    markParagraphDirty();
+    if (singleLineInput_ && textOverflow_ == TextOverflow::Ellipsis && compositionText_.empty()) {
+        markEllipsisParagraphDirty();
+    }
     if (focused_) {
         ensureCaretVisible();
     }
@@ -574,7 +643,7 @@ void InputBox::setTextOverflow(TextOverflow textOverflow) {
     }
 
     textOverflow_ = textOverflow;
-    markParagraphDirty();
+    markEllipsisParagraphDirty();
 }
 
 void InputBox::setEllipsis(const char* text, size_t length) {
@@ -588,7 +657,7 @@ void InputBox::setEllipsis(const char* text, size_t length) {
     }
 
     ellipsisText_ = std::move(next);
-    markParagraphDirty();
+    markEllipsisParagraphDirty();
 }
 
 void InputBox::setMaskInput(bool maskInput) {
@@ -615,7 +684,13 @@ void InputBox::setMaskChar(const char* text, size_t length) {
 }
 
 void InputBox::setCaretWidth(SkScalar width) {
-    caretWidth_ = std::max<SkScalar>(0.0f, width);
+    const auto nextWidth = std::max<SkScalar>(0.0f, width);
+    if (caretWidth_ == nextWidth) {
+        return;
+    }
+
+    caretWidth_ = nextWidth;
+    markVisualGeometryDirty();
 }
 
 void InputBox::setAutoMargin(bool left, bool top, bool right, bool bottom) {
@@ -627,7 +702,7 @@ void InputBox::setAutoMargin(bool left, bool top, bool right, bool bottom) {
     autoMarginTop_ = top;
     autoMarginRight_ = right;
     autoMarginBottom_ = bottom;
-    markSelectionRectsDirty();
+    markVisualGeometryDirty();
     ensureCaretVisible();
 }
 
@@ -641,6 +716,7 @@ void InputBox::setCursorUtf8(size_t utf8Offset, ::skia::textlayout::Affinity aff
 
     cursorUtf8_ = boundaryMap_.snapUtf8(utf8Offset, TextBoundarySnapMode::Nearest);
     affinity_ = affinity;
+    markCaretGeometryDirty();
     resetSelectionToCursor();
     resetPreferredCaretX();
     if (cursorUtf8_ != oldCursor || affinity_ != oldAffinity || selectionAnchorUtf8_ != oldAnchor ||
@@ -837,6 +913,7 @@ bool InputBox::movePrevious(bool extendSelection) {
     if (!extendSelection && hasSelection()) {
         cursorUtf8_ = selectionStartUtf8();
         affinity_ = ::skia::textlayout::Affinity::kDownstream;
+        markCaretGeometryDirty();
         resetSelectionToCursor();
         ensureCaretVisible();
         breakUndoGroup();
@@ -858,6 +935,7 @@ bool InputBox::movePrevious(bool extendSelection) {
     } else {
         cursorUtf8_ = previous;
         affinity_ = ::skia::textlayout::Affinity::kDownstream;
+        markCaretGeometryDirty();
         resetSelectionToCursor();
         ensureCaretVisible();
     }
@@ -875,6 +953,7 @@ bool InputBox::moveNext(bool extendSelection) {
     if (!extendSelection && hasSelection()) {
         cursorUtf8_ = selectionEndUtf8();
         affinity_ = ::skia::textlayout::Affinity::kDownstream;
+        markCaretGeometryDirty();
         resetSelectionToCursor();
         ensureCaretVisible();
         breakUndoGroup();
@@ -896,6 +975,7 @@ bool InputBox::moveNext(bool extendSelection) {
     } else {
         cursorUtf8_ = next;
         affinity_ = ::skia::textlayout::Affinity::kDownstream;
+        markCaretGeometryDirty();
         resetSelectionToCursor();
         ensureCaretVisible();
     }
@@ -916,11 +996,10 @@ bool InputBox::moveDown(bool extendSelection) {
 bool InputBox::moveLineStart(bool extendSelection) {
     resetPreferredCaretX();
     const bool clearedComposition = clearComposition();
-    ::skia::textlayout::LineMetrics lineMetrics;
+    CachedLineInfo lineMetrics;
     int lineNumber = 0;
-    const auto displayState = displayTextState();
     const auto displayCursor =
-            displayState.displayUtf8FromCommitted(boundaryMap_.snapUtf8(cursorUtf8_, TextBoundarySnapMode::Nearest));
+            displayUtf8FromCommitted(boundaryMap_.snapUtf8(cursorUtf8_, TextBoundarySnapMode::Nearest));
     if (!resolveLineMetricsForDisplayUtf8(displayCursor, affinity_, lineMetrics, lineNumber)) {
         if (clearedComposition) {
             breakUndoGroup();
@@ -928,8 +1007,7 @@ bool InputBox::moveLineStart(bool extendSelection) {
         return clearedComposition;
     }
 
-    const auto displayMap = displayBoundaryMap();
-    const bool moved = moveToUtf8(committedUtf8FromDisplay(LineMetricStartUtf8(lineMetrics, displayMap)),
+    const bool moved = moveToUtf8(committedUtf8FromDisplay(lineMetrics.startUtf8),
                                   ::skia::textlayout::Affinity::kDownstream,
                                   extendSelection,
                                   true);
@@ -942,11 +1020,10 @@ bool InputBox::moveLineStart(bool extendSelection) {
 bool InputBox::moveLineEnd(bool extendSelection) {
     resetPreferredCaretX();
     const bool clearedComposition = clearComposition();
-    ::skia::textlayout::LineMetrics lineMetrics;
+    CachedLineInfo lineMetrics;
     int lineNumber = 0;
-    const auto displayState = displayTextState();
     const auto displayCursor =
-            displayState.displayUtf8FromCommitted(boundaryMap_.snapUtf8(cursorUtf8_, TextBoundarySnapMode::Nearest));
+            displayUtf8FromCommitted(boundaryMap_.snapUtf8(cursorUtf8_, TextBoundarySnapMode::Nearest));
     if (!resolveLineMetricsForDisplayUtf8(displayCursor, affinity_, lineMetrics, lineNumber)) {
         if (clearedComposition) {
             breakUndoGroup();
@@ -954,8 +1031,7 @@ bool InputBox::moveLineEnd(bool extendSelection) {
         return clearedComposition;
     }
 
-    const auto displayMap = displayBoundaryMap();
-    const bool moved = moveToUtf8(committedUtf8FromDisplay(LineMetricEndUtf8(lineMetrics, displayMap)),
+    const bool moved = moveToUtf8(committedUtf8FromDisplay(lineMetrics.endUtf8),
                                   ::skia::textlayout::Affinity::kUpstream,
                                   extendSelection,
                                   true);
@@ -997,7 +1073,7 @@ bool InputBox::hitTest(SkScalar x, SkScalar y, bool extendSelection) {
     const auto oldAffinity = affinity_;
     const auto hit =
             paragraph_->getGlyphPositionAtCoordinate(x + scrollX_ - visualOffsetX(), y + scrollY_ - visualOffsetY());
-    const auto displayMap = displayBoundaryMap();
+    const auto& displayMap = activeDisplayBoundaryMap();
     const auto displayUtf8 = displayMap.utf16ToUtf8(hit.position < 0 ? 0 : static_cast<size_t>(hit.position));
     const auto utf8 = committedUtf8FromDisplay(displayUtf8);
     const bool clearedComposition = clearComposition();
@@ -1010,6 +1086,7 @@ bool InputBox::hitTest(SkScalar x, SkScalar y, bool extendSelection) {
     } else {
         cursorUtf8_ = snappedUtf8;
         affinity_ = hit.affinity;
+        markCaretGeometryDirty();
         selectionChanged = clearSelection();
         resetSelectionToCursor();
         ensureCaretVisible();
@@ -1086,7 +1163,8 @@ bool InputBox::scrollByY(SkScalar delta) {
 }
 
 InputBoxCaretRect InputBox::getCaretRect() {
-    return getCaretRectForDisplayOffset(displayCaretUtf8());
+    ensureCaretGeometryCache();
+    return caretRectCache_;
 }
 
 InputBoxCaretRect InputBox::getCaretRectForDisplayOffset(size_t displayUtf8) {
@@ -1098,8 +1176,8 @@ InputBoxCaretRect InputBox::getCaretRectForDisplayOffset(size_t displayUtf8) {
         return rect;
     }
 
-    ::skia::textlayout::LineMetrics lineMetrics;
-    const auto displayMap = displayBoundaryMap();
+    CachedLineInfo lineMetrics;
+    const auto& displayMap = activeDisplayBoundaryMap();
     const auto utf16Length = displayMap.utf16Length();
     int lineNumber = 0;
     const bool hasLineMetrics = resolveLineMetricsForDisplayUtf8(displayUtf8, affinity_, lineMetrics, lineNumber);
@@ -1107,8 +1185,8 @@ InputBoxCaretRect InputBox::getCaretRectForDisplayOffset(size_t displayUtf8) {
     auto top = 0.0f;
     auto bottom = ToFloat(fallbackMetrics.height);
     if (hasLineMetrics) {
-        top = ToFloat(lineMetrics.fBaseline - lineMetrics.fAscent);
-        bottom = ToFloat(lineMetrics.fBaseline + lineMetrics.fDescent);
+        top = ToFloat(lineMetrics.top);
+        bottom = ToFloat(lineMetrics.bottom);
         if (!(bottom > top)) {
             top = 0.0f;
             bottom = ToFloat(fallbackMetrics.height);
@@ -1132,36 +1210,69 @@ InputBoxCaretRect InputBox::getCaretRectForDisplayOffset(size_t displayUtf8) {
 }
 
 InputBoxCaretRect InputBox::getCompositionRect() {
-    rebuildParagraphIfNeeded();
-    if (paragraph_ == nullptr || compositionText_.empty()) {
-        return getCaretRect();
+    ensureCaretGeometryCache();
+    return compositionRectCache_;
+}
+
+InputBox::CaretCacheKey InputBox::currentCaretCacheKey() const {
+    uint8_t autoMarginMask = 0;
+    if (autoMarginLeft_) {
+        autoMarginMask |= 1U << 0;
     }
-
-    const auto displayMap = displayBoundaryMap();
-    const auto startUtf16 = displayMap.utf8ToUtf16(displayCompositionStartUtf8());
-    const auto endUtf16 = displayMap.utf8ToUtf16(displayCompositionEndUtf8());
-    if (endUtf16 <= startUtf16) {
-        return getCaretRect();
+    if (autoMarginTop_) {
+        autoMarginMask |= 1U << 1;
     }
-
-    auto boxes = paragraph_->getRectsForRange(static_cast<unsigned>(startUtf16),
-                                              static_cast<unsigned>(endUtf16),
-                                              ::skia::textlayout::RectHeightStyle::kTight,
-                                              ::skia::textlayout::RectWidthStyle::kTight);
-    if (boxes.empty()) {
-        return getCaretRect();
+    if (autoMarginRight_) {
+        autoMarginMask |= 1U << 2;
     }
-
-    auto rect = boxes.back().rect;
-
-    const auto offsetX = visualOffsetX();
-    const auto offsetY = visualOffsetY();
-    return InputBoxCaretRect{
-            ToFloat(rect.left() + offsetX),
-            ToFloat(rect.top() + offsetY),
-            ToFloat(rect.right() + offsetX),
-            ToFloat(rect.bottom() + offsetY),
+    if (autoMarginBottom_) {
+        autoMarginMask |= 1U << 3;
+    }
+    return CaretCacheKey{
+            cursorUtf8_,
+            static_cast<int32_t>(affinity_),
+            caretWidth_,
+            viewportWidth_,
+            viewportHeight_,
+            autoMarginMask,
+            !compositionText_.empty(),
     };
+}
+
+void InputBox::ensureCaretGeometryCache() {
+    rebuildParagraphIfNeeded();
+    const auto key = currentCaretCacheKey();
+    if (!caretGeometryDirty_ && caretCacheKey_ == key) {
+        return;
+    }
+
+    caretRectCache_ = getCaretRectForDisplayOffset(displayCaretUtf8());
+    compositionRectCache_ = caretRectCache_;
+    if (paragraph_ != nullptr && !compositionText_.empty()) {
+        const auto& displayMap = activeDisplayBoundaryMap();
+        const auto startUtf16 = displayMap.utf8ToUtf16(displayCompositionStartUtf8());
+        const auto endUtf16 = displayMap.utf8ToUtf16(displayCompositionEndUtf8());
+        if (endUtf16 > startUtf16) {
+            auto boxes = paragraph_->getRectsForRange(static_cast<unsigned>(startUtf16),
+                                                      static_cast<unsigned>(endUtf16),
+                                                      ::skia::textlayout::RectHeightStyle::kTight,
+                                                      ::skia::textlayout::RectWidthStyle::kTight);
+            if (!boxes.empty()) {
+                const auto rect = boxes.back().rect;
+                const auto offsetX = visualOffsetX();
+                const auto offsetY = visualOffsetY();
+                compositionRectCache_ = InputBoxCaretRect{
+                        ToFloat(rect.left() + offsetX),
+                        ToFloat(rect.top() + offsetY),
+                        ToFloat(rect.right() + offsetX),
+                        ToFloat(rect.bottom() + offsetY),
+                };
+            }
+        }
+    }
+
+    caretCacheKey_ = key;
+    caretGeometryDirty_ = false;
 }
 
 std::vector<InputBoxCaretRect> InputBox::getSelectionRects() {
@@ -1184,28 +1295,22 @@ size_t InputBox::getLineCount() {
 }
 
 bool InputBox::getLineMetrics(size_t lineNumber, InputBoxLineMetrics& metrics) {
-    rebuildParagraphIfNeeded();
-    if (paragraph_ == nullptr) {
+    ensureLineCache();
+    if (paragraph_ == nullptr || lineNumber >= lineCache_.size()) {
         return false;
     }
 
-    ::skia::textlayout::LineMetrics lineMetrics;
-    if (!paragraph_->getLineMetricsAt(static_cast<int>(lineNumber), &lineMetrics)) {
-        return false;
-    }
-
-    const auto displayState = displayTextState();
-    const auto displayMap = TextBoundaryMap(displayState.text);
-    metrics.startUtf8 = displayState.committedUtf8FromDisplay(LineMetricStartUtf8(lineMetrics, displayMap));
-    metrics.endUtf8 = displayState.committedUtf8FromDisplay(LineMetricEndUtf8(lineMetrics, displayMap));
-    metrics.ascent = ToFloat(lineMetrics.fAscent);
-    metrics.descent = ToFloat(lineMetrics.fDescent);
-    metrics.unscaledAscent = ToFloat(lineMetrics.fUnscaledAscent);
-    metrics.height = ToFloat(lineMetrics.fHeight);
-    metrics.width = ToFloat(lineMetrics.fWidth);
-    metrics.left = ToFloat(lineMetrics.fLeft);
-    metrics.baseline = ToFloat(lineMetrics.fBaseline);
-    metrics.lineNumber = lineMetrics.fLineNumber;
+    const auto& cached = lineCache_[lineNumber];
+    metrics.startUtf8 = committedUtf8FromDisplay(cached.startUtf8);
+    metrics.endUtf8 = committedUtf8FromDisplay(cached.endUtf8);
+    metrics.ascent = ToFloat(cached.ascent);
+    metrics.descent = ToFloat(cached.descent);
+    metrics.unscaledAscent = ToFloat(cached.unscaledAscent);
+    metrics.height = ToFloat(cached.height);
+    metrics.width = ToFloat(cached.width);
+    metrics.left = ToFloat(cached.left);
+    metrics.baseline = ToFloat(cached.baseline);
+    metrics.lineNumber = cached.lineNumber;
     return true;
 }
 
@@ -1236,16 +1341,19 @@ void InputBox::paint(SkCanvas* canvas, SkScalar x, SkScalar y, SkScalar width, S
         paint.setColor(selectionColor_);
         paint.setStyle(SkPaint::kFill_Style);
         for (const auto& rect: *selectionRects) {
-            canvas->drawRect(SkRect::MakeLTRB(x + rect.left - paintScrollX,
-                                              y + rect.top - paintScrollY,
-                                              x + rect.right - paintScrollX,
-                                              y + rect.bottom - paintScrollY),
-                             paint);
+            const SkRect drawRect = SkRect::MakeLTRB(x + rect.left - paintScrollX,
+                                                     y + rect.top - paintScrollY,
+                                                     x + rect.right - paintScrollX,
+                                                     y + rect.bottom - paintScrollY);
+            if (canvas->quickReject(drawRect)) {
+                continue;
+            }
+            canvas->drawRect(drawRect, paint);
         }
     }
 
     if (paragraph != nullptr) {
-        paragraph->paint(canvas, x + offsetX - paintScrollX, y + offsetY - paintScrollY);
+        PaintInputParagraph(paragraph, canvas, x + offsetX - paintScrollX, y + offsetY - paintScrollY);
     }
 
     if (!ellipsisDisplay && !compositionText_.empty()) {
@@ -1345,11 +1453,29 @@ void InputBox::configureInputParagraphMetrics() {
 }
 
 void InputBox::markParagraphDirty() {
+    displayCacheDirty_ = true;
+    markLayoutDirty();
+}
+
+void InputBox::markLayoutDirty() {
     paragraphDirty_ = true;
+    lineCacheDirty_ = true;
+    markEllipsisParagraphDirty();
+    markVisualGeometryDirty();
+}
+
+void InputBox::markEllipsisParagraphDirty() {
     paintParagraphDirty_ = true;
-    selectionRectsDirty_ = true;
     paintParagraphCache_.reset();
-    selectionRectsCache_.reset();
+}
+
+void InputBox::markVisualGeometryDirty() {
+    markCaretGeometryDirty();
+    markSelectionRectsDirty();
+}
+
+void InputBox::markCaretGeometryDirty() {
+    caretGeometryDirty_ = true;
 }
 
 void InputBox::markSelectionStateDirty() {
@@ -1358,7 +1484,7 @@ void InputBox::markSelectionStateDirty() {
         return;
     }
 
-    markSelectionRectsDirty();
+    markVisualGeometryDirty();
 }
 
 void InputBox::markSelectionRectsDirty() {
@@ -1366,24 +1492,132 @@ void InputBox::markSelectionRectsDirty() {
     selectionRectsCache_.reset();
 }
 
+bool InputBox::hasIdentityDisplayMapping() const {
+    return !maskInput_ && compositionText_.empty();
+}
+
+void InputBox::ensureDisplayCache() const {
+    if (hasIdentityDisplayMapping() || !displayCacheDirty_) {
+        return;
+    }
+
+    cachedDisplayState_ = displayTextState();
+    cachedDisplayBoundaryMap_.rebuild(cachedDisplayState_.text);
+    displayCacheDirty_ = false;
+}
+
+const std::string& InputBox::activeDisplayText() const {
+    if (hasIdentityDisplayMapping()) {
+        return boundaryMap_.text();
+    }
+    ensureDisplayCache();
+    return cachedDisplayState_.text;
+}
+
+const TextBoundaryMap& InputBox::activeDisplayBoundaryMap() const {
+    if (hasIdentityDisplayMapping()) {
+        return boundaryMap_;
+    }
+    ensureDisplayCache();
+    return cachedDisplayBoundaryMap_;
+}
+
+size_t InputBox::displayUtf8FromCommitted(size_t committedUtf8) const {
+    if (hasIdentityDisplayMapping()) {
+        return std::min(committedUtf8, boundaryMap_.utf8Length());
+    }
+    ensureDisplayCache();
+    return cachedDisplayState_.displayUtf8FromCommitted(committedUtf8);
+}
+
+void InputBox::ensureLineCache() {
+    rebuildParagraphIfNeeded();
+    if (!lineCacheDirty_) {
+        return;
+    }
+
+    lineCache_.clear();
+    if (paragraph_ != nullptr) {
+        auto* impl = static_cast<::skia::textlayout::ParagraphImpl*>(paragraph_.get());
+        impl->ensureUTF16Mapping();
+        const auto& dispMap = activeDisplayBoundaryMap();
+        const auto& dispText = dispMap.text();
+        const bool round = impl->getApplyRoundingHack();
+        const auto lines = impl->lines();
+        lineCache_.resize(lines.size());
+        for (size_t i = 0; i < lines.size(); ++i) {
+            const auto& line = lines[i];
+            auto& dst = lineCache_[i];
+            dst.startUtf16 = impl->getUTF16Index(line.trimmedText().start);
+            dst.endExcludingWhitespaceUtf16 = impl->getUTF16Index(line.trimmedText().end);
+            dst.endUtf16 = impl->getUTF16Index(line.text().end);
+            dst.endIncludingNewlineUtf16 = impl->getUTF16Index(line.textWithNewlines().end);
+            dst.hardBreak = line.endsWithHardLineBreak();
+            dst.startUtf8 = dispMap.utf16ToUtf8(dst.startUtf16);
+            const auto rawEndUtf8 = dispMap.utf16ToUtf8(dst.endUtf16);
+            dst.endUtf8 = (dst.hardBreak && rawEndUtf8 > 0 && rawEndUtf8 <= dispText.size() &&
+                           dispText[rawEndUtf8 - 1] == '\n')
+                                  ? (rawEndUtf8 - 1)
+                                  : rawEndUtf8;
+            dst.endIncludingNewlineUtf8 = dispMap.utf16ToUtf8(dst.endIncludingNewlineUtf16);
+            const auto effectiveEndInc = std::max(dst.endIncludingNewlineUtf8, dst.endUtf8);
+            dst.monotonicEndIncUtf8 =
+                    i == 0 ? effectiveEndInc : std::max(lineCache_[i - 1].monotonicEndIncUtf8, effectiveEndInc);
+            const auto maxRun = line.getMaxRunMetrics();
+            dst.ascent = -maxRun.ascent();
+            dst.descent = maxRun.descent();
+            dst.unscaledAscent = -maxRun.ascent();
+            SkScalar h = line.height();
+            SkScalar w = line.widthWithoutEllipsis();
+            if (round) {
+                h = LittleRoundScalar(h);
+                w = LittleRoundScalar(w);
+            }
+            dst.height = h;
+            dst.width = w;
+            dst.left = line.offset().fX;
+            dst.baseline = line.offset().fY + line.height() - line.sizes().descent();
+            dst.top = dst.baseline - dst.ascent;
+            dst.bottom = dst.baseline + dst.descent;
+            dst.maxBottomSoFar = i == 0 ? dst.bottom : std::max(lineCache_[i - 1].maxBottomSoFar, dst.bottom);
+            dst.lineNumber = i;
+        }
+        for (size_t i = lines.size(); i > 0; --i) {
+            const size_t idx = i - 1;
+            lineCache_[idx].minTopFromHere =
+                    (idx + 1 == lines.size()) ? lineCache_[idx].top
+                                              : std::min(lineCache_[idx].top, lineCache_[idx + 1].minTopFromHere);
+        }
+    }
+
+    lineCacheDirty_ = false;
+}
+
 void InputBox::rebuildParagraphIfNeeded() {
     if (!paragraphDirty_ && paragraph_ != nullptr) {
         return;
     }
 
-    paragraph_ = buildParagraph();
+    paragraph_ = std::shared_ptr<::skia::textlayout::Paragraph>(buildParagraph());
+    noWrapMeasuredWidth_ =
+            softWrap_ || paragraph_ == nullptr
+                    ? 0.0f
+                    : ResolveNoWrapContentWidth(paragraph_.get(), activeDisplayBoundaryMap().utf16Length());
     paragraphDirty_ = false;
+    lineCacheDirty_ = true;
+    caretGeometryDirty_ = true;
     const auto maxScrollX = softWrap_ ? 0.0f : std::max<SkScalar>(0.0f, contentWidth() - viewportWidth_);
     scrollX_ = ClampScalar(scrollX_, 0.0f, maxScrollX);
     scrollY_ = ClampScalar(scrollY_, 0.0f, maxScrollY());
 }
 
 std::unique_ptr<::skia::textlayout::Paragraph> InputBox::buildParagraph() const {
-    return buildParagraphForText(displayText(), false);
+    const auto& dispMap = activeDisplayBoundaryMap();
+    return buildParagraphForText(dispMap.text(), dispMap.utf16Length(), false);
 }
 
-std::unique_ptr<::skia::textlayout::Paragraph> InputBox::buildParagraphForText(const std::string& text,
-                                                                               bool ellipsize) const {
+std::unique_ptr<::skia::textlayout::Paragraph>
+InputBox::buildParagraphForText(const std::string& text, size_t utf16Length, bool ellipsize) const {
     auto fontCollection = GetFontCollection();
     auto unicodeProvider = GetUnicodeProvider();
     auto paragraphStyle = paragraphStyle_;
@@ -1392,29 +1626,37 @@ std::unique_ptr<::skia::textlayout::Paragraph> InputBox::buildParagraphForText(c
         paragraphStyle.setEllipsis(SkString(ellipsisText_.c_str()));
     }
 
-    auto builder = fontCollection->MakeInputParagraphBuilder(
-            paragraphStyle,
-            textStyleDeclaration_,
-            unicodeProvider->unwrap());
+    auto builder =
+            fontCollection->MakeInputParagraphBuilder(paragraphStyle, textStyleDeclaration_, unicodeProvider->unwrap());
     builder->addText(text.c_str(), text.size());
     auto paragraph = builder->Build();
     if (softWrap_ || ellipsize) {
         paragraph->layout(viewportWidth_);
-        return paragraph;
+    } else {
+        paragraph->layout(ResolveNoWrapProbeLayoutWidth(text.size(), textStyle_.getFontSize(), viewportWidth_));
+        const auto measuredWidth = ResolveNoWrapContentWidth(paragraph.get(), utf16Length);
+        paragraph->layout(ResolveNoWrapLayoutWidth(viewportWidth_, measuredWidth));
     }
 
-    paragraph->layout(ResolveNoWrapProbeLayoutWidth(text, textStyle_, viewportWidth_));
-    const auto measuredWidth = ResolveNoWrapContentWidth(paragraph.get(), text);
-    paragraph->layout(ResolveNoWrapLayoutWidth(viewportWidth_, measuredWidth));
+    // Pre-populate lazy SkParagraph UTF-16 and text-blob caches before sharing across threads.
+    auto* impl = static_cast<::skia::textlayout::ParagraphImpl*>(paragraph.get());
+    impl->ensureUTF16Mapping();
+    for (auto& line: impl->lines()) {
+        line.ensureTextBlobCachePopulated();
+    }
     return paragraph;
 }
 
 std::unique_ptr<::skia::textlayout::Paragraph> InputBox::buildPaintParagraph() const {
-    return buildParagraphForText(displayText(), shouldUseEllipsisDisplay());
+    const auto& dispMap = activeDisplayBoundaryMap();
+    return buildParagraphForText(dispMap.text(), dispMap.utf16Length(), shouldUseEllipsisDisplay());
 }
 
 std::shared_ptr<::skia::textlayout::Paragraph> InputBox::getPaintParagraphSnapshot() {
     rebuildParagraphIfNeeded();
+    if (!shouldUseEllipsisDisplay()) {
+        return paragraph_;
+    }
     if (paintParagraphDirty_ || paintParagraphCache_ == nullptr) {
         auto paragraph = buildPaintParagraph();
         paintParagraphCache_ = std::shared_ptr<::skia::textlayout::Paragraph>(std::move(paragraph));
@@ -1464,7 +1706,7 @@ InputBoxMetrics InputBox::metricsForParagraph(::skia::textlayout::Paragraph* par
 }
 
 std::string InputBox::displayText() const {
-    return displayTextState().text;
+    return activeDisplayText();
 }
 
 InputBox::DisplayTextState InputBox::displayTextState() const {
@@ -1479,10 +1721,9 @@ InputBox::DisplayTextState InputBox::displayTextState() const {
             return;
         }
 
-        TextBoundaryMap committedMap(committedText);
-        for (size_t boundaryIndex = 0; boundaryIndex + 1 < committedMap.boundaryCount(); ++boundaryIndex) {
-            const auto clusterStart = committedMap.boundaryAt(boundaryIndex);
-            const auto clusterEnd = committedMap.boundaryAt(boundaryIndex + 1);
+        for (size_t boundaryIndex = 0; boundaryIndex + 1 < boundaryMap_.boundaryCount(); ++boundaryIndex) {
+            const auto clusterStart = boundaryMap_.boundaryAt(boundaryIndex);
+            const auto clusterEnd = boundaryMap_.boundaryAt(boundaryIndex + 1);
             if (clusterEnd <= startUtf8) {
                 continue;
             }
@@ -1567,24 +1808,34 @@ InputBox::DisplayTextState InputBox::displayTextState() const {
 }
 
 TextBoundaryMap InputBox::displayBoundaryMap() const {
-    return TextBoundaryMap(displayTextState().text);
+    return activeDisplayBoundaryMap();
 }
 
 size_t InputBox::displayCaretUtf8() const {
     if (compositionText_.empty()) {
-        return displayTextState().displayUtf8FromCommitted(
-                boundaryMap_.snapUtf8(cursorUtf8_, TextBoundarySnapMode::Nearest));
+        return displayUtf8FromCommitted(boundaryMap_.snapUtf8(cursorUtf8_, TextBoundarySnapMode::Nearest));
     }
 
-    return displayTextState().compositionEndUtf8;
+    ensureDisplayCache();
+    return cachedDisplayState_.compositionEndUtf8;
 }
 
 size_t InputBox::displayCompositionStartUtf8() const {
-    return displayTextState().compositionStartUtf8;
+    if (compositionText_.empty()) {
+        return displayCaretUtf8();
+    }
+
+    ensureDisplayCache();
+    return cachedDisplayState_.compositionStartUtf8;
 }
 
 size_t InputBox::displayCompositionEndUtf8() const {
-    return displayTextState().compositionEndUtf8;
+    if (compositionText_.empty()) {
+        return displayCaretUtf8();
+    }
+
+    ensureDisplayCache();
+    return cachedDisplayState_.compositionEndUtf8;
 }
 
 size_t InputBox::compositionStartUtf8() const {
@@ -1604,7 +1855,11 @@ size_t InputBox::compositionReplacedEndUtf8() const {
 }
 
 size_t InputBox::committedUtf8FromDisplay(size_t displayUtf8) const {
-    return displayTextState().committedUtf8FromDisplay(displayUtf8);
+    if (hasIdentityDisplayMapping()) {
+        return std::min(displayUtf8, boundaryMap_.utf8Length());
+    }
+    ensureDisplayCache();
+    return cachedDisplayState_.committedUtf8FromDisplay(displayUtf8);
 }
 
 std::vector<InputBoxCaretRect> InputBox::buildSelectionRects() {
@@ -1616,15 +1871,14 @@ std::vector<InputBoxCaretRect> InputBox::buildSelectionRects() {
 }
 
 std::vector<InputBoxCaretRect> InputBox::getRectsForCommittedRange(size_t startUtf8, size_t endUtf8) {
-    rebuildParagraphIfNeeded();
+    ensureLineCache();
     if (paragraph_ == nullptr || endUtf8 <= startUtf8) {
         return {};
     }
 
-    const auto displayState = displayTextState();
-    const auto displayMap = TextBoundaryMap(displayState.text);
-    startUtf8 = displayState.displayUtf8FromCommitted(startUtf8);
-    endUtf8 = displayState.displayUtf8FromCommitted(endUtf8);
+    const auto& displayMap = activeDisplayBoundaryMap();
+    startUtf8 = displayUtf8FromCommitted(startUtf8);
+    endUtf8 = displayUtf8FromCommitted(endUtf8);
     if (endUtf8 <= startUtf8) {
         return {};
     }
@@ -1644,6 +1898,8 @@ std::vector<InputBoxCaretRect> InputBox::getRectsForCommittedRange(size_t startU
     const auto offsetX = visualOffsetX();
     const auto offsetY = visualOffsetY();
     const auto fallbackMetrics = ResolveStyleVerticalMetrics(textStyle_);
+    const size_t lineCount = lineCache_.size();
+    size_t hintLine = 0;
     std::vector<InputBoxCaretRect> rects;
     rects.reserve(boxes.size());
     for (const auto& box: boxes) {
@@ -1654,21 +1910,35 @@ std::vector<InputBoxCaretRect> InputBox::getRectsForCommittedRange(size_t startU
         auto selectionTop = ToFloat(box.rect.top() + offsetY);
         auto selectionBottom = ToFloat(box.rect.bottom() + offsetY);
         const auto lineProbeY = (box.rect.top() + box.rect.bottom()) * 0.5;
-        for (size_t line = 0; line < getLineCount(); ++line) {
-            ::skia::textlayout::LineMetrics lineMetrics;
-            if (!getLineMetricsAt(static_cast<int>(line), lineMetrics)) {
-                continue;
+        if (lineCount > 0) {
+            size_t searchStart = 0;
+            if (hintLine < lineCount &&
+                (hintLine == 0 || lineCache_[hintLine - 1].maxBottomSoFar < lineProbeY - 0.001)) {
+                searchStart = hintLine;
+            } else {
+                auto it = std::lower_bound(lineCache_.begin(),
+                                           lineCache_.end(),
+                                           lineProbeY - 0.001,
+                                           [](const CachedLineInfo& info, double target) {
+                                               return info.maxBottomSoFar < target;
+                                           });
+                searchStart = static_cast<size_t>(it - lineCache_.begin());
             }
 
-            const auto lineTop = lineMetrics.fBaseline - lineMetrics.fAscent;
-            const auto lineBottom = lineMetrics.fBaseline + lineMetrics.fDescent;
-            if (lineProbeY + 0.001 < lineTop || lineProbeY - 0.001 > lineBottom) {
-                continue;
-            }
+            for (size_t line = searchStart; line < lineCount; ++line) {
+                const auto& lineInfo = lineCache_[line];
+                if (lineInfo.minTopFromHere > lineProbeY + 0.001) {
+                    break;
+                }
+                if (lineProbeY + 0.001 < lineInfo.top || lineProbeY - 0.001 > lineInfo.bottom) {
+                    continue;
+                }
 
-            selectionTop = ToFloat(lineTop + offsetY);
-            selectionBottom = ToFloat(lineBottom + offsetY);
-            break;
+                selectionTop = ToFloat(lineInfo.top + offsetY);
+                selectionBottom = ToFloat(lineInfo.bottom + offsetY);
+                hintLine = line;
+                break;
+            }
         }
 
         if (!(selectionBottom > selectionTop)) {
@@ -1686,37 +1956,43 @@ std::vector<InputBoxCaretRect> InputBox::getRectsForCommittedRange(size_t startU
     return RemoveSelectionRectOverlaps(rects);
 }
 
-bool InputBox::getLineMetricsAt(int lineNumber, ::skia::textlayout::LineMetrics& lineMetrics) const {
-    return paragraph_ != nullptr && paragraph_->getLineMetricsAt(lineNumber, &lineMetrics);
+bool InputBox::getLineMetricsAt(int lineNumber, CachedLineInfo& lineMetrics) {
+    ensureLineCache();
+    if (lineNumber < 0 || static_cast<size_t>(lineNumber) >= lineCache_.size()) {
+        return false;
+    }
+
+    lineMetrics = lineCache_[static_cast<size_t>(lineNumber)];
+    return true;
 }
 
 bool InputBox::resolveLineMetricsForDisplayUtf8(size_t displayUtf8,
                                                 ::skia::textlayout::Affinity affinity,
-                                                ::skia::textlayout::LineMetrics& lineMetrics,
+                                                CachedLineInfo& lineMetrics,
                                                 int& lineNumber) {
-    rebuildParagraphIfNeeded();
-    if (paragraph_ == nullptr || paragraph_->lineNumber() == 0) {
+    ensureLineCache();
+    if (paragraph_ == nullptr || lineCache_.empty()) {
         return false;
     }
 
-    const auto lineCount = static_cast<int>(paragraph_->lineNumber());
-    const auto displayMap = displayBoundaryMap();
+    const auto lineCount = static_cast<int>(lineCache_.size());
+    const auto& displayMap = activeDisplayBoundaryMap();
     const auto displayLength = displayMap.utf8Length();
     const auto clamped = std::min(displayUtf8, displayLength);
-    ::skia::textlayout::LineMetrics lastMetrics;
-    int lastLine = 0;
 
-    for (int line = 0; line < lineCount; ++line) {
-        ::skia::textlayout::LineMetrics current;
-        if (!getLineMetricsAt(line, current)) {
-            continue;
-        }
+    auto it = std::lower_bound(lineCache_.begin(),
+                               lineCache_.end(),
+                               clamped,
+                               [](const CachedLineInfo& info, size_t target) {
+                                   return info.monotonicEndIncUtf8 < target;
+                               });
+    int startLine = it == lineCache_.end() ? (lineCount - 1) : static_cast<int>(it - lineCache_.begin());
 
-        lastMetrics = current;
-        lastLine = line;
-        const auto start = LineMetricStartUtf8(current, displayMap);
-        const auto end = LineMetricEndUtf8(current, displayMap);
-        const auto endIncludingNewline = std::max(LineMetricEndIncludingNewlineUtf8(current, displayMap), end);
+    for (int line = startLine; line < lineCount; ++line) {
+        const auto& current = lineCache_[static_cast<size_t>(line)];
+        const auto start = current.startUtf8;
+        const auto end = current.endUtf8;
+        const auto endIncludingNewline = std::max(current.endIncludingNewlineUtf8, end);
         if (clamped < start) {
             continue;
         }
@@ -1731,9 +2007,9 @@ bool InputBox::resolveLineMetricsForDisplayUtf8(size_t displayUtf8,
             return true;
         }
         if (clamped == end) {
-            if (!current.fHardBreak && affinity == ::skia::textlayout::Affinity::kDownstream && line + 1 < lineCount) {
-                ::skia::textlayout::LineMetrics next;
-                if (getLineMetricsAt(line + 1, next) && LineMetricStartUtf8(next, displayMap) == clamped) {
+            if (!current.hardBreak && affinity == ::skia::textlayout::Affinity::kDownstream && line + 1 < lineCount) {
+                const auto& next = lineCache_[static_cast<size_t>(line + 1)];
+                if (next.startUtf8 == clamped) {
                     lineMetrics = next;
                     lineNumber = line + 1;
                     return true;
@@ -1751,8 +2027,8 @@ bool InputBox::resolveLineMetricsForDisplayUtf8(size_t displayUtf8,
         }
         if (clamped == endIncludingNewline) {
             if (line + 1 < lineCount) {
-                ::skia::textlayout::LineMetrics next;
-                if (getLineMetricsAt(line + 1, next) && LineMetricStartUtf8(next, displayMap) == clamped) {
+                const auto& next = lineCache_[static_cast<size_t>(line + 1)];
+                if (next.startUtf8 == clamped) {
                     lineMetrics = next;
                     lineNumber = line + 1;
                     return true;
@@ -1760,25 +2036,30 @@ bool InputBox::resolveLineMetricsForDisplayUtf8(size_t displayUtf8,
             }
 
             const auto& displayTextValue = displayMap.text();
-            if (clamped == displayLength && current.fHardBreak && !displayTextValue.empty() &&
+            if (clamped == displayLength && current.hardBreak && !displayTextValue.empty() &&
                 displayTextValue.back() == '\n') {
                 const auto utf16 = displayMap.utf8ToUtf16(clamped);
                 lineMetrics = current;
-                lineMetrics.fStartIndex = utf16;
-                lineMetrics.fEndIndex = utf16;
-                lineMetrics.fEndExcludingWhitespaces = utf16;
-                lineMetrics.fEndIncludingNewline = utf16;
-                lineMetrics.fHardBreak = false;
-                lineMetrics.fWidth = 0.0;
-                lineMetrics.fLeft = EmptyCaretX(paragraphStyle_.effective_align(), viewportWidth_, caretWidth_);
-                const auto lineAdvance = std::isfinite(current.fHeight) && current.fHeight > 0.0
-                                                 ? current.fHeight
-                                                 : current.fAscent + current.fDescent;
+                lineMetrics.startUtf8 = clamped;
+                lineMetrics.endUtf8 = clamped;
+                lineMetrics.endIncludingNewlineUtf8 = clamped;
+                lineMetrics.monotonicEndIncUtf8 = clamped;
+                lineMetrics.startUtf16 = utf16;
+                lineMetrics.endUtf16 = utf16;
+                lineMetrics.endExcludingWhitespaceUtf16 = utf16;
+                lineMetrics.endIncludingNewlineUtf16 = utf16;
+                lineMetrics.hardBreak = false;
+                lineMetrics.width = 0.0;
+                lineMetrics.left = EmptyCaretX(paragraphStyle_.effective_align(), viewportWidth_, caretWidth_);
+                const auto lineAdvance = std::isfinite(current.height) && current.height > 0.0
+                                                 ? current.height
+                                                 : current.ascent + current.descent;
                 if (std::isfinite(lineAdvance) && lineAdvance > 0.0) {
-                    lineMetrics.fBaseline = current.fBaseline + lineAdvance;
+                    lineMetrics.baseline = current.baseline + lineAdvance;
                 }
-                lineMetrics.fLineNumber = current.fLineNumber + 1;
-                lineMetrics.fLineMetrics.clear();
+                lineMetrics.top = lineMetrics.baseline - lineMetrics.ascent;
+                lineMetrics.bottom = lineMetrics.baseline + lineMetrics.descent;
+                lineMetrics.lineNumber = current.lineNumber + 1;
                 lineNumber = line + 1;
                 return true;
             }
@@ -1789,29 +2070,28 @@ bool InputBox::resolveLineMetricsForDisplayUtf8(size_t displayUtf8,
         }
     }
 
-    lineMetrics = lastMetrics;
-    lineNumber = lastLine;
+    lineMetrics = lineCache_.back();
+    lineNumber = lineCount - 1;
     return true;
 }
 
 SkScalar InputBox::caretXForDisplayOffset(size_t displayUtf8,
-                                          const ::skia::textlayout::LineMetrics& lineMetrics,
+                                          const CachedLineInfo& lineMetrics,
                                           const TextBoundaryMap& displayMap) {
     if (displayMap.utf8Length() == 0) {
         return EmptyCaretX(paragraphStyle_.effective_align(), viewportWidth_, caretWidth_);
     }
 
-    const auto lineStartUtf8 = LineMetricStartUtf8(lineMetrics, displayMap);
-    const auto lineEndUtf8 = lineMetrics.fHardBreak ? LineMetricEndUtf8(lineMetrics, displayMap)
-                                                    : LineMetricEndIncludingNewlineUtf8(lineMetrics, displayMap);
+    const auto lineStartUtf8 = lineMetrics.startUtf8;
+    const auto lineEndUtf8 = lineMetrics.hardBreak ? lineMetrics.endUtf8 : lineMetrics.endIncludingNewlineUtf8;
     if (displayUtf8 <= lineStartUtf8) {
-        return ToFloat(lineMetrics.fLeft);
+        return ToFloat(lineMetrics.left);
     }
 
     const auto caretUtf16 = displayMap.utf8ToUtf16(displayUtf8);
     const auto utf16Length = displayMap.utf16Length();
     if (utf16Length == 0) {
-        return ToFloat(lineMetrics.fLeft);
+        return ToFloat(lineMetrics.left);
     }
 
     ::skia::textlayout::Paragraph::GlyphInfo glyphInfo;
@@ -1823,7 +2103,7 @@ SkScalar InputBox::caretXForDisplayOffset(size_t displayUtf8,
     }
 
     if (!paragraph_->getGlyphInfoAtUTF16Offset(glyphProbeUtf16, &glyphInfo)) {
-        return ToFloat(lineMetrics.fLeft + lineMetrics.fWidth);
+        return ToFloat(lineMetrics.left + lineMetrics.width);
     }
 
     const bool atClusterEnd = caretUtf16 >= glyphInfo.fGraphemeClusterTextRange.end;
@@ -1836,18 +2116,17 @@ SkScalar InputBox::caretXForDisplayOffset(size_t displayUtf8,
 
 size_t InputBox::displayUtf8ForLineX(int lineNumber, SkScalar x, ::skia::textlayout::Affinity& affinity) {
     x -= visualOffsetX();
-    ::skia::textlayout::LineMetrics lineMetrics;
+    CachedLineInfo lineMetrics;
     if (!getLineMetricsAt(lineNumber, lineMetrics)) {
         affinity = ::skia::textlayout::Affinity::kDownstream;
-        return displayTextState().displayUtf8FromCommitted(
-                boundaryMap_.snapUtf8(cursorUtf8_, TextBoundarySnapMode::Nearest));
+        return displayUtf8FromCommitted(boundaryMap_.snapUtf8(cursorUtf8_, TextBoundarySnapMode::Nearest));
     }
 
-    const auto lineLeft = ToFloat(lineMetrics.fLeft);
-    const auto lineRight = ToFloat(lineMetrics.fLeft + lineMetrics.fWidth);
-    const auto displayMap = displayBoundaryMap();
-    const auto lineStartUtf8 = LineMetricStartUtf8(lineMetrics, displayMap);
-    const auto lineEndUtf8 = LineMetricEndUtf8(lineMetrics, displayMap);
+    const auto lineLeft = ToFloat(lineMetrics.left);
+    const auto lineRight = ToFloat(lineMetrics.left + lineMetrics.width);
+    const auto& displayMap = activeDisplayBoundaryMap();
+    const auto lineStartUtf8 = lineMetrics.startUtf8;
+    const auto lineEndUtf8 = lineMetrics.endUtf8;
     if (x <= lineLeft || lineEndUtf8 <= lineStartUtf8) {
         affinity = ::skia::textlayout::Affinity::kDownstream;
         return lineStartUtf8;
@@ -1857,8 +2136,8 @@ size_t InputBox::displayUtf8ForLineX(int lineNumber, SkScalar x, ::skia::textlay
         return lineEndUtf8;
     }
 
-    const auto lineTop = ToFloat(lineMetrics.fBaseline - lineMetrics.fAscent);
-    const auto lineBottom = ToFloat(lineMetrics.fBaseline + lineMetrics.fDescent);
+    const auto lineTop = ToFloat(lineMetrics.top);
+    const auto lineBottom = ToFloat(lineMetrics.bottom);
     const auto y = (lineTop + lineBottom) * 0.5f;
     const auto hit = paragraph_->getGlyphPositionAtCoordinate(x, y);
     auto displayUtf8 = displayMap.utf16ToUtf8(hit.position < 0 ? 0 : static_cast<size_t>(hit.position));
@@ -1884,6 +2163,7 @@ bool InputBox::moveToUtf8(size_t targetUtf8,
     } else {
         cursorUtf8_ = target;
         affinity_ = targetAffinity;
+        markCaretGeometryDirty();
         const bool hadSelection = hasSelection();
         resetSelectionToCursor();
         ensureCaretVisible();
@@ -1901,19 +2181,18 @@ bool InputBox::moveToUtf8(size_t targetUtf8,
 
 bool InputBox::moveVertical(int lineDelta, bool extendSelection) {
     const bool clearedComposition = clearComposition();
-    rebuildParagraphIfNeeded();
-    if (paragraph_ == nullptr || paragraph_->lineNumber() == 0 || lineDelta == 0) {
+    ensureLineCache();
+    if (paragraph_ == nullptr || lineCache_.empty() || lineDelta == 0) {
         if (clearedComposition) {
             breakUndoGroup();
         }
         return clearedComposition;
     }
 
-    ::skia::textlayout::LineMetrics currentLineMetrics;
+    CachedLineInfo currentLineMetrics;
     int currentLine = 0;
-    const auto displayState = displayTextState();
     const auto displayCursor =
-            displayState.displayUtf8FromCommitted(boundaryMap_.snapUtf8(cursorUtf8_, TextBoundarySnapMode::Nearest));
+            displayUtf8FromCommitted(boundaryMap_.snapUtf8(cursorUtf8_, TextBoundarySnapMode::Nearest));
     if (!resolveLineMetricsForDisplayUtf8(displayCursor, affinity_, currentLineMetrics, currentLine)) {
         if (clearedComposition) {
             breakUndoGroup();
@@ -1921,7 +2200,7 @@ bool InputBox::moveVertical(int lineDelta, bool extendSelection) {
         return clearedComposition;
     }
 
-    const auto lineCount = static_cast<int>(paragraph_->lineNumber());
+    const auto lineCount = static_cast<int>(lineCache_.size());
     const auto targetLine = currentLine + lineDelta;
     if (targetLine < 0 || targetLine >= lineCount) {
         if (clearedComposition) {
@@ -1988,7 +2267,11 @@ SkScalar InputBox::visualContentWidthForParagraph(::skia::textlayout::Paragraph*
     auto width = std::max<SkScalar>(0.0f, paragraph->getLongestLine());
     width = std::max(width, paragraph->getMaxIntrinsicWidth());
     if (!softWrap_) {
-        width = std::max(width, ResolveNoWrapContentWidth(paragraph, displayText()));
+        if (paragraph == paragraph_.get()) {
+            width = std::max(width, noWrapMeasuredWidth_);
+        } else {
+            width = std::max(width, ResolveNoWrapContentWidth(paragraph, activeDisplayBoundaryMap().utf16Length()));
+        }
     }
 
     return std::max<SkScalar>(caretWidth_, std::ceil(width + caretWidth_));
@@ -2019,19 +2302,21 @@ SkScalar InputBox::visualOffsetYForParagraph(::skia::textlayout::Paragraph* para
         return 0.0f;
     }
 
-    ::skia::textlayout::LineMetrics lineMetrics;
-    const bool hasLineMetrics = paragraph->getLineMetricsAt(0, &lineMetrics);
-    if (!hasLineMetrics) {
+    auto* impl = static_cast<::skia::textlayout::ParagraphImpl*>(paragraph);
+    const auto lines = impl->lines();
+    if (lines.empty()) {
         return BaselineOffsetY(viewportHeight_, verticalMetrics.ascent, verticalMetrics);
     }
 
-    if (paragraph->lineNumber() <= 1) {
+    if (lines.size() <= 1) {
+        const auto& line0 = lines[0];
+        const SkScalar line0Baseline = line0.offset().fY + line0.height() - line0.sizes().descent();
         if (autoMarginTop_ && autoMarginBottom_) {
-            return BaselineOffsetY(viewportHeight_, lineMetrics.fBaseline, verticalMetrics);
+            return BaselineOffsetY(viewportHeight_, line0Baseline, verticalMetrics);
         }
 
         if (autoMarginTop_) {
-            const auto lineBottom = lineMetrics.fBaseline + lineMetrics.fDescent;
+            const auto lineBottom = line0Baseline + line0.getMaxRunMetrics().descent();
             if (!std::isfinite(lineBottom) || lineBottom >= viewportHeight_) {
                 return 0.0f;
             }
@@ -2183,7 +2468,7 @@ SkScalar InputBox::contentWidth() {
         return viewportWidth_;
     }
 
-    const auto measuredWidth = ResolveNoWrapContentWidth(paragraph_.get(), displayText());
+    const auto measuredWidth = noWrapMeasuredWidth_;
     if (!(measuredWidth > 0.0f)) {
         return viewportWidth_;
     }
@@ -2356,18 +2641,22 @@ void InputBoxDrawSnapshot::paint(SkCanvas* canvas,
         paint.setColor(selectionColor_);
         paint.setStyle(SkPaint::kFill_Style);
         for (const auto& rect: *selectionRects_) {
-            canvas->drawRect(SkRect::MakeLTRB(x + presentationOffsetX + rect.left - metrics_.scrollX,
-                                              y + presentationOffsetY + rect.top - metrics_.scrollY,
-                                              x + presentationOffsetX + rect.right - metrics_.scrollX,
-                                              y + presentationOffsetY + rect.bottom - metrics_.scrollY),
-                             paint);
+            const SkRect drawRect = SkRect::MakeLTRB(x + presentationOffsetX + rect.left - metrics_.scrollX,
+                                                     y + presentationOffsetY + rect.top - metrics_.scrollY,
+                                                     x + presentationOffsetX + rect.right - metrics_.scrollX,
+                                                     y + presentationOffsetY + rect.bottom - metrics_.scrollY);
+            if (canvas->quickReject(drawRect)) {
+                continue;
+            }
+            canvas->drawRect(drawRect, paint);
         }
     }
 
     if (paragraph_ != nullptr) {
-        paragraph_->paint(canvas,
-                          x + presentationOffsetX + visualOffsetX_ - metrics_.scrollX,
-                          y + presentationOffsetY + visualOffsetY_ - metrics_.scrollY);
+        PaintInputParagraph(paragraph_.get(),
+                            canvas,
+                            x + presentationOffsetX + visualOffsetX_ - metrics_.scrollX,
+                            y + presentationOffsetY + visualOffsetY_ - metrics_.scrollY);
     }
 
     if (compositionVisible_) {

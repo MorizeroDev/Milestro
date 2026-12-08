@@ -247,7 +247,8 @@ private:
     ::skia::textlayout::TextStyle textStyle_;
     TextStyle textStyleDeclaration_;
     TextBoundaryMap boundaryMap_;
-    std::unique_ptr<::skia::textlayout::Paragraph> paragraph_;
+    std::shared_ptr<::skia::textlayout::Paragraph> paragraph_;
+    SkScalar noWrapMeasuredWidth_ = 0.0f;
     size_t cursorUtf8_ = 0;
     ::skia::textlayout::Affinity affinity_ = ::skia::textlayout::Affinity::kDownstream;
     SkScalar viewportWidth_ = 1.0f;
@@ -269,6 +270,9 @@ private:
     bool paragraphDirty_ = true;
     bool paintParagraphDirty_ = true;
     bool selectionRectsDirty_ = true;
+    bool lineCacheDirty_ = true;
+    bool caretGeometryDirty_ = true;
+    mutable bool displayCacheDirty_ = true;
     TextOverflow textOverflow_ = TextOverflow::Clip;
     std::string ellipsisText_ = "\xE2\x80\xA6";
     std::string maskText_ = "*";
@@ -324,13 +328,73 @@ private:
         size_t displayUtf8FromCommitted(size_t committedUtf8) const;
     };
 
+    struct CachedLineInfo {
+        size_t startUtf8 = 0;
+        size_t endUtf8 = 0;
+        size_t endIncludingNewlineUtf8 = 0;
+        size_t monotonicEndIncUtf8 = 0;
+        size_t startUtf16 = 0;
+        size_t endUtf16 = 0;
+        size_t endExcludingWhitespaceUtf16 = 0;
+        size_t endIncludingNewlineUtf16 = 0;
+        double ascent = 0.0;
+        double descent = 0.0;
+        double unscaledAscent = 0.0;
+        double height = 0.0;
+        double width = 0.0;
+        double left = 0.0;
+        double baseline = 0.0;
+        double top = 0.0;
+        double bottom = 0.0;
+        double maxBottomSoFar = 0.0;
+        double minTopFromHere = 0.0;
+        size_t lineNumber = 0;
+        bool hardBreak = false;
+    };
+
+    struct CaretCacheKey {
+        size_t cursorUtf8 = 0;
+        int32_t affinity = 0;
+        SkScalar caretWidth = 0.0f;
+        SkScalar viewportWidth = 0.0f;
+        SkScalar viewportHeight = 0.0f;
+        uint8_t autoMarginMask = 0;
+        bool hasComposition = false;
+
+        bool operator==(const CaretCacheKey& other) const {
+            return cursorUtf8 == other.cursorUtf8 && affinity == other.affinity && caretWidth == other.caretWidth &&
+                   viewportWidth == other.viewportWidth && viewportHeight == other.viewportHeight &&
+                   autoMarginMask == other.autoMarginMask && hasComposition == other.hasComposition;
+        }
+    };
+
+    mutable DisplayTextState cachedDisplayState_;
+    mutable TextBoundaryMap cachedDisplayBoundaryMap_;
+    std::vector<CachedLineInfo> lineCache_;
+    CaretCacheKey caretCacheKey_;
+    InputBoxCaretRect caretRectCache_;
+    InputBoxCaretRect compositionRectCache_;
+
     void configureInputParagraphMetrics();
     void markParagraphDirty();
+    void markLayoutDirty();
+    void markEllipsisParagraphDirty();
+    void markVisualGeometryDirty();
+    void markCaretGeometryDirty();
     void markSelectionStateDirty();
     void markSelectionRectsDirty();
+    bool hasIdentityDisplayMapping() const;
+    void ensureDisplayCache() const;
+    const std::string& activeDisplayText() const;
+    const TextBoundaryMap& activeDisplayBoundaryMap() const;
+    size_t displayUtf8FromCommitted(size_t committedUtf8) const;
+    void ensureLineCache();
+    void ensureCaretGeometryCache();
+    CaretCacheKey currentCaretCacheKey() const;
     void rebuildParagraphIfNeeded();
     std::unique_ptr<::skia::textlayout::Paragraph> buildParagraph() const;
-    std::unique_ptr<::skia::textlayout::Paragraph> buildParagraphForText(const std::string& text, bool ellipsize) const;
+    std::unique_ptr<::skia::textlayout::Paragraph>
+    buildParagraphForText(const std::string& text, size_t utf16Length, bool ellipsize) const;
     std::unique_ptr<::skia::textlayout::Paragraph> buildPaintParagraph() const;
     std::shared_ptr<::skia::textlayout::Paragraph> getPaintParagraphSnapshot();
     std::shared_ptr<const std::vector<InputBoxCaretRect>> getSelectionRectsSnapshot();
@@ -354,13 +418,12 @@ private:
     std::vector<InputBoxCaretRect> getRectsForCommittedRange(size_t startUtf8, size_t endUtf8);
     bool resolveLineMetricsForDisplayUtf8(size_t displayUtf8,
                                           ::skia::textlayout::Affinity affinity,
-                                          ::skia::textlayout::LineMetrics& lineMetrics,
+                                          CachedLineInfo& lineMetrics,
                                           int& lineNumber);
-    bool getLineMetricsAt(int lineNumber, ::skia::textlayout::LineMetrics& lineMetrics) const;
+    bool getLineMetricsAt(int lineNumber, CachedLineInfo& lineMetrics);
     size_t displayUtf8ForLineX(int lineNumber, SkScalar x, ::skia::textlayout::Affinity& affinity);
-    SkScalar caretXForDisplayOffset(size_t displayUtf8,
-                                    const ::skia::textlayout::LineMetrics& lineMetrics,
-                                    const TextBoundaryMap& displayMap);
+    SkScalar
+    caretXForDisplayOffset(size_t displayUtf8, const CachedLineInfo& lineMetrics, const TextBoundaryMap& displayMap);
     bool moveToUtf8(size_t targetUtf8,
                     ::skia::textlayout::Affinity targetAffinity,
                     bool extendSelection,

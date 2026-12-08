@@ -1650,11 +1650,25 @@ namespace Milestro.Components
                 committedGroupChanged |= UpdateComposition(inputFrameState.CompositionText);
             }
 
-            ApplyInputChange(committedGroupChanged, sessionBound: true);
+            if (committedGroupChanged)
+            {
+                ApplyInputChange(changed: true, sessionBound: true);
+            }
             var editingGroupChanged = ReadEditingKeys(frame,
                 hadCompositionBeforeInput,
                 committedTextHadLineBreak);
-            ApplyInputChange(editingGroupChanged, sessionBound: true);
+            if (editingGroupChanged)
+            {
+                ApplyInputChange(changed: true, sessionBound: true);
+            }
+            if (!committedGroupChanged && !editingGroupChanged)
+            {
+                if (inputBox != null)
+                {
+                    UpdateCompositionCursorPosition();
+                }
+                UpdatePlaceholder();
+            }
             if (submitRequested)
             {
                 submitRequested = false;
@@ -1984,6 +1998,12 @@ namespace Milestro.Components
             if (inputBox != null)
             {
                 UpdateCompositionCursorPosition();
+            }
+
+            if (!changed)
+            {
+                UpdatePlaceholder();
+                return;
             }
 
             var textChanged = inputBox != null && CommitCanonicalText(inputBox.Text, notify: true, sessionBound);
