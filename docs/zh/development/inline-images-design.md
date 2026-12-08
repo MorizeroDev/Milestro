@@ -2,7 +2,7 @@
 
 [English](../../en/development/inline-images-design.md) | [简体中文](inline-images-design.md)
 
-`<img>` 通过资源 Provider 加载图片，由 TextBox 的 uGUI Overlay 显示。
+`<img>` 通过资源 Provider 加载图片，由 TextBlock 的 uGUI Overlay 显示。
 `<placeholder>` 只排版并提供几何，应用拥有其视觉对象。XML `<sprite>` 从 Provider 借用 Unity Sprite，
 与 img 共享排版及 Overlay；不接收 GameObject 或 Prefab。
 旧版不带 src 的 img 必须迁移为 placeholder。
@@ -34,7 +34,7 @@ public interface IImageResourceProvider
 图片与精灵 Provider 分别接收 ImageRequest 和 SpriteRequest，同一个类可自然重载两个接口方法。
 Provider 自行清理获取失败前的部分资源。归还回调捕获 owner 的句柄，Milestro 不接触底层句柄。
 注册、获取和释放在 Unity 主线程调用；异步 I/O 不改变 Unity 对象的线程要求。
-跨 TextBox 缓存由 Provider 实现，管理器不自动缓存或销毁底层资源。
+跨 TextBlock 缓存由 Provider 实现，管理器不自动缓存或销毁底层资源。
 
 ## 租约与生命周期
 
@@ -94,9 +94,9 @@ Sprite/Texture；Addressables Provider 应释放自己的句柄。
 
 - 内容或解析器变化、producer 禁用和销毁取消请求并释放资源。
 - 取消后的迟到成功结果仍释放，不写回已失效绑定。
-- 只禁用 TextBox 会隐藏 View，producer 保留资源供重新启用。
+- 只禁用 TextBlock 会隐藏 View，producer 保留资源供重新启用。
 - 滚出视口、隐藏或透明不会卸载资源；回收 View 时清空引用。
-- `TextBox.RefreshInlineImages()` 和 producer 同名方法释放旧绑定后重试。
+- `TextBlock.RefreshInlineImages()` 和 producer 同名方法释放旧绑定后重试。
   修改注册表不自动刷新已有内容。
 - 失败记录一次，不每帧重试。
 

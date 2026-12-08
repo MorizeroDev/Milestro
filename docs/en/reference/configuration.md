@@ -19,12 +19,12 @@ for an existing render surface's lifetime.
 | Group | Controls |
 | --- | --- |
 | `FontFamily` | Keyword-to-family mappings and literal family declarations |
-| `InputBoxShortcut` | Undo/redo and clipboard shortcut variants |
+| `TextInputShortcut` | Undo/redo and clipboard shortcut variants |
 | `ScrollAxisLock` | Scroll gesture deadzone, dominance, and timeout |
 | `ScrollTween` | Pointer-wheel tween mode and fractional-delta tolerance |
 | `TextInput` | Wheel step, key repeat, and keyboard-scroll timing |
 | `RenderSurface` | Raster scale, surface budgets, atlas, and Vulkan backend |
-| `WorldSpaceTextBox` | Default world-space material resource path |
+| `WorldSpaceTextBlock` | Default world-space material resource path |
 | `Icu` | ICU resource and extracted-file paths |
 
 ## Font family mappings
@@ -43,7 +43,7 @@ The built-in keywords are `serif`, `sans-serif`, `monospace`, and `system-ui`.
 
 ## Input shortcuts
 
-`InputBoxShortcut` contains:
+`TextInputShortcut` contains:
 
 | Property | Default | Meaning |
 | --- | --- | --- |
@@ -127,8 +127,8 @@ See [experimental glyph meshes](rendering.md#experimental-glyph-meshes).
 ## World-space material
 
 ```csharp
-MilestroConfiguration.Configuration.WorldSpaceTextBox.DefaultMaterialResourcePath =
-    "Milestro/TextBoxDefaultMeterial";
+MilestroConfiguration.Configuration.WorldSpaceTextBlock.DefaultMaterialResourcePath =
+    "Milestro/TextBlockDefaultMaterial";
 ```
 
 The misspelling in the default resource name is part of the current resource

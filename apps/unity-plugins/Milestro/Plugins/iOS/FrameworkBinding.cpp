@@ -359,7 +359,7 @@ int64_t FrameworkBindingMilestroSkiaFontMeasureText (milestro::skia::Font* font,
     return MilestroSkiaFontMeasureText(font, text, textSize, boundsLeft, boundsTop, boundsRight, boundsBottom, advanceX);
 }
 
-int64_t FrameworkBindingMilestroSkiaTextDrawSnapshotCreate (milestro::skia::SlimTextDrawSnapshot*& ret,
+int64_t FrameworkBindingMilestroSkiaTextDrawSnapshotCreate (milestro::skia::TextLineDrawSnapshot*& ret,
                                             milestro::skia::Font* font,
                                             [[milize::CSharpType("byte*")]] const uint8_t* text,
                                             uint64_t textSize,
@@ -370,11 +370,11 @@ int64_t FrameworkBindingMilestroSkiaTextDrawSnapshotCreate (milestro::skia::Slim
     return MilestroSkiaTextDrawSnapshotCreate(ret, font, text, textSize, r, g, b, a);
 }
 
-int64_t FrameworkBindingMilestroSkiaTextDrawSnapshotDestroy ([[milize::RefType("ref")]] milestro::skia::SlimTextDrawSnapshot*& ret) {
+int64_t FrameworkBindingMilestroSkiaTextDrawSnapshotDestroy ([[milize::RefType("ref")]] milestro::skia::TextLineDrawSnapshot*& ret) {
     return MilestroSkiaTextDrawSnapshotDestroy(ret);
 }
 
-int64_t FrameworkBindingMilestroSkiaReusableTextDrawSnapshotCreate (milestro::skia::SlimTextDrawSnapshot*& ret,
+int64_t FrameworkBindingMilestroSkiaReusableTextDrawSnapshotCreate (milestro::skia::TextLineDrawSnapshot*& ret,
                                                     milestro::skia::Font* font,
                                                     uint64_t capacity,
                                                     int32_t r,
@@ -384,18 +384,18 @@ int64_t FrameworkBindingMilestroSkiaReusableTextDrawSnapshotCreate (milestro::sk
     return MilestroSkiaReusableTextDrawSnapshotCreate(ret, font, capacity, r, g, b, a);
 }
 
-int64_t FrameworkBindingMilestroSkiaReusableTextDrawSnapshotUpdateText (milestro::skia::SlimTextDrawSnapshot* ret,
+int64_t FrameworkBindingMilestroSkiaReusableTextDrawSnapshotUpdateText (milestro::skia::TextLineDrawSnapshot* ret,
                                                         [[milize::CSharpType("byte*")]] const uint8_t* text,
                                                         uint64_t textSize) {
     return MilestroSkiaReusableTextDrawSnapshotUpdateText(ret, text, textSize);
 }
 
-int64_t FrameworkBindingMilestroSkiaReusableTextDrawSnapshotCopyTextFrom (milestro::skia::SlimTextDrawSnapshot* ret,
-                                                          milestro::skia::SlimTextDrawSnapshot* source) {
+int64_t FrameworkBindingMilestroSkiaReusableTextDrawSnapshotCopyTextFrom (milestro::skia::TextLineDrawSnapshot* ret,
+                                                          milestro::skia::TextLineDrawSnapshot* source) {
     return MilestroSkiaReusableTextDrawSnapshotCopyTextFrom(ret, source);
 }
 
-int64_t FrameworkBindingMilestroSkiaReusableTextDrawSnapshotMeasureText (milestro::skia::SlimTextDrawSnapshot* ret,
+int64_t FrameworkBindingMilestroSkiaReusableTextDrawSnapshotMeasureText (milestro::skia::TextLineDrawSnapshot* ret,
                                                          float& boundsLeft,
                                                          float& boundsTop,
                                                          float& boundsRight,
@@ -404,33 +404,33 @@ int64_t FrameworkBindingMilestroSkiaReusableTextDrawSnapshotMeasureText (milestr
     return MilestroSkiaReusableTextDrawSnapshotMeasureText(ret, boundsLeft, boundsTop, boundsRight, boundsBottom, advanceX);
 }
 
-int64_t FrameworkBindingMilestroSkiaReusableTextDrawSnapshotDestroy ([[milize::RefType("ref")]] milestro::skia::SlimTextDrawSnapshot*& ret) {
+int64_t FrameworkBindingMilestroSkiaReusableTextDrawSnapshotDestroy ([[milize::RefType("ref")]] milestro::skia::TextLineDrawSnapshot*& ret) {
     return MilestroSkiaReusableTextDrawSnapshotDestroy(ret);
 }
 
-int64_t FrameworkBindingMilestroSkiaGlyphLayoutSnapshotCreateFromText (milestro::skia::SlimTextDrawSnapshot* source,
+int64_t FrameworkBindingMilestroSkiaGlyphLayoutSnapshotCreateFromText (milestro::skia::TextLineDrawSnapshot* source,
                                                        milestro::skia::GlyphLayoutSnapshot*& ret) {
     return MilestroSkiaGlyphLayoutSnapshotCreateFromText(source, ret);
 }
 
-        int64_t FrameworkBindingMilestroSkiaReusableTextDrawSnapshotCopyGlyphs (milestro::skia::SlimTextDrawSnapshot* source,
+        int64_t FrameworkBindingMilestroSkiaReusableTextDrawSnapshotCopyGlyphs (milestro::skia::TextLineDrawSnapshot* source,
 [[milize::CSharpType("byte*")]] uint8_t* fontData,
 [[milize::CSharpType("byte*")]] uint8_t* glyphData, uint64_t capacityBytes, uint64_t& count) {
             return MilestroSkiaReusableTextDrawSnapshotCopyGlyphs(source, fontData, glyphData, capacityBytes, count);
         }
 
-        int64_t FrameworkBindingMilestroSkiaReusableTextDrawSnapshotCopyLayoutGlyphs (milestro::skia::SlimTextDrawSnapshot* source,
+        int64_t FrameworkBindingMilestroSkiaReusableTextDrawSnapshotCopyLayoutGlyphs (milestro::skia::TextLineDrawSnapshot* source,
 [[milize::CSharpType("byte*")]] uint8_t* glyphData, uint64_t capacityBytes, uint64_t& count) {
             return MilestroSkiaReusableTextDrawSnapshotCopyLayoutGlyphs(source, glyphData, capacityBytes, count);
         }
 
-        int64_t FrameworkBindingMilestroSkiaReusableTextDrawSnapshotGetRasterBounds (milestro::skia::SlimTextDrawSnapshot* source,
+        int64_t FrameworkBindingMilestroSkiaReusableTextDrawSnapshotGetRasterBounds (milestro::skia::TextLineDrawSnapshot* source,
 uint64_t index, float scale, float phaseX, float phaseY,
 int32_t& left, int32_t& top, int32_t& width, int32_t& height) {
             return MilestroSkiaReusableTextDrawSnapshotGetRasterBounds(source, index, scale, phaseX, phaseY, left, top, width, height);
         }
 
-        int64_t FrameworkBindingMilestroSkiaReusableTextDrawSnapshotRasterize (milestro::skia::SlimTextDrawSnapshot* source,
+        int64_t FrameworkBindingMilestroSkiaReusableTextDrawSnapshotRasterize (milestro::skia::TextLineDrawSnapshot* source,
 uint64_t index, float scale, float phaseX, float phaseY,
 [[milize::CSharpType("byte*")]] uint8_t* pixels, uint64_t capacity) {
             return MilestroSkiaReusableTextDrawSnapshotRasterize(source, index, scale, phaseX, phaseY, pixels, capacity);
@@ -777,289 +777,289 @@ int64_t FrameworkBindingMilestroSkiaTextlayoutParagraphToPath (milestro::skia::t
     return MilestroSkiaTextlayoutParagraphToPath(p, path, x, y);
 }
 
-int64_t FrameworkBindingMilestroSkiaTextlayoutInputBoxCreate (milestro::skia::textlayout::InputBox*& ret,
+int64_t FrameworkBindingMilestroSkiaTextlayoutEditableTextCreate (milestro::skia::textlayout::EditableText*& ret,
                                               milestro::skia::textlayout::ParagraphStyle* paragraphStyle,
                                               milestro::skia::textlayout::TextStyle* textStyle) {
-    return MilestroSkiaTextlayoutInputBoxCreate(ret, paragraphStyle, textStyle);
+    return MilestroSkiaTextlayoutEditableTextCreate(ret, paragraphStyle, textStyle);
 }
 
-int64_t FrameworkBindingMilestroSkiaTextlayoutInputBoxDestroy ([[milize::RefType("ref")]] milestro::skia::textlayout::InputBox*& ret) {
-    return MilestroSkiaTextlayoutInputBoxDestroy(ret);
+int64_t FrameworkBindingMilestroSkiaTextlayoutEditableTextDestroy ([[milize::RefType("ref")]] milestro::skia::textlayout::EditableText*& ret) {
+    return MilestroSkiaTextlayoutEditableTextDestroy(ret);
 }
 
-int64_t FrameworkBindingMilestroSkiaTextlayoutInputBoxCreateDrawSnapshot (milestro::skia::textlayout::InputBox* inputBox,
-                                     milestro::skia::textlayout::InputBoxDrawSnapshot*& ret) {
-    return MilestroSkiaTextlayoutInputBoxCreateDrawSnapshot(inputBox, ret);
+int64_t FrameworkBindingMilestroSkiaTextlayoutEditableTextCreateDrawSnapshot (milestro::skia::textlayout::EditableText* editableText,
+                                     milestro::skia::textlayout::EditableTextDrawSnapshot*& ret) {
+    return MilestroSkiaTextlayoutEditableTextCreateDrawSnapshot(editableText, ret);
 }
 
-    int64_t FrameworkBindingMilestroSkiaTextlayoutInputBoxDrawSnapshotDestroy (
-[[milize::RefType("ref")]] milestro::skia::textlayout::InputBoxDrawSnapshot*& ret) {
-        return MilestroSkiaTextlayoutInputBoxDrawSnapshotDestroy(ret);
+    int64_t FrameworkBindingMilestroSkiaTextlayoutEditableTextDrawSnapshotDestroy (
+[[milize::RefType("ref")]] milestro::skia::textlayout::EditableTextDrawSnapshot*& ret) {
+        return MilestroSkiaTextlayoutEditableTextDrawSnapshotDestroy(ret);
     }
 
-int64_t FrameworkBindingMilestroSkiaTextlayoutInputBoxSetText (milestro::skia::textlayout::InputBox* inputBox,
+int64_t FrameworkBindingMilestroSkiaTextlayoutEditableTextSetText (milestro::skia::textlayout::EditableText* editableText,
                                                [[milize::CSharpType("void*")]] void* text,
                                                uint64_t size) {
-    return MilestroSkiaTextlayoutInputBoxSetText(inputBox, text, size);
+    return MilestroSkiaTextlayoutEditableTextSetText(editableText, text, size);
 }
 
-int64_t FrameworkBindingMilestroSkiaTextlayoutInputBoxGetText (milestro::skia::textlayout::InputBox* inputBox,
+int64_t FrameworkBindingMilestroSkiaTextlayoutEditableTextGetText (milestro::skia::textlayout::EditableText* editableText,
                                                milestro::game::model::BytesWrapper*& value) {
-    return MilestroSkiaTextlayoutInputBoxGetText(inputBox, value);
+    return MilestroSkiaTextlayoutEditableTextGetText(editableText, value);
 }
 
-int64_t FrameworkBindingMilestroSkiaTextlayoutInputBoxSetViewport (milestro::skia::textlayout::InputBox* inputBox,
+int64_t FrameworkBindingMilestroSkiaTextlayoutEditableTextSetViewport (milestro::skia::textlayout::EditableText* editableText,
                                                    float width,
                                                    float height) {
-    return MilestroSkiaTextlayoutInputBoxSetViewport(inputBox, width, height);
+    return MilestroSkiaTextlayoutEditableTextSetViewport(editableText, width, height);
 }
 
-int64_t FrameworkBindingMilestroSkiaTextlayoutInputBoxSetSoftWrap (milestro::skia::textlayout::InputBox* inputBox,
+int64_t FrameworkBindingMilestroSkiaTextlayoutEditableTextSetSoftWrap (milestro::skia::textlayout::EditableText* editableText,
                                                    int32_t softWrap) {
-    return MilestroSkiaTextlayoutInputBoxSetSoftWrap(inputBox, softWrap);
+    return MilestroSkiaTextlayoutEditableTextSetSoftWrap(editableText, softWrap);
 }
 
-int64_t FrameworkBindingMilestroSkiaTextlayoutInputBoxGetSoftWrap (milestro::skia::textlayout::InputBox* inputBox,
+int64_t FrameworkBindingMilestroSkiaTextlayoutEditableTextGetSoftWrap (milestro::skia::textlayout::EditableText* editableText,
                                                    int32_t& softWrap) {
-    return MilestroSkiaTextlayoutInputBoxGetSoftWrap(inputBox, softWrap);
+    return MilestroSkiaTextlayoutEditableTextGetSoftWrap(editableText, softWrap);
 }
 
-int64_t FrameworkBindingMilestroSkiaTextlayoutInputBoxSetFocused (milestro::skia::textlayout::InputBox* inputBox,
+int64_t FrameworkBindingMilestroSkiaTextlayoutEditableTextSetFocused (milestro::skia::textlayout::EditableText* editableText,
                                                   int32_t focused) {
-    return MilestroSkiaTextlayoutInputBoxSetFocused(inputBox, focused);
+    return MilestroSkiaTextlayoutEditableTextSetFocused(editableText, focused);
 }
 
-int64_t FrameworkBindingMilestroSkiaTextlayoutInputBoxGetFocused (milestro::skia::textlayout::InputBox* inputBox,
+int64_t FrameworkBindingMilestroSkiaTextlayoutEditableTextGetFocused (milestro::skia::textlayout::EditableText* editableText,
                                                   int32_t& focused) {
-    return MilestroSkiaTextlayoutInputBoxGetFocused(inputBox, focused);
+    return MilestroSkiaTextlayoutEditableTextGetFocused(editableText, focused);
 }
 
-int64_t FrameworkBindingMilestroSkiaTextlayoutInputBoxSetTextOverflow (milestro::skia::textlayout::InputBox* inputBox,
+int64_t FrameworkBindingMilestroSkiaTextlayoutEditableTextSetTextOverflow (milestro::skia::textlayout::EditableText* editableText,
                                                        int32_t textOverflow) {
-    return MilestroSkiaTextlayoutInputBoxSetTextOverflow(inputBox, textOverflow);
+    return MilestroSkiaTextlayoutEditableTextSetTextOverflow(editableText, textOverflow);
 }
 
-int64_t FrameworkBindingMilestroSkiaTextlayoutInputBoxGetTextOverflow (milestro::skia::textlayout::InputBox* inputBox,
+int64_t FrameworkBindingMilestroSkiaTextlayoutEditableTextGetTextOverflow (milestro::skia::textlayout::EditableText* editableText,
                                                        int32_t& textOverflow) {
-    return MilestroSkiaTextlayoutInputBoxGetTextOverflow(inputBox, textOverflow);
+    return MilestroSkiaTextlayoutEditableTextGetTextOverflow(editableText, textOverflow);
 }
 
-int64_t FrameworkBindingMilestroSkiaTextlayoutInputBoxSetEllipsis (milestro::skia::textlayout::InputBox* inputBox,
+int64_t FrameworkBindingMilestroSkiaTextlayoutEditableTextSetEllipsis (milestro::skia::textlayout::EditableText* editableText,
                                                    [[milize::CSharpType("void*")]] void* text,
                                                    uint64_t size) {
-    return MilestroSkiaTextlayoutInputBoxSetEllipsis(inputBox, text, size);
+    return MilestroSkiaTextlayoutEditableTextSetEllipsis(editableText, text, size);
 }
 
-int64_t FrameworkBindingMilestroSkiaTextlayoutInputBoxSetMaskInput (milestro::skia::textlayout::InputBox* inputBox,
+int64_t FrameworkBindingMilestroSkiaTextlayoutEditableTextSetMaskInput (milestro::skia::textlayout::EditableText* editableText,
                                                     int32_t maskInput) {
-    return MilestroSkiaTextlayoutInputBoxSetMaskInput(inputBox, maskInput);
+    return MilestroSkiaTextlayoutEditableTextSetMaskInput(editableText, maskInput);
 }
 
-int64_t FrameworkBindingMilestroSkiaTextlayoutInputBoxGetMaskInput (milestro::skia::textlayout::InputBox* inputBox,
+int64_t FrameworkBindingMilestroSkiaTextlayoutEditableTextGetMaskInput (milestro::skia::textlayout::EditableText* editableText,
                                                     int32_t& maskInput) {
-    return MilestroSkiaTextlayoutInputBoxGetMaskInput(inputBox, maskInput);
+    return MilestroSkiaTextlayoutEditableTextGetMaskInput(editableText, maskInput);
 }
 
-int64_t FrameworkBindingMilestroSkiaTextlayoutInputBoxSetMaskChar (milestro::skia::textlayout::InputBox* inputBox,
+int64_t FrameworkBindingMilestroSkiaTextlayoutEditableTextSetMaskChar (milestro::skia::textlayout::EditableText* editableText,
                                                    [[milize::CSharpType("void*")]] void* text,
                                                    uint64_t size) {
-    return MilestroSkiaTextlayoutInputBoxSetMaskChar(inputBox, text, size);
+    return MilestroSkiaTextlayoutEditableTextSetMaskChar(editableText, text, size);
 }
 
-int64_t FrameworkBindingMilestroSkiaTextlayoutInputBoxSetCaretColor (milestro::skia::textlayout::InputBox* inputBox,
+int64_t FrameworkBindingMilestroSkiaTextlayoutEditableTextSetCaretColor (milestro::skia::textlayout::EditableText* editableText,
                                                      int32_t r,
                                                      int32_t g,
                                                      int32_t b,
                                                      int32_t a) {
-    return MilestroSkiaTextlayoutInputBoxSetCaretColor(inputBox, r, g, b, a);
+    return MilestroSkiaTextlayoutEditableTextSetCaretColor(editableText, r, g, b, a);
 }
 
-int64_t FrameworkBindingMilestroSkiaTextlayoutInputBoxSetSelectionColor (milestro::skia::textlayout::InputBox* inputBox,
+int64_t FrameworkBindingMilestroSkiaTextlayoutEditableTextSetSelectionColor (milestro::skia::textlayout::EditableText* editableText,
                                                          int32_t r,
                                                          int32_t g,
                                                          int32_t b,
                                                          int32_t a) {
-    return MilestroSkiaTextlayoutInputBoxSetSelectionColor(inputBox, r, g, b, a);
+    return MilestroSkiaTextlayoutEditableTextSetSelectionColor(editableText, r, g, b, a);
 }
 
-int64_t FrameworkBindingMilestroSkiaTextlayoutInputBoxSetCaretWidth (milestro::skia::textlayout::InputBox* inputBox,
+int64_t FrameworkBindingMilestroSkiaTextlayoutEditableTextSetCaretWidth (milestro::skia::textlayout::EditableText* editableText,
                                                      float width) {
-    return MilestroSkiaTextlayoutInputBoxSetCaretWidth(inputBox, width);
+    return MilestroSkiaTextlayoutEditableTextSetCaretWidth(editableText, width);
 }
 
-int64_t FrameworkBindingMilestroSkiaTextlayoutInputBoxSetCaretVisible (milestro::skia::textlayout::InputBox* inputBox,
+int64_t FrameworkBindingMilestroSkiaTextlayoutEditableTextSetCaretVisible (milestro::skia::textlayout::EditableText* editableText,
                                                        int32_t visible) {
-    return MilestroSkiaTextlayoutInputBoxSetCaretVisible(inputBox, visible);
+    return MilestroSkiaTextlayoutEditableTextSetCaretVisible(editableText, visible);
 }
 
-int64_t FrameworkBindingMilestroSkiaTextlayoutInputBoxSetAutoMargin (milestro::skia::textlayout::InputBox* inputBox,
+int64_t FrameworkBindingMilestroSkiaTextlayoutEditableTextSetAutoMargin (milestro::skia::textlayout::EditableText* editableText,
                                                      int32_t left,
                                                      int32_t top,
                                                      int32_t right,
                                                      int32_t bottom) {
-    return MilestroSkiaTextlayoutInputBoxSetAutoMargin(inputBox, left, top, right, bottom);
+    return MilestroSkiaTextlayoutEditableTextSetAutoMargin(editableText, left, top, right, bottom);
 }
 
-int64_t FrameworkBindingMilestroSkiaTextlayoutInputBoxGetAutoMargin (milestro::skia::textlayout::InputBox* inputBox,
+int64_t FrameworkBindingMilestroSkiaTextlayoutEditableTextGetAutoMargin (milestro::skia::textlayout::EditableText* editableText,
                                                      int32_t& left,
                                                      int32_t& top,
                                                      int32_t& right,
                                                      int32_t& bottom) {
-    return MilestroSkiaTextlayoutInputBoxGetAutoMargin(inputBox, left, top, right, bottom);
+    return MilestroSkiaTextlayoutEditableTextGetAutoMargin(editableText, left, top, right, bottom);
 }
 
-int64_t FrameworkBindingMilestroSkiaTextlayoutInputBoxInsertText (milestro::skia::textlayout::InputBox* inputBox,
+int64_t FrameworkBindingMilestroSkiaTextlayoutEditableTextInsertText (milestro::skia::textlayout::EditableText* editableText,
                                                   [[milize::CSharpType("void*")]] void* text,
                                                   uint64_t size) {
-    return MilestroSkiaTextlayoutInputBoxInsertText(inputBox, text, size);
+    return MilestroSkiaTextlayoutEditableTextInsertText(editableText, text, size);
 }
 
-int64_t FrameworkBindingMilestroSkiaTextlayoutInputBoxSetComposition (milestro::skia::textlayout::InputBox* inputBox,
+int64_t FrameworkBindingMilestroSkiaTextlayoutEditableTextSetComposition (milestro::skia::textlayout::EditableText* editableText,
                                                       [[milize::CSharpType("void*")]] void* text,
                                                       uint64_t size,
                                                       int32_t& changed) {
-    return MilestroSkiaTextlayoutInputBoxSetComposition(inputBox, text, size, changed);
+    return MilestroSkiaTextlayoutEditableTextSetComposition(editableText, text, size, changed);
 }
 
-int64_t FrameworkBindingMilestroSkiaTextlayoutInputBoxCommitComposition (milestro::skia::textlayout::InputBox* inputBox,
+int64_t FrameworkBindingMilestroSkiaTextlayoutEditableTextCommitComposition (milestro::skia::textlayout::EditableText* editableText,
                                                          [[milize::CSharpType("void*")]] void* text,
                                                          uint64_t size,
                                                          int32_t& changed) {
-    return MilestroSkiaTextlayoutInputBoxCommitComposition(inputBox, text, size, changed);
+    return MilestroSkiaTextlayoutEditableTextCommitComposition(editableText, text, size, changed);
 }
 
-int64_t FrameworkBindingMilestroSkiaTextlayoutInputBoxClearComposition (milestro::skia::textlayout::InputBox* inputBox,
+int64_t FrameworkBindingMilestroSkiaTextlayoutEditableTextClearComposition (milestro::skia::textlayout::EditableText* editableText,
                                                         int32_t& changed) {
-    return MilestroSkiaTextlayoutInputBoxClearComposition(inputBox, changed);
+    return MilestroSkiaTextlayoutEditableTextClearComposition(editableText, changed);
 }
 
-int64_t FrameworkBindingMilestroSkiaTextlayoutInputBoxDeleteBackward (milestro::skia::textlayout::InputBox* inputBox,
+int64_t FrameworkBindingMilestroSkiaTextlayoutEditableTextDeleteBackward (milestro::skia::textlayout::EditableText* editableText,
                                                       int32_t& changed) {
-    return MilestroSkiaTextlayoutInputBoxDeleteBackward(inputBox, changed);
+    return MilestroSkiaTextlayoutEditableTextDeleteBackward(editableText, changed);
 }
 
-int64_t FrameworkBindingMilestroSkiaTextlayoutInputBoxDeleteForward (milestro::skia::textlayout::InputBox* inputBox,
+int64_t FrameworkBindingMilestroSkiaTextlayoutEditableTextDeleteForward (milestro::skia::textlayout::EditableText* editableText,
                                                      int32_t& changed) {
-    return MilestroSkiaTextlayoutInputBoxDeleteForward(inputBox, changed);
+    return MilestroSkiaTextlayoutEditableTextDeleteForward(editableText, changed);
 }
 
-int64_t FrameworkBindingMilestroSkiaTextlayoutInputBoxUndo (milestro::skia::textlayout::InputBox* inputBox,
+int64_t FrameworkBindingMilestroSkiaTextlayoutEditableTextUndo (milestro::skia::textlayout::EditableText* editableText,
                                             int32_t& changed) {
-    return MilestroSkiaTextlayoutInputBoxUndo(inputBox, changed);
+    return MilestroSkiaTextlayoutEditableTextUndo(editableText, changed);
 }
 
-int64_t FrameworkBindingMilestroSkiaTextlayoutInputBoxRedo (milestro::skia::textlayout::InputBox* inputBox,
+int64_t FrameworkBindingMilestroSkiaTextlayoutEditableTextRedo (milestro::skia::textlayout::EditableText* editableText,
                                             int32_t& changed) {
-    return MilestroSkiaTextlayoutInputBoxRedo(inputBox, changed);
+    return MilestroSkiaTextlayoutEditableTextRedo(editableText, changed);
 }
 
-int64_t FrameworkBindingMilestroSkiaTextlayoutInputBoxBreakUndoGroup (milestro::skia::textlayout::InputBox* inputBox) {
-    return MilestroSkiaTextlayoutInputBoxBreakUndoGroup(inputBox);
+int64_t FrameworkBindingMilestroSkiaTextlayoutEditableTextBreakUndoGroup (milestro::skia::textlayout::EditableText* editableText) {
+    return MilestroSkiaTextlayoutEditableTextBreakUndoGroup(editableText);
 }
 
-int64_t FrameworkBindingMilestroSkiaTextlayoutInputBoxMovePrevious (milestro::skia::textlayout::InputBox* inputBox,
+int64_t FrameworkBindingMilestroSkiaTextlayoutEditableTextMovePrevious (milestro::skia::textlayout::EditableText* editableText,
                                                     int32_t& changed) {
-    return MilestroSkiaTextlayoutInputBoxMovePrevious(inputBox, changed);
+    return MilestroSkiaTextlayoutEditableTextMovePrevious(editableText, changed);
 }
 
-int64_t FrameworkBindingMilestroSkiaTextlayoutInputBoxMoveNext (milestro::skia::textlayout::InputBox* inputBox,
+int64_t FrameworkBindingMilestroSkiaTextlayoutEditableTextMoveNext (milestro::skia::textlayout::EditableText* editableText,
                                                 int32_t& changed) {
-    return MilestroSkiaTextlayoutInputBoxMoveNext(inputBox, changed);
+    return MilestroSkiaTextlayoutEditableTextMoveNext(editableText, changed);
 }
 
-int64_t FrameworkBindingMilestroSkiaTextlayoutInputBoxMovePreviousExtendingSelection (milestro::skia::textlayout::InputBox* inputBox,
+int64_t FrameworkBindingMilestroSkiaTextlayoutEditableTextMovePreviousExtendingSelection (milestro::skia::textlayout::EditableText* editableText,
                                                  int32_t extendSelection,
                                                  int32_t& changed) {
-    return MilestroSkiaTextlayoutInputBoxMovePreviousExtendingSelection(inputBox, extendSelection, changed);
+    return MilestroSkiaTextlayoutEditableTextMovePreviousExtendingSelection(editableText, extendSelection, changed);
 }
 
-int64_t FrameworkBindingMilestroSkiaTextlayoutInputBoxMoveNextExtendingSelection (milestro::skia::textlayout::InputBox* inputBox,
+int64_t FrameworkBindingMilestroSkiaTextlayoutEditableTextMoveNextExtendingSelection (milestro::skia::textlayout::EditableText* editableText,
                                              int32_t extendSelection,
                                              int32_t& changed) {
-    return MilestroSkiaTextlayoutInputBoxMoveNextExtendingSelection(inputBox, extendSelection, changed);
+    return MilestroSkiaTextlayoutEditableTextMoveNextExtendingSelection(editableText, extendSelection, changed);
 }
 
-int64_t FrameworkBindingMilestroSkiaTextlayoutInputBoxMoveUpExtendingSelection (milestro::skia::textlayout::InputBox* inputBox,
+int64_t FrameworkBindingMilestroSkiaTextlayoutEditableTextMoveUpExtendingSelection (milestro::skia::textlayout::EditableText* editableText,
                                            int32_t extendSelection,
                                            int32_t& changed) {
-    return MilestroSkiaTextlayoutInputBoxMoveUpExtendingSelection(inputBox, extendSelection, changed);
+    return MilestroSkiaTextlayoutEditableTextMoveUpExtendingSelection(editableText, extendSelection, changed);
 }
 
-int64_t FrameworkBindingMilestroSkiaTextlayoutInputBoxMoveDownExtendingSelection (milestro::skia::textlayout::InputBox* inputBox,
+int64_t FrameworkBindingMilestroSkiaTextlayoutEditableTextMoveDownExtendingSelection (milestro::skia::textlayout::EditableText* editableText,
                                              int32_t extendSelection,
                                              int32_t& changed) {
-    return MilestroSkiaTextlayoutInputBoxMoveDownExtendingSelection(inputBox, extendSelection, changed);
+    return MilestroSkiaTextlayoutEditableTextMoveDownExtendingSelection(editableText, extendSelection, changed);
 }
 
-int64_t FrameworkBindingMilestroSkiaTextlayoutInputBoxMoveLineStartExtendingSelection (milestro::skia::textlayout::InputBox* inputBox,
+int64_t FrameworkBindingMilestroSkiaTextlayoutEditableTextMoveLineStartExtendingSelection (milestro::skia::textlayout::EditableText* editableText,
                                                   int32_t extendSelection,
                                                   int32_t& changed) {
-    return MilestroSkiaTextlayoutInputBoxMoveLineStartExtendingSelection(inputBox, extendSelection, changed);
+    return MilestroSkiaTextlayoutEditableTextMoveLineStartExtendingSelection(editableText, extendSelection, changed);
 }
 
-int64_t FrameworkBindingMilestroSkiaTextlayoutInputBoxMoveLineEndExtendingSelection (milestro::skia::textlayout::InputBox* inputBox,
+int64_t FrameworkBindingMilestroSkiaTextlayoutEditableTextMoveLineEndExtendingSelection (milestro::skia::textlayout::EditableText* editableText,
                                                 int32_t extendSelection,
                                                 int32_t& changed) {
-    return MilestroSkiaTextlayoutInputBoxMoveLineEndExtendingSelection(inputBox, extendSelection, changed);
+    return MilestroSkiaTextlayoutEditableTextMoveLineEndExtendingSelection(editableText, extendSelection, changed);
 }
 
-int64_t FrameworkBindingMilestroSkiaTextlayoutInputBoxMoveDocumentStartExtendingSelection (milestro::skia::textlayout::InputBox* inputBox,
+int64_t FrameworkBindingMilestroSkiaTextlayoutEditableTextMoveDocumentStartExtendingSelection (milestro::skia::textlayout::EditableText* editableText,
                                                       int32_t extendSelection,
                                                       int32_t& changed) {
-    return MilestroSkiaTextlayoutInputBoxMoveDocumentStartExtendingSelection(inputBox, extendSelection, changed);
+    return MilestroSkiaTextlayoutEditableTextMoveDocumentStartExtendingSelection(editableText, extendSelection, changed);
 }
 
-int64_t FrameworkBindingMilestroSkiaTextlayoutInputBoxMoveDocumentEndExtendingSelection (milestro::skia::textlayout::InputBox* inputBox,
+int64_t FrameworkBindingMilestroSkiaTextlayoutEditableTextMoveDocumentEndExtendingSelection (milestro::skia::textlayout::EditableText* editableText,
                                                     int32_t extendSelection,
                                                     int32_t& changed) {
-    return MilestroSkiaTextlayoutInputBoxMoveDocumentEndExtendingSelection(inputBox, extendSelection, changed);
+    return MilestroSkiaTextlayoutEditableTextMoveDocumentEndExtendingSelection(editableText, extendSelection, changed);
 }
 
-int64_t FrameworkBindingMilestroSkiaTextlayoutInputBoxHitTest (milestro::skia::textlayout::InputBox* inputBox,
+int64_t FrameworkBindingMilestroSkiaTextlayoutEditableTextHitTest (milestro::skia::textlayout::EditableText* editableText,
                                                float x,
                                                float y,
                                                int32_t& changed) {
-    return MilestroSkiaTextlayoutInputBoxHitTest(inputBox, x, y, changed);
+    return MilestroSkiaTextlayoutEditableTextHitTest(editableText, x, y, changed);
 }
 
-int64_t FrameworkBindingMilestroSkiaTextlayoutInputBoxHitTestExtendingSelection (milestro::skia::textlayout::InputBox* inputBox,
+int64_t FrameworkBindingMilestroSkiaTextlayoutEditableTextHitTestExtendingSelection (milestro::skia::textlayout::EditableText* editableText,
                                             float x,
                                             float y,
                                             int32_t extendSelection,
                                             int32_t& changed) {
-    return MilestroSkiaTextlayoutInputBoxHitTestExtendingSelection(inputBox, x, y, extendSelection, changed);
+    return MilestroSkiaTextlayoutEditableTextHitTestExtendingSelection(editableText, x, y, extendSelection, changed);
 }
 
-int64_t FrameworkBindingMilestroSkiaTextlayoutInputBoxEnsureCaretVisible (milestro::skia::textlayout::InputBox* inputBox) {
-    return MilestroSkiaTextlayoutInputBoxEnsureCaretVisible(inputBox);
+int64_t FrameworkBindingMilestroSkiaTextlayoutEditableTextEnsureCaretVisible (milestro::skia::textlayout::EditableText* editableText) {
+    return MilestroSkiaTextlayoutEditableTextEnsureCaretVisible(editableText);
 }
 
-int64_t FrameworkBindingMilestroSkiaTextlayoutInputBoxScrollByX (milestro::skia::textlayout::InputBox* inputBox,
+int64_t FrameworkBindingMilestroSkiaTextlayoutEditableTextScrollByX (milestro::skia::textlayout::EditableText* editableText,
                                                  float delta,
                                                  int32_t& changed) {
-    return MilestroSkiaTextlayoutInputBoxScrollByX(inputBox, delta, changed);
+    return MilestroSkiaTextlayoutEditableTextScrollByX(editableText, delta, changed);
 }
 
-int64_t FrameworkBindingMilestroSkiaTextlayoutInputBoxScrollByY (milestro::skia::textlayout::InputBox* inputBox,
+int64_t FrameworkBindingMilestroSkiaTextlayoutEditableTextScrollByY (milestro::skia::textlayout::EditableText* editableText,
                                                  float delta,
                                                  int32_t& changed) {
-    return MilestroSkiaTextlayoutInputBoxScrollByY(inputBox, delta, changed);
+    return MilestroSkiaTextlayoutEditableTextScrollByY(editableText, delta, changed);
 }
 
-int64_t FrameworkBindingMilestroSkiaTextlayoutInputBoxGetCursor (milestro::skia::textlayout::InputBox* inputBox,
+int64_t FrameworkBindingMilestroSkiaTextlayoutEditableTextGetCursor (milestro::skia::textlayout::EditableText* editableText,
                                                  uint64_t& utf8Offset,
                                                  uint64_t& utf16Offset,
                                                  int32_t& affinity) {
-    return MilestroSkiaTextlayoutInputBoxGetCursor(inputBox, utf8Offset, utf16Offset, affinity);
+    return MilestroSkiaTextlayoutEditableTextGetCursor(editableText, utf8Offset, utf16Offset, affinity);
 }
 
-int64_t FrameworkBindingMilestroSkiaTextlayoutInputBoxSetCursorUtf8 (milestro::skia::textlayout::InputBox* inputBox,
+int64_t FrameworkBindingMilestroSkiaTextlayoutEditableTextSetCursorUtf8 (milestro::skia::textlayout::EditableText* editableText,
                                                      uint64_t utf8Offset,
                                                      int32_t affinity) {
-    return MilestroSkiaTextlayoutInputBoxSetCursorUtf8(inputBox, utf8Offset, affinity);
+    return MilestroSkiaTextlayoutEditableTextSetCursorUtf8(editableText, utf8Offset, affinity);
 }
 
-int64_t FrameworkBindingMilestroSkiaTextlayoutInputBoxGetSelection (milestro::skia::textlayout::InputBox* inputBox,
+int64_t FrameworkBindingMilestroSkiaTextlayoutEditableTextGetSelection (milestro::skia::textlayout::EditableText* editableText,
                                                     uint64_t& anchorUtf8,
                                                     uint64_t& focusUtf8,
                                                     uint64_t& startUtf8,
@@ -1067,69 +1067,69 @@ int64_t FrameworkBindingMilestroSkiaTextlayoutInputBoxGetSelection (milestro::sk
                                                     int32_t& anchorAffinity,
                                                     int32_t& focusAffinity,
                                                     int32_t& hasSelection) {
-    return MilestroSkiaTextlayoutInputBoxGetSelection(inputBox, anchorUtf8, focusUtf8, startUtf8, endUtf8, anchorAffinity, focusAffinity, hasSelection);
+    return MilestroSkiaTextlayoutEditableTextGetSelection(editableText, anchorUtf8, focusUtf8, startUtf8, endUtf8, anchorAffinity, focusAffinity, hasSelection);
 }
 
-int64_t FrameworkBindingMilestroSkiaTextlayoutInputBoxGetSelectedText (milestro::skia::textlayout::InputBox* inputBox,
+int64_t FrameworkBindingMilestroSkiaTextlayoutEditableTextGetSelectedText (milestro::skia::textlayout::EditableText* editableText,
                                                        milestro::game::model::BytesWrapper*& ret) {
-    return MilestroSkiaTextlayoutInputBoxGetSelectedText(inputBox, ret);
+    return MilestroSkiaTextlayoutEditableTextGetSelectedText(editableText, ret);
 }
 
-int64_t FrameworkBindingMilestroSkiaTextlayoutInputBoxSetSelectionUtf8 (milestro::skia::textlayout::InputBox* inputBox,
+int64_t FrameworkBindingMilestroSkiaTextlayoutEditableTextSetSelectionUtf8 (milestro::skia::textlayout::EditableText* editableText,
                                                         uint64_t anchorUtf8,
                                                         uint64_t focusUtf8,
                                                         int32_t anchorAffinity,
                                                         int32_t focusAffinity,
                                                         int32_t& changed) {
-    return MilestroSkiaTextlayoutInputBoxSetSelectionUtf8(inputBox, anchorUtf8, focusUtf8, anchorAffinity, focusAffinity, changed);
+    return MilestroSkiaTextlayoutEditableTextSetSelectionUtf8(editableText, anchorUtf8, focusUtf8, anchorAffinity, focusAffinity, changed);
 }
 
-int64_t FrameworkBindingMilestroSkiaTextlayoutInputBoxClearSelection (milestro::skia::textlayout::InputBox* inputBox,
+int64_t FrameworkBindingMilestroSkiaTextlayoutEditableTextClearSelection (milestro::skia::textlayout::EditableText* editableText,
                                                       int32_t& changed) {
-    return MilestroSkiaTextlayoutInputBoxClearSelection(inputBox, changed);
+    return MilestroSkiaTextlayoutEditableTextClearSelection(editableText, changed);
 }
 
-int64_t FrameworkBindingMilestroSkiaTextlayoutInputBoxSelectAll (milestro::skia::textlayout::InputBox* inputBox,
+int64_t FrameworkBindingMilestroSkiaTextlayoutEditableTextSelectAll (milestro::skia::textlayout::EditableText* editableText,
                                                  int32_t& changed) {
-    return MilestroSkiaTextlayoutInputBoxSelectAll(inputBox, changed);
+    return MilestroSkiaTextlayoutEditableTextSelectAll(editableText, changed);
 }
 
-int64_t FrameworkBindingMilestroSkiaTextlayoutInputBoxUtf8ToUtf16 (milestro::skia::textlayout::InputBox* inputBox,
+int64_t FrameworkBindingMilestroSkiaTextlayoutEditableTextUtf8ToUtf16 (milestro::skia::textlayout::EditableText* editableText,
                                                    uint64_t utf8Offset,
                                                    uint64_t& utf16Offset) {
-    return MilestroSkiaTextlayoutInputBoxUtf8ToUtf16(inputBox, utf8Offset, utf16Offset);
+    return MilestroSkiaTextlayoutEditableTextUtf8ToUtf16(editableText, utf8Offset, utf16Offset);
 }
 
-int64_t FrameworkBindingMilestroSkiaTextlayoutInputBoxUtf16ToUtf8 (milestro::skia::textlayout::InputBox* inputBox,
+int64_t FrameworkBindingMilestroSkiaTextlayoutEditableTextUtf16ToUtf8 (milestro::skia::textlayout::EditableText* editableText,
                                                    uint64_t utf16Offset,
                                                    uint64_t& utf8Offset) {
-    return MilestroSkiaTextlayoutInputBoxUtf16ToUtf8(inputBox, utf16Offset, utf8Offset);
+    return MilestroSkiaTextlayoutEditableTextUtf16ToUtf8(editableText, utf16Offset, utf8Offset);
 }
 
-int64_t FrameworkBindingMilestroSkiaTextlayoutInputBoxSnapUtf8 (milestro::skia::textlayout::InputBox* inputBox,
+int64_t FrameworkBindingMilestroSkiaTextlayoutEditableTextSnapUtf8 (milestro::skia::textlayout::EditableText* editableText,
                                                 uint64_t utf8Offset,
                                                 int32_t mode,
                                                 uint64_t& snappedUtf8Offset) {
-    return MilestroSkiaTextlayoutInputBoxSnapUtf8(inputBox, utf8Offset, mode, snappedUtf8Offset);
+    return MilestroSkiaTextlayoutEditableTextSnapUtf8(editableText, utf8Offset, mode, snappedUtf8Offset);
 }
 
-int64_t FrameworkBindingMilestroSkiaTextlayoutInputBoxGetCaretRect (milestro::skia::textlayout::InputBox* inputBox,
+int64_t FrameworkBindingMilestroSkiaTextlayoutEditableTextGetCaretRect (milestro::skia::textlayout::EditableText* editableText,
                                                     float& left,
                                                     float& top,
                                                     float& right,
                                                     float& bottom) {
-    return MilestroSkiaTextlayoutInputBoxGetCaretRect(inputBox, left, top, right, bottom);
+    return MilestroSkiaTextlayoutEditableTextGetCaretRect(editableText, left, top, right, bottom);
 }
 
-int64_t FrameworkBindingMilestroSkiaTextlayoutInputBoxGetCompositionRect (milestro::skia::textlayout::InputBox* inputBox,
+int64_t FrameworkBindingMilestroSkiaTextlayoutEditableTextGetCompositionRect (milestro::skia::textlayout::EditableText* editableText,
                                                           float& left,
                                                           float& top,
                                                           float& right,
                                                           float& bottom) {
-    return MilestroSkiaTextlayoutInputBoxGetCompositionRect(inputBox, left, top, right, bottom);
+    return MilestroSkiaTextlayoutEditableTextGetCompositionRect(editableText, left, top, right, bottom);
 }
 
-int64_t FrameworkBindingMilestroSkiaTextlayoutInputBoxGetMetrics (milestro::skia::textlayout::InputBox* inputBox,
+int64_t FrameworkBindingMilestroSkiaTextlayoutEditableTextGetMetrics (milestro::skia::textlayout::EditableText* editableText,
                                                   float& height,
                                                   float& longestLine,
                                                   float& minIntrinsicWidth,
@@ -1139,15 +1139,15 @@ int64_t FrameworkBindingMilestroSkiaTextlayoutInputBoxGetMetrics (milestro::skia
                                                   float& scrollY,
                                                   float& viewportWidth,
                                                   float& viewportHeight) {
-    return MilestroSkiaTextlayoutInputBoxGetMetrics(inputBox, height, longestLine, minIntrinsicWidth, maxIntrinsicWidth, contentWidth, scrollX, scrollY, viewportWidth, viewportHeight);
+    return MilestroSkiaTextlayoutEditableTextGetMetrics(editableText, height, longestLine, minIntrinsicWidth, maxIntrinsicWidth, contentWidth, scrollX, scrollY, viewportWidth, viewportHeight);
 }
 
-int64_t FrameworkBindingMilestroSkiaTextlayoutInputBoxGetLineCount (milestro::skia::textlayout::InputBox* inputBox,
+int64_t FrameworkBindingMilestroSkiaTextlayoutEditableTextGetLineCount (milestro::skia::textlayout::EditableText* editableText,
                                                     uint64_t& lineCount) {
-    return MilestroSkiaTextlayoutInputBoxGetLineCount(inputBox, lineCount);
+    return MilestroSkiaTextlayoutEditableTextGetLineCount(editableText, lineCount);
 }
 
-int64_t FrameworkBindingMilestroSkiaTextlayoutInputBoxGetLineMetrics (milestro::skia::textlayout::InputBox* inputBox,
+int64_t FrameworkBindingMilestroSkiaTextlayoutEditableTextGetLineMetrics (milestro::skia::textlayout::EditableText* editableText,
                                                       uint64_t lineNumber,
                                                       uint64_t& startUtf8,
                                                       uint64_t& endUtf8,
@@ -1158,7 +1158,7 @@ int64_t FrameworkBindingMilestroSkiaTextlayoutInputBoxGetLineMetrics (milestro::
                                                       float& width,
                                                       float& left,
                                                       float& baseline) {
-    return MilestroSkiaTextlayoutInputBoxGetLineMetrics(inputBox, lineNumber, startUtf8, endUtf8, ascent, descent, unscaledAscent, height, width, left, baseline);
+    return MilestroSkiaTextlayoutEditableTextGetLineMetrics(editableText, lineNumber, startUtf8, endUtf8, ascent, descent, unscaledAscent, height, width, left, baseline);
 }
 
 int64_t FrameworkBindingMilestroSkiaTextlayoutParagraphBuilderCreate (milestro::skia::textlayout::ParagraphBuilder*& ret,

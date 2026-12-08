@@ -2,7 +2,7 @@
 
 [English](../../en/guides/dropdown.md) | [简体中文](dropdown.md)
 
-`MilestroDropdown` 是基于索引的 uGUI 单选控件，标题、占位文字、箭头和选项行均使用 CanvasSlimText。
+`MilestroDropdown` 是基于索引的 uGUI 单选控件，标题、占位文字、箭头和选项行均使用 TextLabel。
 它不依赖 TMP、不创建隐藏 Unity Text、不启动文本编辑、IME 或软键盘。
 
 ## 创建与初始化
@@ -29,7 +29,7 @@ null 列表转为空表，null 项转为空串。
 | `ClearOptions()` | 静默清空，value 为 -1 |
 | `SetOptionText(index, text)` | 刷新标题和已展开行，不改值、不发事件 |
 | `Show()`、`Hide()`、`isExpanded` | 打开、取消、查询，重复调用幂等 |
-| `placeholder`、`placeholderText` | 无选择文本及其 CanvasSlimText |
+| `placeholder`、`placeholderText` | 无选择文本及其 TextLabel |
 | `captionText`、`template`、`maxVisibleItems` | 呈现引用和最大可见行数 |
 | `interactable`、`navigation`、`Select()` | 继承 Selectable，选中不自动展开 |
 
@@ -58,7 +58,7 @@ ScrollRect 处理滚轮和拖动，拖动阈值抑制滚动后的误点击。全
 支持 Overlay、Camera、嵌套与缩放 Canvas，不支持 World Space Canvas。
 
 默认最多显示八行，标题和行均固定单行，长文本裁剪，不解析富文本、不换行、不扩大设置行。
-通过各自 SlimTextRenderTextureProducer 独立配置样式。做 prefab 时复制完整生成层级，保留内部原型与 ScrollRect 引用。
+通过各自 TextLabelRenderTextureProducer 独立配置样式。做 prefab 时复制完整生成层级，保留内部原型与 ScrollRect 引用。
 行在展开时创建，只在显式变化时更新；非虚拟化列表，支持 100 行，大列表需实测性能。
 
 物理移动设备的 safe area、触摸与性能尚未验证。手柄专用适配也未完成，

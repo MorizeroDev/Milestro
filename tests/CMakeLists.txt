@@ -3,7 +3,7 @@ add_subdirectory(image)
 add_subdirectory(icu)
 add_subdirectory(skia)
 add_subdirectory(ruby)
-add_subdirectory(inputbox)
+add_subdirectory(editable_text)
 add_subdirectory(unity_render)
 
 if (WIN32)

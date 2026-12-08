@@ -7,7 +7,7 @@ namespace Milestro.Tests
     public class ParagraphStyleSettingsTests
     {
         [Test]
-        public void DefaultsMatchTextBoxComponentDefaults()
+        public void DefaultsMatchTextBlockComponentDefaults()
         {
             var style = new ParagraphStyleSettings();
 

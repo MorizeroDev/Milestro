@@ -17,7 +17,7 @@ namespace Milestro.Tests
         private const BindingFlags PrivateInstance = BindingFlags.Instance | BindingFlags.NonPublic;
         private GameObject owner = null!;
         private TextInput input = null!;
-        private InputBox? editor;
+        private EditableText? editor;
 
         [SetUp]
         public void SetUp()
@@ -31,7 +31,7 @@ namespace Milestro.Tests
         public void TearDown()
         {
             editor?.Dispose();
-            SetField("inputBox", null);
+            SetField("editableText", null);
             Object.DestroyImmediate(owner);
             editor = null;
         }
@@ -457,8 +457,8 @@ namespace Milestro.Tests
         private void CreateNativeEditor()
         {
             SetField("rectTransformCache", owner.GetComponent<RectTransform>());
-            Invoke("RecreateInputBox");
-            editor = (InputBox)typeof(TextInput).GetField("inputBox", PrivateInstance)!.GetValue(input)!;
+            Invoke("RecreateEditableText");
+            editor = (EditableText)typeof(TextInput).GetField("editableText", PrivateInstance)!.GetValue(input)!;
         }
 
         private void ReadFrame(params HybridInputEvent[] events)

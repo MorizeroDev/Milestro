@@ -112,9 +112,9 @@ Enter 提交、Shift+Enter 换行。用于确认 IME 组合的 Enter 不提交�
 
 专用手柄适配尚未实现，也未在设备验证。其他控件的 uGUI 导航不代表 TextInput 已支持手柄编辑。
 
-## 底层 InputBox
+## 底层 EditableText
 
-`Milestro.Skia.TextLayout.InputBox` 用于自定义渲染器，拥有值、光标、选区、命中测试、撤销/重做、
+`Milestro.Skia.TextLayout.EditableText` 用于自定义渲染器，拥有值、光标、选区、命中测试、撤销/重做、
 组合、换行、溢出、遮罩、视口和度量。组件为你管理其生命周期与 UI 事件。
 底层接口见 [组件参考](../reference/components.md)，自建封装对象需 Dispose。
-光标与行范围的规则见 [InputBox 几何](../reference/layout-engine.md#inputbox-geometry)。
+光标与行范围的规则见 [EditableText 几何](../reference/layout-engine.md#editable-text-geometry)。

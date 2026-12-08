@@ -4,8 +4,8 @@
 #include <cmath>
 
 #include <Milestro/skia/Image.h>
-#include <Milestro/skia/SlimTextDrawSnapshot.h>
-#include <Milestro/skia/textlayout/InputBox.h>
+#include <Milestro/skia/TextLineDrawSnapshot.h>
+#include <Milestro/skia/textlayout/EditableText.h>
 #include <Milestro/skia/textlayout/Paragraph.h>
 
 #include "include/core/SkCanvas.h"
@@ -68,8 +68,8 @@ void DrawParagraphCommand(SkCanvas* canvas, const MilestroUnityDrawCommand& comm
     canvas->restore();
 }
 
-void DrawInputBoxSnapshotCommand(SkCanvas* canvas, const MilestroUnityDrawCommand& command) {
-    auto* snapshot = static_cast<milestro::skia::textlayout::InputBoxDrawSnapshot*>(command.resource);
+void DrawEditableTextSnapshotCommand(SkCanvas* canvas, const MilestroUnityDrawCommand& command) {
+    auto* snapshot = static_cast<milestro::skia::textlayout::EditableTextDrawSnapshot*>(command.resource);
     if (snapshot == nullptr) {
         return;
     }
@@ -83,8 +83,8 @@ void DrawInputBoxSnapshotCommand(SkCanvas* canvas, const MilestroUnityDrawComman
                     command.visualOffsetY);
 }
 
-void DrawSlimTextCommand(SkCanvas* canvas, const MilestroUnityDrawCommand& command) {
-    auto* snapshot = static_cast<milestro::skia::SlimTextDrawSnapshot*>(command.resource);
+void DrawTextLineCommand(SkCanvas* canvas, const MilestroUnityDrawCommand& command) {
+    auto* snapshot = static_cast<milestro::skia::TextLineDrawSnapshot*>(command.resource);
     if (snapshot == nullptr) {
         return;
     }
@@ -100,11 +100,11 @@ void DrawCommand(SkCanvas* canvas, const MilestroUnityDrawCommand& command) {
         case MilestroUnityDrawCommandKind::Paragraph:
             DrawParagraphCommand(canvas, command);
             return;
-        case MilestroUnityDrawCommandKind::InputBoxSnapshot:
-            DrawInputBoxSnapshotCommand(canvas, command);
+        case MilestroUnityDrawCommandKind::EditableTextSnapshot:
+            DrawEditableTextSnapshotCommand(canvas, command);
             return;
-        case MilestroUnityDrawCommandKind::SlimText:
-            DrawSlimTextCommand(canvas, command);
+        case MilestroUnityDrawCommandKind::TextLine:
+            DrawTextLineCommand(canvas, command);
             return;
         default:
             return;
@@ -157,8 +157,8 @@ void ReleaseSubmissionOwnedResources(MilestroUnityRenderSubmission* submission) 
             case MilestroUnityDrawResourceOwnership::Paragraph:
                 static_cast<milestro::skia::textlayout::Paragraph*>(command.resource)->release();
                 break;
-            case MilestroUnityDrawResourceOwnership::InputBoxSnapshot:
-                delete static_cast<milestro::skia::textlayout::InputBoxDrawSnapshot*>(command.resource);
+            case MilestroUnityDrawResourceOwnership::EditableTextSnapshot:
+                delete static_cast<milestro::skia::textlayout::EditableTextDrawSnapshot*>(command.resource);
                 break;
             case MilestroUnityDrawResourceOwnership::None:
             default:

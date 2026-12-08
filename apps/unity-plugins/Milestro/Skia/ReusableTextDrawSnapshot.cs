@@ -83,7 +83,7 @@ namespace Milestro.Skia
 
             if (source.TextLength > Capacity)
             {
-                throw new ArgumentException("Source reusable slim text snapshot text exceeds target capacity.",
+                throw new ArgumentException("Source reusable text line snapshot text exceeds target capacity.",
                     nameof(source));
             }
 

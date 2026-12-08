@@ -1,7 +1,7 @@
 #include "Milestro/skia/FontRegistry.h"
 #include "Milestro/game/milestro_game_interface.h"
 #include "Milestro/skia/textlayout/FontCollection.h"
-#include "Milestro/skia/textlayout/InputBox.h"
+#include "Milestro/skia/textlayout/EditableText.h"
 #include "Milestro/skia/textlayout/NoWrapLayout.h"
 #include "Milestro/skia/textlayout/Paragraph.h"
 #include "Milestro/skia/textlayout/ParagraphBuilder.h"

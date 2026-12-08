@@ -2,7 +2,7 @@
 
 [English](../../en/examples/README.md) | [简体中文](README.md)
 
-以下 XML 文件可直接作为 TextBoxRenderTextureProducer.content，两种手册共用同一份素材。
+以下 XML 文件可直接作为 TextBlockRenderTextureProducer.content，两种手册共用同一份素材。
 请选择 **Milestro Rich Text**（`milestro_rich_text`）解析器。
 
 | 文件 | 书写模式 | 内容 |
@@ -13,7 +13,7 @@
 
 ## 显示素材
 
-按 [入门](../getting-started/first-text.md) 创建 Canvas TextBox，固定非零尺寸，例如 1000 × 800，使用深色背景。
+按 [入门](../getting-started/first-text.md) 创建 Canvas TextBlock，固定非零尺寸，例如 1000 × 800，使用深色背景。
 将 XML 全文复制到 Content，或将 XML 放入 Assets，导入为 TextAsset 后赋给脚本的 showcaseAsset。
 XML 不设置书写模式，组件必须手动选择：
 
@@ -22,7 +22,7 @@ using Milestro.Components.Internal;
 using Milestro.Model;
 using UnityEngine;
 
-var producer = textBox.GetComponent<TextBoxRenderTextureProducer>();
+var producer = textBlock.GetComponent<TextBlockRenderTextureProducer>();
 producer.richTextParserId = Milestro.RichTextParser.XmlRichTextParser.Id;
 producer.enableAutoFontSize = false;
 producer.textStyle.size = 32f;
@@ -32,13 +32,13 @@ producer.paragraphStyle.textDirection = TextDirection.Ltr;
 producer.paragraphStyle.textAlign = TextAlign.Start;
 producer.paragraphStyle.paragraphSpacing = 12f;
 producer.paragraphStyle.writingMode = WritingMode.HorizontalTb;
-producer.wrapMode = TextBoxWrapMode.Wrap;
+producer.wrapMode = TextBlockWrapMode.Wrap;
 producer.textOverflow = TextOverflow.Overflow;
 producer.content = showcaseAsset.text;
 ```
 
 显示任一竖排示例时，将 writingMode 改为 WritingMode.VerticalRl。
-内容超过一屏：横排向下滚，竖排向左看后续列。指针交互需 EventSystem，可用 TextBoxScrollbar，见
+内容超过一屏：横排向下滚，竖排向左看后续列。指针交互需 EventSystem，可用 TextScrollbar，见
 [滚动](../guides/scrolling.md)。比较字号和偏移时保持 auto font size 关闭。
 外层 font size=32 与组件字号一致，使块边距 em 采用相同参考。
 横排改宽度观察换行，竖排改高度观察换列。

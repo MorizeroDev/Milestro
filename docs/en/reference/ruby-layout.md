@@ -131,7 +131,7 @@ Multi-layer annotations and dedicated measurement APIs remain separate work.
 The Unity rich-text parser supports the single-base HTML subset
 `<ruby>base<rt>annotation</rt></ruby>`, optional `<rp>` fallback text, standard
 CSS `ruby-position`, `ruby-align` and `ruby-overhang`, plus documented
-`--milestro-ruby-*` custom properties. InputBox editing intentionally remains
+`--milestro-ruby-*` custom properties. EditableText editing intentionally remains
 plain-text-only. A Ruby base range cannot intersect a tate-chu-yoko group;
 the tate-chu-yoko validation rejects the overlap. Under `text-orientation`
 overrides, the annotation always follows `mixed` classification while the base

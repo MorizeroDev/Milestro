@@ -384,7 +384,7 @@ set(
         src/skia/textlayout/ParagraphBuilder.cpp
         src/skia/textlayout/Paragraph.cpp
         src/skia/textlayout/NoWrapLayout.cpp
-        src/skia/textlayout/InputBox.cpp
+        src/skia/textlayout/EditableText.cpp
 
         src/unicode/icu.cpp
         src/unicode/comparison.cpp
@@ -414,13 +414,13 @@ set(
         src/game/milestro_game_skia_fontcollection.cpp
         src/game/milestro_game_skia_typeface.cpp
         src/game/milestro_game_skia_font.cpp
-        src/game/milestro_game_skia_slim_text.cpp
+        src/game/milestro_game_skia_text_line.cpp
         src/game/milestro_game_skia_glyph_layout.cpp
         src/game/milestro_game_skia_path.cpp
         src/game/milestro_game_skia_svg.cpp
         src/game/milestro_game_skia_vertexdata.cpp
         src/game/milestro_game_skia_textlayout_paragraph.cpp
-        src/game/milestro_game_skia_textlayout_inputbox.cpp
+        src/game/milestro_game_skia_textlayout_editabletext.cpp
         src/game/milestro_game_skia_textlayout_paragraphbuilder.cpp
         src/game/milestro_game_skia_textlayout_paragraphstyle.cpp
         src/game/milestro_game_skia_textlayout_strutstyle.cpp

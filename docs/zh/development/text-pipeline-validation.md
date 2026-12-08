@@ -40,7 +40,7 @@ builder 在工程内生成 `Build/TextPipelineBenchmark/TextPipelineBenchmark.ex
 
 ## 负载和选项
 
-默认运行 Paragraph 和 SlimText，标签数为 9、100、500，预热 120 帧、采样 240 帧、重复两次。
+默认运行 Paragraph 和 TextLabel，标签数为 9、100、500，预热 120 帧、采样 240 帧、重复两次。
 每次按 texture、mesh、mesh、texture 顺序运行。标签固定为 132 × 28，字号为 16；
 内容是固定种子的八字符序列。500 标签需要足够的实际分辨率。
 

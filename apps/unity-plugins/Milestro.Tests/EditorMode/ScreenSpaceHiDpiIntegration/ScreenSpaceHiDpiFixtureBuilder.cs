@@ -377,17 +377,17 @@ namespace Milestro.Tests.ScreenSpaceHiDpiIntegration.Editor
             var eventSystem = new GameObject("EventSystem", typeof(EventSystem), typeof(StandaloneInputModule));
             SceneManager.MoveGameObjectToScene(eventSystem, scene);
 
-            var textBoxObject = new GameObject("Screen Space HiDPI TextBox", typeof(RectTransform));
-            textBoxObject.transform.SetParent(canvasObject.transform, false);
-            ConfigureRect(textBoxObject.GetComponent<RectTransform>(), new Vector2(720f, 150f), new Vector2(0f, 350f));
-            var textBoxProducer = textBoxObject.AddComponent<TextBoxRenderTextureProducer>();
-            textBoxProducer.richTextParserId = XmlRichTextParser.Id;
-            textBoxProducer.content =
+            var textBlockObject = new GameObject("Screen Space HiDPI TextBlock", typeof(RectTransform));
+            textBlockObject.transform.SetParent(canvasObject.transform, false);
+            ConfigureRect(textBlockObject.GetComponent<RectTransform>(), new Vector2(720f, 150f), new Vector2(0f, 350f));
+            var textBlockProducer = textBlockObject.AddComponent<TextBlockRenderTextureProducer>();
+            textBlockProducer.richTextParserId = XmlRichTextParser.Id;
+            textBlockProducer.content =
                 "<a href=\"milestro://integration/screen-space-hidpi\" id=\"screen-space-hidpi-link\">Screen Space HiDPI physical link — 清晰文本</a>\nLogical layout must not move.";
-            textBoxProducer.textStyle.size = 34f;
-            var textBox = textBoxObject.AddComponent<TextBox>();
-            textBox.raycastTarget = true;
-            var pointerAudit = textBoxObject.AddComponent<ScreenSpaceHiDpiPhysicalPointerAudit>();
+            textBlockProducer.textStyle.size = 34f;
+            var textBlock = textBlockObject.AddComponent<TextBlock>();
+            textBlock.raycastTarget = true;
+            var pointerAudit = textBlockObject.AddComponent<ScreenSpaceHiDpiPhysicalPointerAudit>();
 
             var inputObject = new GameObject("Screen Space HiDPI TextInput", typeof(RectTransform));
             inputObject.transform.SetParent(canvasObject.transform, false);
@@ -396,35 +396,35 @@ namespace Milestro.Tests.ScreenSpaceHiDpiIntegration.Editor
             textInput.Text = "Screen Space HiDPI input baseline";
             textInput.size = 34f;
 
-            var slimObject = new GameObject("Screen Space HiDPI SlimText", typeof(RectTransform));
+            var slimObject = new GameObject("Screen Space HiDPI TextLabel", typeof(RectTransform));
             slimObject.transform.SetParent(canvasObject.transform, false);
             ConfigureRect(slimObject.GetComponent<RectTransform>(), new Vector2(720f, 90f), new Vector2(0f, -60f));
-            var slimProducer = slimObject.AddComponent<SlimTextRenderTextureProducer>();
-            slimProducer.text = "SlimText HiDPI — 细线 AaBb 1234";
+            var slimProducer = slimObject.AddComponent<TextLabelRenderTextureProducer>();
+            slimProducer.text = "TextLabel HiDPI — 细线 AaBb 1234";
             slimProducer.fontSize = 34f;
-            slimObject.AddComponent<ScreenSpaceHiDpiSlimTextGraphic>().Configure(slimProducer);
+            slimObject.AddComponent<ScreenSpaceHiDpiTextLabelGraphic>().Configure(slimProducer);
 
-            var worldTextObject = new GameObject("Screen Space HiDPI WorldSpaceTextBox", typeof(RectTransform));
+            var worldTextObject = new GameObject("Screen Space HiDPI WorldSpaceTextBlock", typeof(RectTransform));
             SceneManager.MoveGameObjectToScene(worldTextObject, scene);
             worldTextObject.transform.position = new Vector3(-3f, -3.3f, 0f);
-            var worldText = worldTextObject.AddComponent<WorldSpaceTextBox>();
+            var worldText = worldTextObject.AddComponent<WorldSpaceTextBlock>();
             worldText.textureSizePixels = new Vector2Int(512, 128);
             worldText.pixelsPerUnit = 100f;
-            worldTextObject.GetComponent<TextBoxRenderTextureProducer>().content = "WorldSpaceTextBox 512x128";
+            worldTextObject.GetComponent<TextBlockRenderTextureProducer>().content = "WorldSpaceTextBlock 512x128";
 
-            var worldSlimObject = new GameObject("Screen Space HiDPI WorldSpaceSlimText", typeof(RectTransform));
+            var worldSlimObject = new GameObject("Screen Space HiDPI WorldSpaceTextLabel", typeof(RectTransform));
             SceneManager.MoveGameObjectToScene(worldSlimObject, scene);
             worldSlimObject.transform.position = new Vector3(2.5f, -3.3f, 0f);
-            var worldSlim = worldSlimObject.AddComponent<WorldSpaceSlimText>();
+            var worldSlim = worldSlimObject.AddComponent<WorldSpaceTextLabel>();
             worldSlim.textureSizePixels = new Vector2Int(384, 96);
             worldSlim.pixelsPerUnit = 100f;
-            worldSlim.text = "WorldSpaceSlimText 384x96";
+            worldSlim.text = "WorldSpaceTextLabel 384x96";
 
             var runnerObject = new GameObject("Screen Space HiDPI Scenario Runner");
             SceneManager.MoveGameObjectToScene(runnerObject, scene);
             runnerObject.AddComponent<ScreenSpaceHiDpiScenarioRunner>().Configure(canvas,
                 camera,
-                textBox,
+                textBlock,
                 textInput,
                 slimProducer,
                 worldText,
@@ -436,7 +436,7 @@ namespace Milestro.Tests.ScreenSpaceHiDpiIntegration.Editor
                 manifestSha256,
                 backend);
 
-            EditorUtility.SetDirty(textBoxObject);
+            EditorUtility.SetDirty(textBlockObject);
             EditorUtility.SetDirty(inputObject);
             EditorUtility.SetDirty(slimObject);
             EditorUtility.SetDirty(worldTextObject);
@@ -454,7 +454,7 @@ namespace Milestro.Tests.ScreenSpaceHiDpiIntegration.Editor
                                   Path.DirectorySeparatorChar;
             foreach (var script in MonoImporter.GetAllRuntimeMonoScripts())
             {
-                if (script.GetClass() != typeof(TextBox))
+                if (script.GetClass() != typeof(TextBlock))
                 {
                     continue;
                 }
@@ -463,12 +463,12 @@ namespace Milestro.Tests.ScreenSpaceHiDpiIntegration.Editor
                 if (!fullPath.StartsWith(packageFullPath, StringComparison.Ordinal))
                 {
                     throw new InvalidOperationException(
-                        "The loaded Milestro TextBox script is not inside MILESTRO_SCREEN_SPACE_HIDPI_PACKAGE_ROOT: " +
+                        "The loaded Milestro TextBlock script is not inside MILESTRO_SCREEN_SPACE_HIDPI_PACKAGE_ROOT: " +
                         fullPath + ".");
                 }
                 return;
             }
-            throw new InvalidOperationException("Could not resolve the loaded Milestro TextBox script.");
+            throw new InvalidOperationException("Could not resolve the loaded Milestro TextBlock script.");
         }
 
         private static void ValidateCleanGitSource(string sourceRepository, string exactHead, string exactTree)

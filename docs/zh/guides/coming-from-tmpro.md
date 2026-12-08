@@ -2,23 +2,23 @@
 
 [English](../../en/guides/coming-from-tmpro.md) | [简体中文](coming-from-tmpro.md)
 
-Milestro 将显示、内容样式和尺寸报告分开：TextBox 呈现纹理，TextBoxRenderTextureProducer
-拥有内容与样式，TextBoxLayoutElement 向 Unity 布局报告固有尺寸。它不能直接替换 TMP_Text。
+Milestro 将显示、内容样式和尺寸报告分开：TextBlock 呈现纹理，TextBlockRenderTextureProducer
+拥有内容与样式，TextBlockLayoutElement 向 Unity 布局报告固有尺寸。它不能直接替换 TMP_Text。
 
 ## 概念对照
 
 | TMP | Milestro |
 | --- | --- |
-| TMP_Text.text | producer.content；SlimText 为 producer.text |
-| fontSize | producer.textStyle.size；SlimText 为 fontSize |
+| TMP_Text.text | producer.content；TextLabel 为 producer.text |
+| fontSize | producer.textStyle.size；TextLabel 为 fontSize |
 | font / TMP_FontAsset | textStyle.fontFamilies，原生字体族列表 |
-| color | textStyle.textColor；SlimText 为 color |
+| color | textStyle.textColor；TextLabel 为 color |
 | alignment | paragraphStyle.textAlign；方向另设 textDirection |
 | enableWordWrapping | wrapMode 与 paragraphStyle.singleLine |
 | Overflow | textOverflow：Clip、Ellipsis、Overflow |
 | Margins | producer.margin，支持 px、%、vw、vh、em |
 | Auto Size | enableAutoFontSize、fontSizeMin、fontSizeMax |
-| ContentSizeFitter | TextBoxLayoutElement；SlimText 直接实现 ILayoutElement |
+| ContentSizeFitter | TextBlockLayoutElement；TextLabel 直接实现 ILayoutElement |
 | link | `<a href="..." id="...">` 与 onLinkClicked |
 | sprite | XML 支持通过 Provider 借用 Unity Sprite；支持常用 TMP sprite 语法，资产查找由 Provider 实现 |
 | TMP_InputField | TextInput，进程级 HybridInput 分发 |
@@ -57,15 +57,15 @@ using Milestro.Components.Internal;
 using Milestro.Model;
 using UnityEngine;
 
-var producer = textBox.GetComponent<TextBoxRenderTextureProducer>();
+var producer = textBlock.GetComponent<TextBlockRenderTextureProducer>();
 producer.content = "你好";
 producer.textStyle.size = 42f;
 producer.textStyle.textColor = Color.black;
 producer.paragraphStyle.textAlign = TextAlign.Center;
-producer.wrapMode = TextBoxWrapMode.Wrap;
+producer.wrapMode = TextBlockWrapMode.Wrap;
 ```
 
-不需换行、标记、链接或滚动的标签可用 CanvasSlimText，直接设置 Text 和 TextColor。
+不需换行、标记、链接或滚动的标签可用 TextLabel，直接设置 Text 和 TextColor。
 输入框改用 `input.Text`、characterLimit 和 onValueChanged；无需为值创建子文本组件。
 
 <a id="rich-text-comparison"></a>
@@ -121,13 +121,13 @@ producer.wrapMode = TextBoxWrapMode.Wrap;
 | 元素 ID 与空锚点 | ✅ 支持 | `<link>` 标记链接；无通用元素 ID 或空段落锚点标记 | `id` 与 `TryGetElementGeometryById` 查询文字、段落、占位符及空锚点，返回内容与 Canvas 坐标；见[元素几何](text.md#element-geometry) |
 | 四侧段落边距 | ✅ 支持 | `<margin>` 控制水平边距 | `<p style="margin: …">` 支持四侧物理边距、简写和块间边距折叠；竖排沿对应物理轴应用，见[文本样式](text.md#rich-text) |
 
-竖排当前面向固定高度的 Canvas `TextBox`，不适用于 `TextInput`、SlimText 或世界空间组件；
+竖排当前面向固定高度的 Canvas `TextBlock`，不适用于 `TextInput`、TextLabel 或世界空间组件；
 基础方向为 LTR，不支持 `vertical-lr`。Ruby 不支持嵌套或多层注音，竖排 `under` 回退到右侧。
 
 ## 需要重新设计的部分
 
 字体文件先注册，再选择 family，不绑定预生成字形图集资产。
-TMP 材质预设、逐字符顶点动画没有直接 TextBox 等价物，渐变与 uGUI tint 是独立显示能力。
+TMP 材质预设、逐字符顶点动画没有直接 TextBlock 等价物，渐变与 uGUI tint 是独立显示能力。
 使用 Milestro Markup 时，未知标签会报错；使用 TMPro 兼容层时，
 未支持或不匹配的标签会发出警告，并保留为字面文本。
 段落按块构建 Skia Paragraph，

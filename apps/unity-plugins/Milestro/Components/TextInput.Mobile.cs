@@ -107,7 +107,7 @@ namespace Milestro.Components
 
         private RangeInt CurrentTouchKeyboardSelection()
         {
-            var editor = inputBox;
+            var editor = editableText;
             if (editor == null)
             {
                 return new RangeInt(m_text.Length, 0);
@@ -138,7 +138,7 @@ namespace Milestro.Components
 
         private void ApplyTouchKeyboardSnapshot(string rawText, RangeInt? rawSelection, int sessionToken)
         {
-            var editor = inputBox;
+            var editor = editableText;
             if (editor == null || m_readOnly)
             {
                 return;
@@ -147,7 +147,7 @@ namespace Milestro.Components
             var currentText = editor.Text;
             var candidateText = NormalizeFormText(rawText ?? string.Empty);
             if (!IsTouchKeyboardSessionCurrent(sessionToken)) return;
-            editor = inputBox;
+            editor = editableText;
             if (editor == null || m_readOnly) return;
             currentText = editor.Text;
             var accepted = TryValidateEdit(currentText,
@@ -158,7 +158,7 @@ namespace Milestro.Components
                 TextInputEditSource.Typing,
                 out var nextText);
             if (!IsTouchKeyboardSessionCurrent(sessionToken)) return;
-            editor = inputBox;
+            editor = editableText;
             if (editor == null || m_readOnly) return;
             if (!accepted)
             {
@@ -181,7 +181,7 @@ namespace Milestro.Components
                 ApplyInputChange(changed: true, sessionBound: true);
             }
             if (!IsTouchKeyboardSessionCurrent(sessionToken)) return;
-            editor = inputBox;
+            editor = editableText;
             if (editor == null) return;
 
             ApplyTouchKeyboardSelection(rawSelection, editor.Text);
@@ -190,7 +190,7 @@ namespace Milestro.Components
 
         private void ApplyTouchKeyboardSelection(RangeInt? rawSelection, string text)
         {
-            var editor = inputBox;
+            var editor = editableText;
             if (editor == null || !rawSelection.HasValue)
             {
                 return;

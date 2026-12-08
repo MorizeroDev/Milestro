@@ -15,7 +15,7 @@ namespace Milestro.Experimental.Util
             float advanceWidth, float advanceHeight)
         {
             GCHandle handle = (GCHandle)context;
-            var contextTarget = handle.Target as BitmapTextBox;
+            var contextTarget = handle.Target as BitmapTextBlock;
             contextTarget?.SplitGlyphInfoCallback(glyphId, font, boundLeft, boundTop, boundRight, boundBottom,
                 advanceWidth, advanceHeight);
             return 0;

@@ -17,7 +17,7 @@ Milestro 基于 Skia 与 ICU，为 Unity 提供面向阅读的多语言文本排
 
 ## 我们的特色
 
-- **中文与竖排排版。** Canvas `TextBox` 支持 `vertical-rl`、直立与侧转文字混排，
+- **中文与竖排排版。** Canvas `TextBlock` 支持 `vertical-rl`、直立与侧转文字混排，
   以及将短横排片段放入竖列的纵中横。
 - **Ruby 注音。** 为基文添加读音，控制注音字号、间距、对齐和外伸。
 - **按字体族选择字体。** 注册字体文件，设置有序 family 列表，结合原生与系统字体回退，
@@ -29,7 +29,7 @@ Milestro 基于 Skia 与 ICU，为 Unity 提供面向阅读的多语言文本排
 - **与界面配套的文本能力。** 提供布局尺寸报告、滚动、滚动条、带 IME 的可编辑输入，
   以及可选无障碍辅助组件。
 
-竖排目前面向固定高度的 Canvas `TextBox`。各平台和组件的适用范围见
+竖排目前面向固定高度的 Canvas `TextBlock`。各平台和组件的适用范围见
 [已知限制](docs/zh/reference/limitations.md)。
 
 ## 在 Unity 中开始
@@ -39,14 +39,14 @@ Milestro 基于 Skia 与 ICU，为 Unity 提供面向阅读的多语言文本排
 将归档解压到 Unity 6 项目的 `Assets/`，保留 `Resources/` 和 `.meta` 文件。
 必需依赖与配置步骤见[安装指南](docs/zh/getting-started/install.md)。
 
-段落使用 `TextBox`，短单行标签使用 `CanvasSlimText`，可编辑字段使用 `TextInput`；
+段落使用 `TextBlock`，短单行标签使用 `TextLabel`，可编辑字段使用 `TextInput`；
 也提供世界空间文本组件。
 
 ```csharp
 using Milestro.Components.Internal;
 using UnityEngine;
 
-var producer = textBox.GetComponent<TextBoxRenderTextureProducer>();
+var producer = textBlock.GetComponent<TextBlockRenderTextureProducer>();
 producer.richTextParserId = Milestro.RichTextParser.XmlRichTextParser.Id;
 producer.content = "用 Milestro 阅读<ruby>漢字<rt>かんじ</rt></ruby>。";
 producer.textStyle.size = 40f;

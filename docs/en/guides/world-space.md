@@ -4,20 +4,20 @@
 
 Milestro has two world-space presentation paths:
 
-- `WorldSpaceTextBox` for paragraph text, rich text, links, sizing, and the
-  same producer settings as UI `TextBox`.
-- `WorldSpaceSlimText` for a single-line, lightweight label.
+- `WorldSpaceTextBlock` for paragraph text, rich text, links, sizing, and the
+  same producer settings as UI `TextBlock`.
+- `WorldSpaceTextLabel` for a single-line, lightweight label.
 
 Both render into a texture and present it with a generated mesh. They do not
 use a Canvas.
 
-## WorldSpaceTextBox
+## WorldSpaceTextBlock
 
-Add **Milestro** → **World Space Text Box** to a GameObject. The component
+Add **Milestro** → **World Space Text Block** to a GameObject. The component
 creates the required `RectTransform`, producer, mesh presenter, mesh filter, and
 mesh renderer.
 
-The producer is the same `TextBoxRenderTextureProducer` used by UI text:
+The producer is the same `TextBlockRenderTextureProducer` used by UI text:
 
 ```csharp
 using Milestro.Components;
@@ -26,15 +26,15 @@ using UnityEngine;
 
 public sealed class WorldParagraph : MonoBehaviour
 {
-    [SerializeField] private WorldSpaceTextBox label = null;
+    [SerializeField] private WorldSpaceTextBlock label = null;
 
     private void Start()
     {
-        var producer = label.GetComponent<TextBoxRenderTextureProducer>();
+        var producer = label.GetComponent<TextBlockRenderTextureProducer>();
         producer.content = "A paragraph rendered in world space.";
         producer.textStyle.size = 32f;
         producer.textStyle.textColor = Color.white;
-        producer.wrapMode = Milestro.Model.TextBoxWrapMode.Wrap;
+        producer.wrapMode = Milestro.Model.TextBlockWrapMode.Wrap;
     }
 }
 ```
@@ -54,14 +54,14 @@ The wrapper keeps the `RectTransform` size synchronized with
 layout size. Use `pixelsPerUnit` to fit it into the scene's scale.
 
 The world-space wrapper sizes its quad from `textureSizePixels` and
-`pixelsPerUnit`; it does not use the UI-only `TextBoxLayoutElement`. Choose a
+`pixelsPerUnit`; it does not use the UI-only `TextBlockLayoutElement`. Choose a
 texture size and world scale explicitly when the label must stay stable in a
 3D layout.
 
 ## Batching world-space paragraphs
 
 Add `Milestro.Components.WorldSpaceTextBatch` to a common parent of multiple
-`WorldSpaceTextBox` objects. The batch component:
+`WorldSpaceTextBlock` objects. The batch component:
 
 - combines labels that share a material and output atlas page;
 - stores each label's UV rectangle in the combined mesh;
@@ -82,10 +82,10 @@ Pixel-only text updates reuse the combined mesh. Per-label
 source material. Disabling the batch component restores the original
 renderers.
 
-## WorldSpaceSlimText
+## WorldSpaceTextLabel
 
-For a single-line label, `WorldSpaceSlimText` avoids the paragraph producer and
-uses the SlimText path. It has no wrapping, rich text, links, or Ruby.
+For a single-line label, `WorldSpaceTextLabel` avoids the paragraph producer and
+uses the TextLabel path. It has no wrapping, rich text, links, or Ruby.
 
 ```csharp
 using Milestro.Components;
@@ -93,7 +93,7 @@ using UnityEngine;
 
 public sealed class WorldName : MonoBehaviour
 {
-    [SerializeField] private WorldSpaceSlimText label = null;
+    [SerializeField] private WorldSpaceTextLabel label = null;
 
     private void Start()
     {
@@ -106,15 +106,15 @@ public sealed class WorldName : MonoBehaviour
 }
 ```
 
-Its single-line size and alignment settings behave like `CanvasSlimText`. See
-[SlimText](slim-text.md) for the full parameter list.
+Its single-line size and alignment settings behave like `TextLabel`. See
+[TextLabel](text-label.md) for the full parameter list.
 
 ## Which one to use
 
 | Content | Component |
 | --- | --- |
-| A paragraph, wrapped sentence, rich text, links, Ruby | `WorldSpaceTextBox` |
-| Many world labels that can share an atlas | `WorldSpaceTextBox` + `WorldSpaceTextBatch` |
-| A short single-line name or counter | `WorldSpaceSlimText` |
-| UI text on a Canvas | `TextBox` |
-| A short single-line UI label | `CanvasSlimText` |
+| A paragraph, wrapped sentence, rich text, links, Ruby | `WorldSpaceTextBlock` |
+| Many world labels that can share an atlas | `WorldSpaceTextBlock` + `WorldSpaceTextBatch` |
+| A short single-line name or counter | `WorldSpaceTextLabel` |
+| UI text on a Canvas | `TextBlock` |
+| A short single-line UI label | `TextLabel` |

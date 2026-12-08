@@ -113,18 +113,18 @@ namespace Milestro.Components.Internal
 
         private void Update()
         {
-            var profiling = SlimTextPipelineProfiler.Enabled;
-            var phaseStart = profiling ? SlimTextPipelineProfiler.Timestamp : 0;
+            var profiling = TextLabelPipelineProfiler.Enabled;
+            var phaseStart = profiling ? TextLabelPipelineProfiler.Timestamp : 0;
             if (profiling)
             {
-                SlimTextPipelineProfiler.PresenterUpdateCalls++;
+                TextLabelPipelineProfiler.PresenterUpdateCalls++;
             }
 
             ApplyProducerOutput(force: false);
 
             if (profiling)
             {
-                SlimTextPipelineProfiler.PresenterUpdateMs += SlimTextPipelineProfiler.ElapsedMs(phaseStart);
+                TextLabelPipelineProfiler.PresenterUpdateMs += TextLabelPipelineProfiler.ElapsedMs(phaseStart);
             }
         }
 

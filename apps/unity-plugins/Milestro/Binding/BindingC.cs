@@ -948,113 +948,113 @@ float y);
 
 
 
-        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutInputBoxCreate")]
-        internal static extern unsafe long SkiaTextlayoutInputBoxCreate(out IntPtr ret,
+        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutEditableTextCreate")]
+        internal static extern unsafe long SkiaTextlayoutEditableTextCreate(out IntPtr ret,
 IntPtr paragraphStyle,
 IntPtr textStyle);
 
 
 
-        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutInputBoxDestroy")]
-        internal static extern unsafe long SkiaTextlayoutInputBoxDestroy(ref IntPtr ret);
+        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutEditableTextDestroy")]
+        internal static extern unsafe long SkiaTextlayoutEditableTextDestroy(ref IntPtr ret);
 
 
 
-        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutInputBoxCreateDrawSnapshot")]
-        internal static extern unsafe long SkiaTextlayoutInputBoxCreateDrawSnapshot(IntPtr inputBox,
+        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutEditableTextCreateDrawSnapshot")]
+        internal static extern unsafe long SkiaTextlayoutEditableTextCreateDrawSnapshot(IntPtr editableText,
 out IntPtr ret);
 
 
 
-        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutInputBoxDrawSnapshotDestroy")]
-        internal static extern unsafe long SkiaTextlayoutInputBoxDrawSnapshotDestroy(ref IntPtr ret);
+        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutEditableTextDrawSnapshotDestroy")]
+        internal static extern unsafe long SkiaTextlayoutEditableTextDrawSnapshotDestroy(ref IntPtr ret);
 
 
 
-        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutInputBoxSetText")]
-        internal static extern unsafe long SkiaTextlayoutInputBoxSetText(IntPtr inputBox,
+        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutEditableTextSetText")]
+        internal static extern unsafe long SkiaTextlayoutEditableTextSetText(IntPtr editableText,
 void* text,
 ulong size);
 
 
 
-        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutInputBoxGetText")]
-        internal static extern unsafe long SkiaTextlayoutInputBoxGetText(IntPtr inputBox,
+        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutEditableTextGetText")]
+        internal static extern unsafe long SkiaTextlayoutEditableTextGetText(IntPtr editableText,
 out IntPtr value);
 
 
 
-        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutInputBoxSetViewport")]
-        internal static extern unsafe long SkiaTextlayoutInputBoxSetViewport(IntPtr inputBox,
+        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutEditableTextSetViewport")]
+        internal static extern unsafe long SkiaTextlayoutEditableTextSetViewport(IntPtr editableText,
 float width,
 float height);
 
 
 
-        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutInputBoxSetSoftWrap")]
-        internal static extern unsafe long SkiaTextlayoutInputBoxSetSoftWrap(IntPtr inputBox,
+        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutEditableTextSetSoftWrap")]
+        internal static extern unsafe long SkiaTextlayoutEditableTextSetSoftWrap(IntPtr editableText,
 int softWrap);
 
 
 
-        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutInputBoxGetSoftWrap")]
-        internal static extern unsafe long SkiaTextlayoutInputBoxGetSoftWrap(IntPtr inputBox,
+        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutEditableTextGetSoftWrap")]
+        internal static extern unsafe long SkiaTextlayoutEditableTextGetSoftWrap(IntPtr editableText,
 out int softWrap);
 
 
 
-        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutInputBoxSetFocused")]
-        internal static extern unsafe long SkiaTextlayoutInputBoxSetFocused(IntPtr inputBox,
+        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutEditableTextSetFocused")]
+        internal static extern unsafe long SkiaTextlayoutEditableTextSetFocused(IntPtr editableText,
 int focused);
 
 
 
-        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutInputBoxGetFocused")]
-        internal static extern unsafe long SkiaTextlayoutInputBoxGetFocused(IntPtr inputBox,
+        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutEditableTextGetFocused")]
+        internal static extern unsafe long SkiaTextlayoutEditableTextGetFocused(IntPtr editableText,
 out int focused);
 
 
 
-        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutInputBoxSetTextOverflow")]
-        internal static extern unsafe long SkiaTextlayoutInputBoxSetTextOverflow(IntPtr inputBox,
+        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutEditableTextSetTextOverflow")]
+        internal static extern unsafe long SkiaTextlayoutEditableTextSetTextOverflow(IntPtr editableText,
 int textOverflow);
 
 
 
-        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutInputBoxGetTextOverflow")]
-        internal static extern unsafe long SkiaTextlayoutInputBoxGetTextOverflow(IntPtr inputBox,
+        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutEditableTextGetTextOverflow")]
+        internal static extern unsafe long SkiaTextlayoutEditableTextGetTextOverflow(IntPtr editableText,
 out int textOverflow);
 
 
 
-        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutInputBoxSetEllipsis")]
-        internal static extern unsafe long SkiaTextlayoutInputBoxSetEllipsis(IntPtr inputBox,
+        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutEditableTextSetEllipsis")]
+        internal static extern unsafe long SkiaTextlayoutEditableTextSetEllipsis(IntPtr editableText,
 void* text,
 ulong size);
 
 
 
-        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutInputBoxSetMaskInput")]
-        internal static extern unsafe long SkiaTextlayoutInputBoxSetMaskInput(IntPtr inputBox,
+        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutEditableTextSetMaskInput")]
+        internal static extern unsafe long SkiaTextlayoutEditableTextSetMaskInput(IntPtr editableText,
 int maskInput);
 
 
 
-        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutInputBoxGetMaskInput")]
-        internal static extern unsafe long SkiaTextlayoutInputBoxGetMaskInput(IntPtr inputBox,
+        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutEditableTextGetMaskInput")]
+        internal static extern unsafe long SkiaTextlayoutEditableTextGetMaskInput(IntPtr editableText,
 out int maskInput);
 
 
 
-        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutInputBoxSetMaskChar")]
-        internal static extern unsafe long SkiaTextlayoutInputBoxSetMaskChar(IntPtr inputBox,
+        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutEditableTextSetMaskChar")]
+        internal static extern unsafe long SkiaTextlayoutEditableTextSetMaskChar(IntPtr editableText,
 void* text,
 ulong size);
 
 
 
-        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutInputBoxSetCaretColor")]
-        internal static extern unsafe long SkiaTextlayoutInputBoxSetCaretColor(IntPtr inputBox,
+        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutEditableTextSetCaretColor")]
+        internal static extern unsafe long SkiaTextlayoutEditableTextSetCaretColor(IntPtr editableText,
 int r,
 int g,
 int b,
@@ -1062,8 +1062,8 @@ int a);
 
 
 
-        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutInputBoxSetSelectionColor")]
-        internal static extern unsafe long SkiaTextlayoutInputBoxSetSelectionColor(IntPtr inputBox,
+        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutEditableTextSetSelectionColor")]
+        internal static extern unsafe long SkiaTextlayoutEditableTextSetSelectionColor(IntPtr editableText,
 int r,
 int g,
 int b,
@@ -1071,20 +1071,20 @@ int a);
 
 
 
-        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutInputBoxSetCaretWidth")]
-        internal static extern unsafe long SkiaTextlayoutInputBoxSetCaretWidth(IntPtr inputBox,
+        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutEditableTextSetCaretWidth")]
+        internal static extern unsafe long SkiaTextlayoutEditableTextSetCaretWidth(IntPtr editableText,
 float width);
 
 
 
-        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutInputBoxSetCaretVisible")]
-        internal static extern unsafe long SkiaTextlayoutInputBoxSetCaretVisible(IntPtr inputBox,
+        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutEditableTextSetCaretVisible")]
+        internal static extern unsafe long SkiaTextlayoutEditableTextSetCaretVisible(IntPtr editableText,
 int visible);
 
 
 
-        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutInputBoxSetAutoMargin")]
-        internal static extern unsafe long SkiaTextlayoutInputBoxSetAutoMargin(IntPtr inputBox,
+        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutEditableTextSetAutoMargin")]
+        internal static extern unsafe long SkiaTextlayoutEditableTextSetAutoMargin(IntPtr editableText,
 int left,
 int top,
 int right,
@@ -1092,8 +1092,8 @@ int bottom);
 
 
 
-        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutInputBoxGetAutoMargin")]
-        internal static extern unsafe long SkiaTextlayoutInputBoxGetAutoMargin(IntPtr inputBox,
+        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutEditableTextGetAutoMargin")]
+        internal static extern unsafe long SkiaTextlayoutEditableTextGetAutoMargin(IntPtr editableText,
 out int left,
 out int top,
 out int right,
@@ -1101,142 +1101,142 @@ out int bottom);
 
 
 
-        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutInputBoxInsertText")]
-        internal static extern unsafe long SkiaTextlayoutInputBoxInsertText(IntPtr inputBox,
+        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutEditableTextInsertText")]
+        internal static extern unsafe long SkiaTextlayoutEditableTextInsertText(IntPtr editableText,
 void* text,
 ulong size);
 
 
 
-        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutInputBoxSetComposition")]
-        internal static extern unsafe long SkiaTextlayoutInputBoxSetComposition(IntPtr inputBox,
+        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutEditableTextSetComposition")]
+        internal static extern unsafe long SkiaTextlayoutEditableTextSetComposition(IntPtr editableText,
 void* text,
 ulong size,
 out int changed);
 
 
 
-        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutInputBoxCommitComposition")]
-        internal static extern unsafe long SkiaTextlayoutInputBoxCommitComposition(IntPtr inputBox,
+        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutEditableTextCommitComposition")]
+        internal static extern unsafe long SkiaTextlayoutEditableTextCommitComposition(IntPtr editableText,
 void* text,
 ulong size,
 out int changed);
 
 
 
-        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutInputBoxClearComposition")]
-        internal static extern unsafe long SkiaTextlayoutInputBoxClearComposition(IntPtr inputBox,
+        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutEditableTextClearComposition")]
+        internal static extern unsafe long SkiaTextlayoutEditableTextClearComposition(IntPtr editableText,
 out int changed);
 
 
 
-        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutInputBoxDeleteBackward")]
-        internal static extern unsafe long SkiaTextlayoutInputBoxDeleteBackward(IntPtr inputBox,
+        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutEditableTextDeleteBackward")]
+        internal static extern unsafe long SkiaTextlayoutEditableTextDeleteBackward(IntPtr editableText,
 out int changed);
 
 
 
-        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutInputBoxDeleteForward")]
-        internal static extern unsafe long SkiaTextlayoutInputBoxDeleteForward(IntPtr inputBox,
+        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutEditableTextDeleteForward")]
+        internal static extern unsafe long SkiaTextlayoutEditableTextDeleteForward(IntPtr editableText,
 out int changed);
 
 
 
-        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutInputBoxUndo")]
-        internal static extern unsafe long SkiaTextlayoutInputBoxUndo(IntPtr inputBox,
+        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutEditableTextUndo")]
+        internal static extern unsafe long SkiaTextlayoutEditableTextUndo(IntPtr editableText,
 out int changed);
 
 
 
-        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutInputBoxRedo")]
-        internal static extern unsafe long SkiaTextlayoutInputBoxRedo(IntPtr inputBox,
+        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutEditableTextRedo")]
+        internal static extern unsafe long SkiaTextlayoutEditableTextRedo(IntPtr editableText,
 out int changed);
 
 
 
-        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutInputBoxBreakUndoGroup")]
-        internal static extern unsafe long SkiaTextlayoutInputBoxBreakUndoGroup(IntPtr inputBox);
+        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutEditableTextBreakUndoGroup")]
+        internal static extern unsafe long SkiaTextlayoutEditableTextBreakUndoGroup(IntPtr editableText);
 
 
 
-        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutInputBoxMovePrevious")]
-        internal static extern unsafe long SkiaTextlayoutInputBoxMovePrevious(IntPtr inputBox,
+        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutEditableTextMovePrevious")]
+        internal static extern unsafe long SkiaTextlayoutEditableTextMovePrevious(IntPtr editableText,
 out int changed);
 
 
 
-        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutInputBoxMoveNext")]
-        internal static extern unsafe long SkiaTextlayoutInputBoxMoveNext(IntPtr inputBox,
+        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutEditableTextMoveNext")]
+        internal static extern unsafe long SkiaTextlayoutEditableTextMoveNext(IntPtr editableText,
 out int changed);
 
 
 
-        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutInputBoxMovePreviousExtendingSelection")]
-        internal static extern unsafe long SkiaTextlayoutInputBoxMovePreviousExtendingSelection(IntPtr inputBox,
+        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutEditableTextMovePreviousExtendingSelection")]
+        internal static extern unsafe long SkiaTextlayoutEditableTextMovePreviousExtendingSelection(IntPtr editableText,
 int extendSelection,
 out int changed);
 
 
 
-        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutInputBoxMoveNextExtendingSelection")]
-        internal static extern unsafe long SkiaTextlayoutInputBoxMoveNextExtendingSelection(IntPtr inputBox,
+        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutEditableTextMoveNextExtendingSelection")]
+        internal static extern unsafe long SkiaTextlayoutEditableTextMoveNextExtendingSelection(IntPtr editableText,
 int extendSelection,
 out int changed);
 
 
 
-        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutInputBoxMoveUpExtendingSelection")]
-        internal static extern unsafe long SkiaTextlayoutInputBoxMoveUpExtendingSelection(IntPtr inputBox,
+        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutEditableTextMoveUpExtendingSelection")]
+        internal static extern unsafe long SkiaTextlayoutEditableTextMoveUpExtendingSelection(IntPtr editableText,
 int extendSelection,
 out int changed);
 
 
 
-        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutInputBoxMoveDownExtendingSelection")]
-        internal static extern unsafe long SkiaTextlayoutInputBoxMoveDownExtendingSelection(IntPtr inputBox,
+        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutEditableTextMoveDownExtendingSelection")]
+        internal static extern unsafe long SkiaTextlayoutEditableTextMoveDownExtendingSelection(IntPtr editableText,
 int extendSelection,
 out int changed);
 
 
 
-        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutInputBoxMoveLineStartExtendingSelection")]
-        internal static extern unsafe long SkiaTextlayoutInputBoxMoveLineStartExtendingSelection(IntPtr inputBox,
+        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutEditableTextMoveLineStartExtendingSelection")]
+        internal static extern unsafe long SkiaTextlayoutEditableTextMoveLineStartExtendingSelection(IntPtr editableText,
 int extendSelection,
 out int changed);
 
 
 
-        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutInputBoxMoveLineEndExtendingSelection")]
-        internal static extern unsafe long SkiaTextlayoutInputBoxMoveLineEndExtendingSelection(IntPtr inputBox,
+        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutEditableTextMoveLineEndExtendingSelection")]
+        internal static extern unsafe long SkiaTextlayoutEditableTextMoveLineEndExtendingSelection(IntPtr editableText,
 int extendSelection,
 out int changed);
 
 
 
-        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutInputBoxMoveDocumentStartExtendingSelection")]
-        internal static extern unsafe long SkiaTextlayoutInputBoxMoveDocumentStartExtendingSelection(IntPtr inputBox,
+        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutEditableTextMoveDocumentStartExtendingSelection")]
+        internal static extern unsafe long SkiaTextlayoutEditableTextMoveDocumentStartExtendingSelection(IntPtr editableText,
 int extendSelection,
 out int changed);
 
 
 
-        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutInputBoxMoveDocumentEndExtendingSelection")]
-        internal static extern unsafe long SkiaTextlayoutInputBoxMoveDocumentEndExtendingSelection(IntPtr inputBox,
+        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutEditableTextMoveDocumentEndExtendingSelection")]
+        internal static extern unsafe long SkiaTextlayoutEditableTextMoveDocumentEndExtendingSelection(IntPtr editableText,
 int extendSelection,
 out int changed);
 
 
 
-        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutInputBoxHitTest")]
-        internal static extern unsafe long SkiaTextlayoutInputBoxHitTest(IntPtr inputBox,
+        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutEditableTextHitTest")]
+        internal static extern unsafe long SkiaTextlayoutEditableTextHitTest(IntPtr editableText,
 float x,
 float y,
 out int changed);
 
 
 
-        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutInputBoxHitTestExtendingSelection")]
-        internal static extern unsafe long SkiaTextlayoutInputBoxHitTestExtendingSelection(IntPtr inputBox,
+        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutEditableTextHitTestExtendingSelection")]
+        internal static extern unsafe long SkiaTextlayoutEditableTextHitTestExtendingSelection(IntPtr editableText,
 float x,
 float y,
 int extendSelection,
@@ -1244,42 +1244,42 @@ out int changed);
 
 
 
-        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutInputBoxEnsureCaretVisible")]
-        internal static extern unsafe long SkiaTextlayoutInputBoxEnsureCaretVisible(IntPtr inputBox);
+        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutEditableTextEnsureCaretVisible")]
+        internal static extern unsafe long SkiaTextlayoutEditableTextEnsureCaretVisible(IntPtr editableText);
 
 
 
-        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutInputBoxScrollByX")]
-        internal static extern unsafe long SkiaTextlayoutInputBoxScrollByX(IntPtr inputBox,
+        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutEditableTextScrollByX")]
+        internal static extern unsafe long SkiaTextlayoutEditableTextScrollByX(IntPtr editableText,
 float delta,
 out int changed);
 
 
 
-        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutInputBoxScrollByY")]
-        internal static extern unsafe long SkiaTextlayoutInputBoxScrollByY(IntPtr inputBox,
+        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutEditableTextScrollByY")]
+        internal static extern unsafe long SkiaTextlayoutEditableTextScrollByY(IntPtr editableText,
 float delta,
 out int changed);
 
 
 
-        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutInputBoxGetCursor")]
-        internal static extern unsafe long SkiaTextlayoutInputBoxGetCursor(IntPtr inputBox,
+        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutEditableTextGetCursor")]
+        internal static extern unsafe long SkiaTextlayoutEditableTextGetCursor(IntPtr editableText,
 out ulong utf8Offset,
 out ulong utf16Offset,
 out int affinity);
 
 
 
-        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutInputBoxSetCursorUtf8")]
-        internal static extern unsafe long SkiaTextlayoutInputBoxSetCursorUtf8(IntPtr inputBox,
+        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutEditableTextSetCursorUtf8")]
+        internal static extern unsafe long SkiaTextlayoutEditableTextSetCursorUtf8(IntPtr editableText,
 ulong utf8Offset,
 int affinity);
 
 
 
-        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutInputBoxGetSelection")]
-        internal static extern unsafe long SkiaTextlayoutInputBoxGetSelection(IntPtr inputBox,
+        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutEditableTextGetSelection")]
+        internal static extern unsafe long SkiaTextlayoutEditableTextGetSelection(IntPtr editableText,
 out ulong anchorUtf8,
 out ulong focusUtf8,
 out ulong startUtf8,
@@ -1290,14 +1290,14 @@ out int hasSelection);
 
 
 
-        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutInputBoxGetSelectedText")]
-        internal static extern unsafe long SkiaTextlayoutInputBoxGetSelectedText(IntPtr inputBox,
+        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutEditableTextGetSelectedText")]
+        internal static extern unsafe long SkiaTextlayoutEditableTextGetSelectedText(IntPtr editableText,
 out IntPtr ret);
 
 
 
-        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutInputBoxSetSelectionUtf8")]
-        internal static extern unsafe long SkiaTextlayoutInputBoxSetSelectionUtf8(IntPtr inputBox,
+        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutEditableTextSetSelectionUtf8")]
+        internal static extern unsafe long SkiaTextlayoutEditableTextSetSelectionUtf8(IntPtr editableText,
 ulong anchorUtf8,
 ulong focusUtf8,
 int anchorAffinity,
@@ -1306,42 +1306,42 @@ out int changed);
 
 
 
-        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutInputBoxClearSelection")]
-        internal static extern unsafe long SkiaTextlayoutInputBoxClearSelection(IntPtr inputBox,
+        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutEditableTextClearSelection")]
+        internal static extern unsafe long SkiaTextlayoutEditableTextClearSelection(IntPtr editableText,
 out int changed);
 
 
 
-        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutInputBoxSelectAll")]
-        internal static extern unsafe long SkiaTextlayoutInputBoxSelectAll(IntPtr inputBox,
+        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutEditableTextSelectAll")]
+        internal static extern unsafe long SkiaTextlayoutEditableTextSelectAll(IntPtr editableText,
 out int changed);
 
 
 
-        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutInputBoxUtf8ToUtf16")]
-        internal static extern unsafe long SkiaTextlayoutInputBoxUtf8ToUtf16(IntPtr inputBox,
+        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutEditableTextUtf8ToUtf16")]
+        internal static extern unsafe long SkiaTextlayoutEditableTextUtf8ToUtf16(IntPtr editableText,
 ulong utf8Offset,
 out ulong utf16Offset);
 
 
 
-        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutInputBoxUtf16ToUtf8")]
-        internal static extern unsafe long SkiaTextlayoutInputBoxUtf16ToUtf8(IntPtr inputBox,
+        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutEditableTextUtf16ToUtf8")]
+        internal static extern unsafe long SkiaTextlayoutEditableTextUtf16ToUtf8(IntPtr editableText,
 ulong utf16Offset,
 out ulong utf8Offset);
 
 
 
-        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutInputBoxSnapUtf8")]
-        internal static extern unsafe long SkiaTextlayoutInputBoxSnapUtf8(IntPtr inputBox,
+        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutEditableTextSnapUtf8")]
+        internal static extern unsafe long SkiaTextlayoutEditableTextSnapUtf8(IntPtr editableText,
 ulong utf8Offset,
 int mode,
 out ulong snappedUtf8Offset);
 
 
 
-        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutInputBoxGetCaretRect")]
-        internal static extern unsafe long SkiaTextlayoutInputBoxGetCaretRect(IntPtr inputBox,
+        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutEditableTextGetCaretRect")]
+        internal static extern unsafe long SkiaTextlayoutEditableTextGetCaretRect(IntPtr editableText,
 out float left,
 out float top,
 out float right,
@@ -1349,8 +1349,8 @@ out float bottom);
 
 
 
-        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutInputBoxGetCompositionRect")]
-        internal static extern unsafe long SkiaTextlayoutInputBoxGetCompositionRect(IntPtr inputBox,
+        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutEditableTextGetCompositionRect")]
+        internal static extern unsafe long SkiaTextlayoutEditableTextGetCompositionRect(IntPtr editableText,
 out float left,
 out float top,
 out float right,
@@ -1358,8 +1358,8 @@ out float bottom);
 
 
 
-        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutInputBoxGetMetrics")]
-        internal static extern unsafe long SkiaTextlayoutInputBoxGetMetrics(IntPtr inputBox,
+        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutEditableTextGetMetrics")]
+        internal static extern unsafe long SkiaTextlayoutEditableTextGetMetrics(IntPtr editableText,
 out float height,
 out float longestLine,
 out float minIntrinsicWidth,
@@ -1372,14 +1372,14 @@ out float viewportHeight);
 
 
 
-        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutInputBoxGetLineCount")]
-        internal static extern unsafe long SkiaTextlayoutInputBoxGetLineCount(IntPtr inputBox,
+        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutEditableTextGetLineCount")]
+        internal static extern unsafe long SkiaTextlayoutEditableTextGetLineCount(IntPtr editableText,
 out ulong lineCount);
 
 
 
-        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutInputBoxGetLineMetrics")]
-        internal static extern unsafe long SkiaTextlayoutInputBoxGetLineMetrics(IntPtr inputBox,
+        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutEditableTextGetLineMetrics")]
+        internal static extern unsafe long SkiaTextlayoutEditableTextGetLineMetrics(IntPtr editableText,
 ulong lineNumber,
 out ulong startUtf8,
 out ulong endUtf8,

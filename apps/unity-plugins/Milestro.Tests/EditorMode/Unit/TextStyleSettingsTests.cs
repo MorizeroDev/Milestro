@@ -8,7 +8,7 @@ namespace Milestro.Tests
     public class TextStyleSettingsTests
     {
         [Test]
-        public void DefaultsMatchTextBoxComponentDefaults()
+        public void DefaultsMatchTextBlockComponentDefaults()
         {
             var style = new TextStyleSettings();
 

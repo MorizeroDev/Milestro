@@ -16,7 +16,7 @@ namespace Milestro.Model
         private const float MinFontSizeBound = 0.1f;
 
         [Tooltip("Fits the font to fixed bounds. With content sizing enabled, only shrinks against hard constraints; " +
-                 "content-sized dimensions never cause font growth. TextBox uses the paragraph Wrap Mode while fitting.")]
+                 "content-sized dimensions never cause font growth. TextBlock uses the paragraph Wrap Mode while fitting.")]
         [SerializeField]
         private bool m_enabled;
 

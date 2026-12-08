@@ -170,13 +170,13 @@ namespace Milestro.Tests
             });
         }
 
-        private static void WithProducer(Action<TextBoxRenderTextureProducer, CountingTarget> test)
+        private static void WithProducer(Action<TextBlockRenderTextureProducer, CountingTarget> test)
         {
             var root = new GameObject("Text preparation scheduling test", typeof(RectTransform));
             root.SetActive(false);
             try
             {
-                var producer = root.AddComponent<TextBoxRenderTextureProducer>();
+                var producer = root.AddComponent<TextBlockRenderTextureProducer>();
                 var target = new CountingTarget();
                 producer.DisposeRenderTarget();
                 producer.renderTargetFactory = () => target;
@@ -191,9 +191,9 @@ namespace Milestro.Tests
             }
         }
 
-        private static void InvokeProducerLifecycle(TextBoxRenderTextureProducer producer, string methodName)
+        private static void InvokeProducerLifecycle(TextBlockRenderTextureProducer producer, string methodName)
         {
-            typeof(TextBoxRenderTextureProducer).GetMethod(methodName,
+            typeof(TextBlockRenderTextureProducer).GetMethod(methodName,
                 BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(producer, null);
         }
 
@@ -242,7 +242,7 @@ namespace Milestro.Tests
             }
         }
 
-        private sealed class CountingTarget : ITextBoxRenderTarget
+        private sealed class CountingTarget : ITextBlockRenderTarget
         {
             public Texture? OutputTexture => null;
             public Rect OutputUvRect => new Rect(0f, 0f, 1f, 1f);
@@ -255,7 +255,7 @@ namespace Milestro.Tests
             public Vector2 ContentSize => Vector2.zero;
             public Vector2 ViewportSize => Vector2.zero;
             public Vector2 MaxScrollOffset => Vector2.zero;
-            public TextBoxHorizontalScrollState HorizontalScrollState => default;
+            public TextBlockHorizontalScrollState HorizontalScrollState => default;
             public bool IsVertical => false;
             public Exception? LastLayoutError => null;
             internal int RebuildCalls { get; private set; }
@@ -271,19 +271,19 @@ namespace Milestro.Tests
             public void MarkPaintChanged() => HasPendingWork = true;
             public void InvalidateFailedOutput() { }
 
-            public bool TryHitLink(Vector2 normalizedViewportPoint, out TextBoxLinkHit hit)
+            public bool TryHitLink(Vector2 normalizedViewportPoint, out TextBlockLinkHit hit)
             {
                 hit = default;
                 return false;
             }
 
-            public bool TryGetContentSnapshot(out TextBoxContentSnapshot snapshot)
+            public bool TryGetContentSnapshot(out TextBlockContentSnapshot snapshot)
             {
                 snapshot = default;
                 return false;
             }
 
-            public bool TryGetLinkGeometrySnapshot(out TextBoxLinkGeometrySnapshot snapshot,
+            public bool TryGetLinkGeometrySnapshot(out TextBlockLinkGeometrySnapshot snapshot,
                 out long generation)
             {
                 snapshot = default;
@@ -291,13 +291,13 @@ namespace Milestro.Tests
                 return false;
             }
 
-            public bool TryGetInlineImageGeometrySnapshot(out TextBoxLinkGeometrySnapshot snapshot)
+            public bool TryGetInlineImageGeometrySnapshot(out TextBlockLinkGeometrySnapshot snapshot)
             {
                 return TryGetLinkGeometrySnapshot(out snapshot, out _);
             }
 
-            public bool Rebuild(TextBoxRenderViewport viewport, ColorSpace colorSpace,
-                TextBoxRenderTargetSettings settings, bool forceText, Object? logContext)
+            public bool Rebuild(TextBlockRenderViewport viewport, ColorSpace colorSpace,
+                TextBlockRenderTargetSettings settings, bool forceText, Object? logContext)
             {
                 ++RebuildCalls;
                 LastContent = settings.Content;

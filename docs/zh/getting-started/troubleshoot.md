@@ -6,9 +6,9 @@
 
 ## 完全没有文字
 
-1. 确认对象上有启用的 `TextBox`，且位于启用的 Canvas 下。
+1. 确认对象上有启用的 `TextBlock`，且位于启用的 Canvas 下。
 2. 确认 `RectTransform` 宽高非零，没有被父级遮罩裁掉。
-3. 确认 `TextBoxRenderTextureProducer.content` 非空。
+3. 确认 `TextBlockRenderTextureProducer.content` 非空。
 4. 先处理 Console 中的 `DllNotFoundException` 和 ICU 错误。
 
 默认文字为白色；浅色背景可设置 `producer.textStyle.textColor = Color.black`。
@@ -56,7 +56,7 @@ Editor 会显示详细解析错误，Player 回退为 `Render Error`，不自动
 ## 被裁剪、字号变小或不换行
 
 逐项检查 `wrapMode`、`paragraphStyle.singleLine`、`textOverflow`、边距、
-`TextBoxLayoutElement` 的尺寸模式和 `enableAutoFontSize`。
+`TextBlockLayoutElement` 的尺寸模式和 `enableAutoFontSize`。
 见 [布局指南](../guides/layout.md) 与 [参数参考](../reference/layout-engine.md)。
 
 ## 缺少 ParaParty 程序集

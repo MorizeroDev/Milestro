@@ -3,8 +3,8 @@
 [English](../../en/guides/text.md) | [简体中文](text.md)
 
 本页介绍段落文本、字体、标记、间距和竖排。多行、滚动、富文本、链接、Ruby 使用
-`TextBox` 与自动创建的 `TextBoxRenderTextureProducer`；短单行标签使用
-[SlimText](slim-text.md)，可编辑输入使用 [TextInput](input.md)。
+`TextBlock` 与自动创建的 `TextBlockRenderTextureProducer`；短单行标签使用
+[TextLabel](text-label.md)，可编辑输入使用 [TextInput](input.md)。
 
 ## 更新文字
 
@@ -31,14 +31,14 @@ using Milestro.Components.Internal;
 using Milestro.Model;
 using UnityEngine;
 
-var producer = textBox.GetComponent<TextBoxRenderTextureProducer>();
+var producer = textBlock.GetComponent<TextBlockRenderTextureProducer>();
 producer.content = "Milestro 使用 Skia 排版。";
 producer.textStyle.size = 40f;
 producer.textStyle.textColor = Color.black;
 producer.textStyle.fontFamilies = new[] { "Inter", "sans-serif" };
 producer.textStyle.weight = FontWeight.Medium;
 producer.paragraphStyle.textAlign = TextAlign.Start;
-producer.wrapMode = TextBoxWrapMode.Wrap;
+producer.wrapMode = TextBlockWrapMode.Wrap;
 producer.textOverflow = TextOverflow.Clip;
 ```
 
@@ -195,7 +195,7 @@ producer.paragraphStyle.paragraphSpacing = 12f;
 Ruby 内会被忽略。应用通过几何快照放置自己的视觉对象：
 
 ```csharp
-if (textBox.TryGetPlaceholderGeometrySnapshot(out var snapshot))
+if (textBlock.TryGetPlaceholderGeometrySnapshot(out var snapshot))
 {
     foreach (var item in snapshot.Geometry)
     {
@@ -215,14 +215,14 @@ if (textBox.TryGetPlaceholderGeometrySnapshot(out var snapshot))
 <img src="addressable://icons/coin" style="height: 1em; object-fit: contain"/>
 ```
 
-`<img>` 必须提供非空 `src`，并由 TextBox 的子级 uGUI Overlay 绘制；Overlay 跟随滚动、缩放、
+`<img>` 必须提供非空 `src`，并由 TextBlock 的子级 uGUI Overlay 绘制；Overlay 跟随滚动、缩放、
 横竖排和父级遮罩，默认不拦截射线。旧版不带 `src` 的占位 `<img>` 应迁移为 `<placeholder>`。
 
 普通 `src` 交给 `ImageResources.Providers.DefaultProvider`，`scheme://` 选择已注册 Provider。
 内置支持 `file://` 和 `data:image/...`；Addressables 等来源由应用实现
-`IImageResourceProvider` 并调用 `ImageResources.Providers.Register` 注册。Provider 负责跨 TextBox
-缓存及底层资源所有权，TextBox 只持有租约并在内容变化、producer 禁用或销毁时释放。更换 Provider 后调用
-`textBox.RefreshInlineImages()` 重试已有内容。
+`IImageResourceProvider` 并调用 `ImageResources.Providers.Register` 注册。Provider 负责跨 TextBlock
+缓存及底层资源所有权，TextBlock 只持有租约并在内容变化、producer 禁用或销毁时释放。更换 Provider 后调用
+`textBlock.RefreshInlineImages()` 重试已有内容。
 
 图片尺寸支持正数 `px`/`em`，边距支持非负 `px`/`em`，`margin` 支持一到四个值。CSS 尺寸覆盖标签属性；
 只指定一边时按固有比例推导另一边，两边均为 `auto` 时使用 Provider 建议尺寸；没有建议时高度为 `1em`，加载前暂用 1:1。
@@ -249,19 +249,19 @@ XML 还支持 `<sprite name="coin"/>` 或 `<sprite pack="items"><item id="coin"/
 <placeholder id="icon" width="24" height="24" key="coin-icon"/>。</p>
 ```
 
-布局完成后，通过 `TextBox.TryGetElementGeometryById` 查询指定元素：
+布局完成后，通过 `TextBlock.TryGetElementGeometryById` 查询指定元素：
 
 ```csharp
-if (textBox.TryGetElementGeometryById("icon", out var element))
+if (textBlock.TryGetElementGeometryById("icon", out var element))
 {
     Debug.Log(element.ContentRect);
     Debug.Log(element.CanvasRect);
 }
 ```
 
-`ContentRect` 使用未滚动的内容坐标，原点位于左上角、Y 向下，单位与 `TextBoxScrollState` 一致。
+`ContentRect` 使用未滚动的内容坐标，原点位于左上角、Y 向下，单位与 `TextScrollState` 一致。
 横排可读取 y 位置，`vertical-rl` 可读取 x 位置。
-`CanvasRect` 使用 TextBox RectTransform 本地坐标、Y 向上，包含当前滚动偏移，不按视口裁剪。
+`CanvasRect` 使用 TextBlock RectTransform 本地坐标、Y 向上，包含当前滚动偏移，不按视口裁剪。
 空元素返回文本位置处的零尺寸矩形；重复 ID 返回文档顺序中的第一个元素。
 ID 不存在或尚无可用布局几何时返回 `false`。
 
@@ -347,7 +347,7 @@ producer.content = "<margin=1em><width=75%><line-indent=2em>" +
 producer.paragraphStyle.writingMode = WritingMode.VerticalRl;
 ```
 
-列内从上到下，列从右到左。Canvas `TextBox` 支持固定矩形，以及固定高度、内容决定宽度的布局；
+列内从上到下，列从右到左。Canvas `TextBlock` 支持固定矩形，以及固定高度、内容决定宽度的布局；
 不支持自动高度。字体、富文本、链接、滚动、边距、自适应字号复用同一管线。
 Ruby `over` 在物理右侧，`under` 降级到右侧并在 Editor 提示。
 详细轴向规则见 [布局](layout.md#vertical-writing-vertical-rl)。
@@ -375,6 +375,6 @@ Ruby `over` 在物理右侧，`under` 降级到右侧并在 Editor 提示。
 `upright` 逐字直立，不会合并数字；`sideways` 将整个片段顺时针旋转 90°，包括 CJK。
 块和行内元素均可继承覆盖；`sideways` 范围内忽略纵中横标记，横排忽略所有方向标记。
 
-当前 `TextInput`、SlimText 和世界空间组件只支持横排；竖排基础方向固定 LTR，不支持 RTL 和
+当前 `TextInput`、TextLabel 和世界空间组件只支持横排；竖排基础方向固定 LTR，不支持 RTL 和
 `vertical-lr`。对齐支持 `Start`、`End`、`Center`、`Justify`，`Left`/`Right` 回退为 `Start`。
 不支持的组合会给出 Editor 诊断。

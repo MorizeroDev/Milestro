@@ -336,7 +336,7 @@ namespace Milestro.Tests
             Assert.That(components.Any(component => component != null &&
                 component.GetType().Namespace != null && component.GetType().Namespace.StartsWith("TMPro",
                     StringComparison.Ordinal)), Is.False);
-            Assert.That(components.OfType<CanvasSlimText>().Count(), Is.GreaterThanOrEqualTo(5));
+            Assert.That(components.OfType<TextLabel>().Count(), Is.GreaterThanOrEqualTo(5));
         }
 
         [Test]
@@ -461,7 +461,7 @@ namespace Milestro.Tests
 
         private static string ItemText(MilestroDropdownItem item)
         {
-            return item.transform.Find("Item Text").GetComponent<CanvasSlimText>().Text;
+            return item.transform.Find("Item Text").GetComponent<TextLabel>().Text;
         }
 
         private void ClickItemDirect(int index, EventSystem eventSystem)

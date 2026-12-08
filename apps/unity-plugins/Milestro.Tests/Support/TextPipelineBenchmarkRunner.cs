@@ -136,8 +136,8 @@ namespace Milestro.Tests
             {
                 throw new InvalidOperationException("The Player requires the supported Milestro/TextGlyphMesh resource shader and Alpha8 textures.");
             }
-            TextBoxPipelineProfiler.Enabled = false;
-            SlimTextPipelineProfiler.Enabled = false;
+            TextBlockPipelineProfiler.Enabled = false;
+            TextLabelPipelineProfiler.Enabled = false;
             TextPipelineDiagnostics.Enabled = options.Attribution;
             TextPipelineDiagnostics.FreshnessEnabled = options.TrackCompletion;
             recorders = new Recorders();
@@ -619,10 +619,10 @@ namespace Milestro.Tests
             internal GameObject Root;
             internal Vector2 CellSize;
             internal string RequestedFontFamilies;
-            private TextBox[] paragraph;
-            private TextBoxRenderTextureProducer[] paragraphProducers;
-            private CanvasSlimText[] slim;
-            private SlimTextRenderTextureProducer[] slimProducers;
+            private TextBlock[] paragraph;
+            private TextBlockRenderTextureProducer[] paragraphProducers;
+            private TextLabel[] slim;
+            private TextLabelRenderTextureProducer[] slimProducers;
             private TextPipelineFreshness[] freshnessBaseline;
             private long[] observedCompletionVersions;
             private long[] observedCompletions;
@@ -814,13 +814,13 @@ namespace Milestro.Tests
                 fixture.Root.GetComponent<Canvas>().renderMode = RenderMode.ScreenSpaceOverlay;
                 if (kind == "paragraph")
                 {
-                    fixture.paragraph = new TextBox[count];
-                    fixture.paragraphProducers = new TextBoxRenderTextureProducer[count];
+                    fixture.paragraph = new TextBlock[count];
+                    fixture.paragraphProducers = new TextBlockRenderTextureProducer[count];
                 }
                 else
                 {
-                    fixture.slim = new CanvasSlimText[count];
-                    fixture.slimProducers = new SlimTextRenderTextureProducer[count];
+                    fixture.slim = new TextLabel[count];
+                    fixture.slimProducers = new TextLabelRenderTextureProducer[count];
                 }
                 for (var index = 0; index < count; ++index)
                 {
@@ -834,9 +834,9 @@ namespace Milestro.Tests
                     rect.sizeDelta = new Vector2(LabelWidth, LabelHeight);
                     if (fixture.paragraph != null)
                     {
-                        var text = labelObject.AddComponent<TextBox>();
-                        var producer = labelObject.GetComponent<TextBoxRenderTextureProducer>() ??
-                            labelObject.AddComponent<TextBoxRenderTextureProducer>();
+                        var text = labelObject.AddComponent<TextBlock>();
+                        var producer = labelObject.GetComponent<TextBlockRenderTextureProducer>() ??
+                            labelObject.AddComponent<TextBlockRenderTextureProducer>();
                         producer.textStyle.size = FontSize;
                         if (fontMappings)
                         {
@@ -852,11 +852,11 @@ namespace Milestro.Tests
                     }
                     else
                     {
-                        var text = labelObject.AddComponent<CanvasSlimText>();
-                        text.Configure(initial, FontSize, SlimTextHorizontalAlign.Left, Color.white);
+                        var text = labelObject.AddComponent<TextLabel>();
+                        text.Configure(initial, FontSize, TextLabelHorizontalAlign.Left, Color.white);
                         fixture.slim[index] = text;
-                        fixture.slimProducers[index] = labelObject.GetComponent<SlimTextRenderTextureProducer>();
-                        fixture.RequestedFontFamilies = SlimTextRenderTextureProducer.DefaultFontFamily;
+                        fixture.slimProducers[index] = labelObject.GetComponent<TextLabelRenderTextureProducer>();
+                        fixture.RequestedFontFamilies = TextLabelRenderTextureProducer.DefaultFontFamily;
                     }
                 }
                 fixture.Root.SetActive(true);

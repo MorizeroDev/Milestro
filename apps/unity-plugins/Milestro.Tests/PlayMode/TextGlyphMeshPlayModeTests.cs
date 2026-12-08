@@ -65,25 +65,25 @@ namespace Milestro.Tests
                 Func<bool> hasGlyphMesh;
                 if (paragraph)
                 {
-                    var textBox = textObject.AddComponent<TextBox>();
-                    var paragraphProducer = textObject.GetComponent<TextBoxRenderTextureProducer>();
+                    var textBlock = textObject.AddComponent<TextBlock>();
+                    var paragraphProducer = textObject.GetComponent<TextBlockRenderTextureProducer>();
                     paragraphProducer.textStyle.size = 32f;
                     paragraphProducer.textStyle.textColor = Color.white;
-                    ((Graphic)textBox).color = Color.red;
-                    textBox.Text = "0123456789";
+                    ((Graphic)textBlock).color = Color.red;
+                    textBlock.Text = "0123456789";
                     producer = paragraphProducer;
-                    setContent = content => textBox.Text = content;
+                    setContent = content => textBlock.Text = content;
                     hasGlyphMesh = () => paragraphProducer.GlyphMeshOutput != null;
                 }
                 else
                 {
                     var image = textObject.AddComponent<RawImage>();
-                    var slimText = textObject.AddComponent<CanvasSlimText>();
-                    slimText.Configure("0123456789", 32f, SlimTextHorizontalAlign.Left, Color.white);
+                    var textLabel = textObject.AddComponent<TextLabel>();
+                    textLabel.Configure("0123456789", 32f, TextLabelHorizontalAlign.Left, Color.white);
                     image.color = Color.red;
-                    var slimProducer = textObject.GetComponent<SlimTextRenderTextureProducer>();
+                    var slimProducer = textObject.GetComponent<TextLabelRenderTextureProducer>();
                     producer = slimProducer;
-                    setContent = content => slimText.Text = content;
+                    setContent = content => textLabel.Text = content;
                     hasGlyphMesh = () => slimProducer.GlyphMeshOutput != null;
                 }
 

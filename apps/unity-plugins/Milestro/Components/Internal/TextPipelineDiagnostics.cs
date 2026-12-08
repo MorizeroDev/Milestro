@@ -94,7 +94,7 @@ namespace Milestro.Components.Internal
         SchedulerPreparations,
         ParagraphPreparations,
         ParagraphBuilds,
-        SlimTextPreparations,
+        TextLabelPreparations,
         ParagraphLayouts,
         GlyphSnapshotExports,
         GlyphMeshBuilds,
@@ -114,7 +114,7 @@ namespace Milestro.Components.Internal
         Preparation,
         ParagraphPreparation,
         ParagraphBuild,
-        SlimTextPreparation,
+        TextLabelPreparation,
         ParagraphLayout,
         GlyphSnapshotExport,
         GlyphMeshBuild,
@@ -237,7 +237,7 @@ namespace Milestro.Components.Internal
         public long SchedulerPreparations => counters[(int)TextPipelineCounter.SchedulerPreparations];
         public long ParagraphPreparations => counters[(int)TextPipelineCounter.ParagraphPreparations];
         public long ParagraphBuilds => counters[(int)TextPipelineCounter.ParagraphBuilds];
-        public long SlimTextPreparations => counters[(int)TextPipelineCounter.SlimTextPreparations];
+        public long TextLabelPreparations => counters[(int)TextPipelineCounter.TextLabelPreparations];
         public long ParagraphLayouts => counters[(int)TextPipelineCounter.ParagraphLayouts];
         public long GlyphSnapshotExports => counters[(int)TextPipelineCounter.GlyphSnapshotExports];
         public long GlyphMeshBuilds => counters[(int)TextPipelineCounter.GlyphMeshBuilds];
@@ -252,7 +252,7 @@ namespace Milestro.Components.Internal
         public long PreparationTicks => timings[(int)TextPipelineStage.Preparation];
         public long ParagraphPreparationTicks => timings[(int)TextPipelineStage.ParagraphPreparation];
         public long ParagraphBuildTicks => timings[(int)TextPipelineStage.ParagraphBuild];
-        public long SlimTextPreparationTicks => timings[(int)TextPipelineStage.SlimTextPreparation];
+        public long TextLabelPreparationTicks => timings[(int)TextPipelineStage.TextLabelPreparation];
         public long ParagraphLayoutTicks => timings[(int)TextPipelineStage.ParagraphLayout];
         public long GlyphSnapshotExportTicks => timings[(int)TextPipelineStage.GlyphSnapshotExport];
         public long GlyphMeshBuildTicks => timings[(int)TextPipelineStage.GlyphMeshBuild];

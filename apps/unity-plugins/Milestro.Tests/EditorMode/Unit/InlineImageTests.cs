@@ -167,10 +167,10 @@ namespace Milestro.Tests
         [TestCase("<placeholder width=\"40\" height=\"20\"/>")]
         public void StandaloneInlineObjectsContributeToIntrinsicMeasurement(string content)
         {
-            var settings = new TextBoxRenderTargetSettings(content, new Margin(),
+            var settings = new TextBlockRenderTargetSettings(content, new Margin(),
                 new ParagraphStyleSettings(), new TextStyleSettings { size = 20f },
-                XmlRichTextParser.Id, TextBoxWrapMode.Wrap, TextOverflow.Clip);
-            using var measurement = new TextBoxIntrinsicMeasurement(settings);
+                XmlRichTextParser.Id, TextBlockWrapMode.Wrap, TextOverflow.Clip);
+            using var measurement = new TextBlockIntrinsicMeasurement(settings);
 
             var metrics = measurement.Measure(20f, float.PositiveInfinity);
 

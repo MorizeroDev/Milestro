@@ -17,16 +17,16 @@
 解析器可生成多个段落块，每块构造 Skia paragraph。水平文本按向下的块轴堆叠，竖排按从右向左的块轴堆叠，
 并应用边距和 `paragraphStyle.paragraphSpacing`。`<p>` 改变块结构但不创建额外 Unity 对象。
 
-<a id="inputbox-geometry"></a>
-## InputBox 几何
+<a id="editable-text-geometry"></a>
+## EditableText 几何
 
-使用底层 `Milestro.Skia.TextLayout.InputBox` 构建编辑器时，应通过 `GetCaretRect`
+使用底层 `Milestro.Skia.TextLayout.EditableText` 构建编辑器时，应通过 `GetCaretRect`
 查询光标位置，不要从可见行宽推算。软换行后，行尾空格可能位于当前行的 `EndUtf8`
 与下一行的 `StartUtf8` 之间。即使这些空格不计入可见行宽，光标仍会逐个前进。
 
-## TextBoxRenderTextureProducer
+## TextBlockRenderTextureProducer
 
-TextBox 在同一 GameObject 自动创建此配置对象。
+TextBlock 在同一 GameObject 自动创建此配置对象。
 
 | 成员 | 类型/默认值 | 含义 |
 | --- | --- | --- |
@@ -84,7 +84,7 @@ Start/End 跟随文字方向，Left/Right 为物理方向。Justify 分配可对
 | Em | 当前有效字号 | 段落基础字号 |
 
 Auto 在视口求解时为零。横排组件布局可将 Auto 边距用于吸收正的剩余空间。
-固定尺寸竖排 Canvas TextBox 在原生布局后放置 Auto：X 使用完整物理列框宽度，Y 使用已排布内容范围，
+固定尺寸竖排 Canvas TextBlock 在原生布局后放置 Auto：X 使用完整物理列框宽度，Y 使用已排布内容范围，
 并做统一段落平移；它不扩大裁剪或滚动范围，溢出保留现有锚点。
 屏幕空间光栅比例影响纹理尺寸与品质，不影响逻辑段落几何。
 
@@ -108,7 +108,7 @@ Overflow 在布局后决定呈现：Clip 限制到视口；Ellipsis 按段落设
 
 ## 竖排与 lineHeight
 
-VerticalRl 支持原生 Paragraph 和固定高度 Canvas TextBox，列从上到下、从右向左。视口高度约束行内轴；
+VerticalRl 支持原生 Paragraph 和固定高度 Canvas TextBlock，列从上到下、从右向左。视口高度约束行内轴；
 改变宽度影响裁剪、滚动和水平位置，不改变列换行。
 
 水平 `lineHeight` 调整物理 Y 行框厚度；竖排调整物理 X 列框厚度，目标为倍率乘有效字号，混合字号片段分别求值。
@@ -127,7 +127,7 @@ justification 仅分配有限软换列中冻结的空白/CJK/Latin 断点自由�
 Tab 按 HTML 默认空白行为近似一个 ASCII 空格，保留源范围；当前没有 white-space/tab-size 模式。
 软连字符与显式双向控制不绘制、不占推进并按 LTR 规范源双向级别。竖排标点和 vert 字形由字体决定。
 
-原生竖排背景可使用最终片段度量绘制，位于 glyph 前，且只扩展 inkBounds；Unity TextBox 没有背景设置。
+原生竖排背景可使用最终片段度量绘制，位于 glyph 前，且只扩展 inkBounds；Unity TextBlock 没有背景设置。
 原生阴影使用最终字形位置，偏移仍为物理 X/Y，在侧转绘制前应用；只影响绘制、不影响布局、路径、链接和范围。
 基线偏移支持 sup/sub/voffset/voffset-em：普通基线后物理偏移为 `-baselineShift`，正值向右，负值向左；
 不改变行内推进，但可扩大列两侧。它们不会使源内容改变。
@@ -144,7 +144,7 @@ sideways 顺时针转 90°，并忽略纵中横。Ruby 注音始终按 mixed；�
 
 ## 内容尺寸
 
-TextBoxLayoutElement 在光栅化前测固有尺寸。宽 Fixed 不报告偏好；MaxContent 取完整不换行宽；
+TextBlockLayoutElement 在光栅化前测固有尺寸。宽 Fixed 不报告偏好；MaxContent 取完整不换行宽；
 FitContent 为 `max(min-content, min(max-content, parent available width))`。
 高 Fixed 不报告；Auto 报告按 Unity 分配宽度换行后的完整高度，含边距和块间距。
 竖排只支持固定高度下的内容宽度；Auto 高回退到矩形路径。固定轴报告 -1，避免覆盖父布局控制。
@@ -164,21 +164,21 @@ forwardPointerScrollToParent 默认 true，可向父滚动视图传递未消费�
 | Ellipsis | 不拟合，保留省略 |
 
 求解器按有效字号测量，再求宽高，最后算自动高度，不将内容尺寸回灌字号拟合，避免跨帧增长循环。
-达到 fontSizeMin 后仍溢出时依 overflow 处理。SlimText UTF-8 零分配更新路径刻意不逐次拟合，保持配置字号。
+达到 fontSizeMin 后仍溢出时依 overflow 处理。TextLabel UTF-8 零分配更新路径刻意不逐次拟合，保持配置字号。
 
-## 段落间距与 SlimText
+## 段落间距与 TextLabel
 
 paragraphSpacing 是相邻块的默认间隔。`<p>` 支持 `margin` 一到四值简写和四侧物理 longhand。
 横排左右边距缩进每行，上下边距控制块前后间隔；竖排上下边距缩进列内范围，右左边距控制块前后间隔。
 块前后边距在相邻块之间折叠，并与默认段间距叠加；这些值也参与固有尺寸计算。
-块边距接受非负 `px`、`em`、`%`，竖排还可用 `vw`、`vh`；TextBox 外围 margin 是另一层。
+块边距接受非负 `px`、`em`、`%`，竖排还可用 `vw`、`vh`；TextBlock 外围 margin 是另一层。
 
-SlimText 是独立单行路径：text、fontFamily、fontWeight、fontSize、color、rectOffset、
+TextLabel 是独立单行路径：text、fontFamily、fontWeight、fontSize、color、rectOffset、
 horizontalAlign、verticalAlign、fallbackToSystemFont、widthMode、heightMode、layoutPriority。
 新建组件的默认字体族依 Editor 平台：Windows Microsoft YaHei UI，macOS PingFang SC，
 Linux Noto Sans CJK SC，其他目标 system-ui；已有序列化值保留。
 总是单行，min-content 与 max-content 宽度相同，不支持方向、富文本、链接或 Ruby。
-见 [SlimText 指南](../guides/slim-text.md)。
+见 [TextLabel 指南](../guides/text-label.md)。
 
 <a id="low-level-paragraph-api"></a>
 ## 底层段落 API

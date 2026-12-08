@@ -7,12 +7,12 @@ the common cause first.
 
 ## Nothing renders
 
-1. Confirm the GameObject has an active `Milestro` → **Text Box** component.
+1. Confirm the GameObject has an active `Milestro` → **Text Block** component.
 2. Confirm the `RectTransform` has a non-zero width and height.
 3. Confirm the producer has non-empty content:
 
    ```csharp
-   var producer = textBox.GetComponent<TextBoxRenderTextureProducer>();
+   var producer = textBlock.GetComponent<TextBlockRenderTextureProducer>();
    Debug.Log(producer != null ? producer.content : "No producer");
    ```
 
@@ -117,7 +117,7 @@ These settings interact:
 - `wrapMode` controls line breaking.
 - `paragraphStyle.singleLine` forces a single line.
 - `textOverflow` chooses clipping, ellipsis, or overflow.
-- `TextBoxLayoutElement` can make the box shrink to content.
+- `TextBlockLayoutElement` can make the box shrink to content.
 - `enableAutoFontSize` can reduce the font to fit a fixed box.
 
 Change one at a time and inspect the inspector. The exact rules are in

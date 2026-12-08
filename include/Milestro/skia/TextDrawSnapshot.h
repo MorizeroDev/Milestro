@@ -3,7 +3,7 @@
 
 #include "Font.h"
 #include "GlyphLayoutSnapshot.h"
-#include "SlimTextDrawSnapshot.h"
+#include "TextLineDrawSnapshot.h"
 #include <include/core/SkColor.h>
 #include <include/core/SkFont.h>
 #include <include/core/SkPaint.h>
@@ -13,7 +13,7 @@
 
 namespace milestro::skia {
 
-class MILESTRO_API TextDrawSnapshot final : public SlimTextDrawSnapshot {
+class MILESTRO_API TextDrawSnapshot final : public TextLineDrawSnapshot {
 public:
     TextDrawSnapshot(const Font& sourceFont, std::string text, SkColor color)
         : font(sourceFont.unwrap()), fallback(sourceFont.fallbackContext()), text(std::move(text)) {

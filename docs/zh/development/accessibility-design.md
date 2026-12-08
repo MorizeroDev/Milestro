@@ -2,7 +2,7 @@
 
 [English](../../en/development/accessibility-design.md) | [简体中文](accessibility-design.md)
 
-`Milestro.Components.TextInputAccessibility` 已实现，用于补足 TextBoxAccessibility 能发布静态文本/链接、
+`Milestro.Components.TextInputAccessibility` 已实现，用于补足 TextBlockAccessibility 能发布静态文本/链接、
 但 TextInput 过去没有值、选区、光标或编辑状态节点的缺口。
 
 ## 平台模型与 Unity 能力
@@ -27,10 +27,10 @@ Unity 没有结构化 caret/selection、粒度移动通知、只读/密码标志
 ## 节点发布
 
 TextInputAccessibility 与 TextInput 同对象，在 Unity 6000.3+ 且存在 Accessibility 模块时编译。
-缺模块时与 TextBoxAccessibility 一样保留导航并告警。
+缺模块时与 TextBlockAccessibility 一样保留导航并告警。
 
 - 每个输入框发布一个 TextField，不含额外容器；role 暂不映射 SearchField。
-- label 优先序列化值、uGUI Text 占位文本、GameObject 名称；不读取 TextBox/TMP placeholder。
+- label 优先序列化值、uGUI Text 占位文本、GameObject 名称；不读取 TextBlock/TMP placeholder。
 - value 为已提交文字；maskInput 时每个字素簇用一个遮罩符，暴露长度但隐藏内容。
 - 编辑中 state 为 Selected；只读通过 hint 表达而非 Disabled；没有多行状态。
 - frameGetter 返回屏幕空间框；编辑中 allowsDirectInteraction 为 true。

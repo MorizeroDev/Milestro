@@ -3,7 +3,7 @@
 [English](dropdown.md) | [简体中文](../../zh/guides/dropdown.md)
 
 `MilestroDropdown` is a single-select uGUI control for settings and other
-index-backed choices. It uses `CanvasSlimText` for the caption, placeholder,
+index-backed choices. It uses `TextLabel` for the caption, placeholder,
 arrow, and rows. It does not reference TextMesh Pro, create a hidden
 `UnityEngine.UI.Text`, start text editing, enable IME, or open a software
 keyboard.
@@ -55,7 +55,7 @@ strings.
 | `ClearOptions()` | Silently produces an empty list with `value == -1` |
 | `SetOptionText(index, text)` | Updates the caption when needed and the matching open row without changing `value` or sending an event |
 | `Show()`, `Hide()`, `isExpanded` | Programmatically opens, dismisses, or queries the popup; repeated calls are idempotent |
-| `placeholder`, `placeholderText` | Sets the no-selection text and its `CanvasSlimText` presenter |
+| `placeholder`, `placeholderText` | Sets the no-selection text and its `TextLabel` presenter |
 | `captionText`, `template`, `maxVisibleItems` | Configures presentation and the maximum visible row count |
 | `interactable`, `navigation`, `Select()` | Uses the inherited `Selectable` behavior; selecting does not open the list |
 
@@ -111,10 +111,10 @@ Screen Space Camera, nested canvases, and scaled canvases are supported. World
 Space Canvas is not supported.
 
 The default template reserves eight rows and uses fixed-size, single-line
-SlimText. Long strings are clipped at the caption or row bounds; they are not
+TextLabel. Long strings are clipped at the caption or row bounds; they are not
 parsed as rich text, wrapped, or allowed to expand the settings row. Configure
 caption and row styles independently through their
-`SlimTextRenderTextureProducer` components. Duplicate the generated hierarchy
+`TextLabelRenderTextureProducer` components. Duplicate the generated hierarchy
 when creating a prefab so its internal row prototype and `ScrollRect` references
 are preserved.
 

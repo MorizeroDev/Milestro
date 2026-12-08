@@ -82,7 +82,7 @@ vertical-rl 时注音放在列的 line-over 侧（物理右边）。`ruby-positi
 
 多层注音与独立测量 API 尚未提供。Unity 解析器支持单个基文 HTML 子集
 `<ruby>base<rt>annotation</rt></ruby>`、可选 `<rp>`、标准 ruby-position/ruby-align/ruby-overhang，
-以及 `--milestro-ruby-*` 属性。InputBox 编辑有意保持纯文本。
+以及 `--milestro-ruby-*` 属性。EditableText 编辑有意保持纯文本。
 Ruby 范围不能交叠 tate-chu-yoko；校验会拒绝。即使 base 有 text-orientation 覆盖，注音始终使用 mixed。
 
 常规 CMake 测试注册 MilestroTest_Ruby，并在 SkiaParagraphHitTest 覆盖导出 API：

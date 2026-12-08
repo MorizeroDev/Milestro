@@ -442,7 +442,7 @@ TEST_F(GlyphLayoutSnapshotTest, ColorFontKeepsTextureRenderingAndRejectsAlphaAtl
     EXPECT_EQ(snapshot, nullptr);
 }
 
-TEST_F(GlyphLayoutSnapshotTest, SlimTextResolvesCandidateFallbackChainAndMatchesMeasurement) {
+TEST_F(GlyphLayoutSnapshotTest, TextLineResolvesCandidateFallbackChainAndMatchesMeasurement) {
     auto* registry = milestro::skia::GetFontRegistry();
     auto* collection = textlayout::GetFontCollection();
     ASSERT_NE(registry->RegisterFontFromFile(MILESTRO_TEST_FALLBACK_FONT_PATH),
@@ -569,7 +569,7 @@ TEST_F(GlyphLayoutSnapshotTest, SlimTextResolvesCandidateFallbackChainAndMatches
     EXPECT_EQ(ignorableDescriptors[1].typefaceId, cjkId);
 }
 
-TEST_F(GlyphLayoutSnapshotTest, SlimTextSystemFallbackAndColorEmojiRespectCollectionPolicy) {
+TEST_F(GlyphLayoutSnapshotTest, TextLineSystemFallbackAndColorEmojiRespectCollectionPolicy) {
     auto* registry = milestro::skia::GetFontRegistry();
     auto* collection = textlayout::GetFontCollection();
     ASSERT_NE(registry->RegisterFontFromFile(MILESTRO_TEST_FALLBACK_FONT_PATH),
@@ -631,7 +631,7 @@ TEST_F(GlyphLayoutSnapshotTest, SlimTextSystemFallbackAndColorEmojiRespectCollec
     EXPECT_NE(resolvedDescriptors[1].glyphId, 0u);
     EXPECT_NE(resolvedDescriptors[0].typefaceId, resolvedDescriptors[1].typefaceId);
 
-    // Global FontCollection fallback disable also disables SlimText character fallback, matching TextBox.
+    // Global FontCollection fallback disable also disables TextLine character fallback, matching TextBlock.
     struct FallbackRestoreGuard {
         textlayout::FontCollection* target;
         bool previous;

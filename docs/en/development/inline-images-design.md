@@ -2,7 +2,7 @@
 
 [English](inline-images-design.md) | [简体中文](../../zh/development/inline-images-design.md)
 
-`<img>` loads through providers and displays through the TextBox uGUI overlay.
+`<img>` loads through providers and displays through the TextBlock uGUI overlay.
 `<placeholder>` only lays out geometry; the application owns its visual objects.
 XML `<sprite>` borrows Unity Sprites from a provider and shares img layout and overlay rendering.
 GameObjects and prefabs are not accepted. Migrate old img tags without src to placeholder.
@@ -34,7 +34,7 @@ Return `InlineResourceBorrow.Create(new ImageResource(sprite), returnResource)` 
 or throw on failure. Providers clean up partial allocations before throwing.
 The return callback captures the owner's handles; Milestro does not access them. Register, borrow, and dispose on the
 Unity main thread; asynchronous I/O does not change Unity object threading rules.
-Providers own cross-TextBox caching and resource destruction.
+Providers own cross-TextBlock caching and resource destruction.
 `ImageRequest.Source` preserves the original source without trimming or decoding.
 `ImageResources.BorrowAsync(source)` remains a string convenience entry point and creates the request
 after routing. Image and sprite providers receive ImageRequest and SpriteRequest respectively,
@@ -104,9 +104,9 @@ Shared parsers do not perform I/O or retain resource state.
 
 - Content/parser changes, producer disable, and destruction cancel and release.
 - Late successful results after cancellation are released without updating stale bindings.
-- Disabling only TextBox hides views while its producer retains resources.
+- Disabling only TextBlock hides views while its producer retains resources.
 - Scrolling offscreen, visibility, and opacity do not unload resources.
-- `TextBox.RefreshInlineImages()` and its producer equivalent release and retry.
+- `TextBlock.RefreshInlineImages()` and its producer equivalent release and retry.
   Registration changes do not automatically refresh existing content.
 - Failures log once rather than retrying each frame.
 

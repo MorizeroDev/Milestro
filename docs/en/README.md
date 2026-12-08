@@ -15,7 +15,7 @@ use step 4 when something does not render or receive focus.
 | Step | Page | What you get |
 | --- | --- | --- |
 | 1 | [Install the Unity package](getting-started/install.md) | A Unity project containing Milestro and the required runtime assets |
-| 2 | [Render your first text](getting-started/first-text.md) | A `TextBox` showing text in the current scene |
+| 2 | [Render your first text](getting-started/first-text.md) | A `TextBlock` showing text in the current scene |
 | 3 | [Add your first input field](getting-started/first-input.md) | An editable `TextInput` with value and submit events |
 | 4 | [Troubleshoot a blank or missing result](getting-started/troubleshoot.md) | A symptom-based checklist instead of guessing |
 
@@ -27,18 +27,18 @@ run the first-text example.
 
 | Goal | Unity component | Guide |
 | --- | --- | --- |
-| A paragraph with wrapping, rich text, links, Ruby, or vertical writing | `TextBox` | [Text, fonts, and rich text](guides/text.md) |
-| A short single-line UI label | `CanvasSlimText` | [SlimText](guides/slim-text.md) |
-| A paragraph in world space | `WorldSpaceTextBox` | [World-space text](guides/world-space.md) |
-| A short single-line label in world space | `WorldSpaceSlimText` | [World-space text](guides/world-space.md) |
+| A paragraph with wrapping, rich text, links, Ruby, or vertical writing | `TextBlock` | [Text, fonts, and rich text](guides/text.md) |
+| A short single-line UI label | `TextLabel` | [TextLabel](guides/text-label.md) |
+| A paragraph in world space | `WorldSpaceTextBlock` | [World-space text](guides/world-space.md) |
+| A short single-line label in world space | `WorldSpaceTextLabel` | [World-space text](guides/world-space.md) |
 | An editable UI field | `TextInput` | [Input and IME](guides/input.md) |
 | A single-select settings option | `MilestroDropdown` | [Dropdown](guides/dropdown.md) |
-| Custom paragraph or editing behaviour | `ParagraphBuilder` / `InputBox` | [Layout engine parameters](reference/layout-engine.md) |
+| Custom paragraph or editing behaviour | `ParagraphBuilder` / `EditableText` | [Layout engine parameters](reference/layout-engine.md) |
 
-`TextBox` creates its `TextBoxRenderTextureProducer` automatically. Set the
-content and styles on the producer, not on `TextBox`.
+`TextBlock` creates its `TextBlockRenderTextureProducer` automatically. Set the
+content and styles on the producer, not on `TextBlock`.
 
-`InputBox` is not a Unity component. It is the low-level native editing model
+`EditableText` is not a Unity component. It is the low-level native editing model
 owned by `TextInput`; add `TextInput` when you need an editable field.
 
 Rich-text parsing is disabled by default. Enable it on the producer before
@@ -55,7 +55,7 @@ Use these when you already have a scene working:
 - [Text, fonts, and rich text](guides/text.md): change content, font family,
   size, weight, spacing, rich-text markup, Ruby annotations, and vertical
   writing.
-- [SlimText](guides/slim-text.md): use the lightweight single-line path for UI
+- [TextLabel](guides/text-label.md): use the lightweight single-line path for UI
   and world-space labels.
 - [Layout and sizing](guides/layout.md): wrapping, overflow, margins, content
   sizing, auto font size, and color gradients.

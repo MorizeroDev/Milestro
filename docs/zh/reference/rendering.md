@@ -8,7 +8,7 @@
 <a id="experimental-glyph-meshes"></a>
 ## 实验性字形网格（Mesh Glyph）
 
-默认使用纹理渲染。如果要为 Canvas `TextBox` 和使用字符串更新的 `CanvasSlimText`
+默认使用纹理渲染。如果要为 Canvas `TextBlock` 和使用字符串更新的 `TextLabel`
 尝试共享字形网格，可以在创建文字前设置：
 
 ```csharp
@@ -25,13 +25,13 @@ Milestro.Configuration.MilestroConfiguration.Configuration.RenderSurface
 
 | 情况 | 显示方式 |
 | --- | --- |
-| 开关未启用，或使用世界空间文字、`TextInput`、SlimText 的 UTF-8 更新路径 | 保持纹理渲染 |
+| 开关未启用，或使用世界空间文字、`TextInput`、TextLabel 的 UTF-8 更新路径 | 保持纹理渲染 |
 | Linear 色彩空间、非白色源文字，或彩色字体（如彩色 emoji） | 回退到纹理 |
 | 竖排、内联占位符、背景、阴影、下划线或删除线 | 回退到纹理 |
 | 顶点渐变或自定义显示材质 | 回退到纹理 |
 | Graphic、CanvasRenderer 或父级 CanvasGroup 的透明度小于 1 | 回退到纹理 |
 | 文字受祖先 `RectMask2D` 遮罩影响，且该遮罩启用了非零 softness | 回退到纹理 |
-| `CanvasSlimText` 开启了 Raycast Target，或自身对象上有 `Mask`、`RectMask2D` | 回退到纹理 |
+| `TextLabel` 开启了 Raycast Target，或自身对象上有 `Mask`、`RectMask2D` | 回退到纹理 |
 | 超出字形数上限、单个输出放不进一页字形图集，或设备缺少所需 shader、Alpha8 支持 | 回退到纹理 |
 
 祖先上的硬边 `RectMask2D` 本身不会触发回退。源文字透明度与整体透明度也不同：
@@ -51,9 +51,9 @@ Milestro.Configuration.MilestroConfiguration.Configuration.RenderSurface
 <a id="draw-call-batching"></a>
 ## 图集合批
 
-TextBox、TextInput 和普通 SlimText 目标默认共享图集页。公开输出是纹理加 UV 矩形，
+TextBlock、TextInput 和普通 TextLabel 目标默认共享图集页。公开输出是纹理加 UV 矩形，
 自定义呈现器必须同时使用二者，不能采样整页。显式 UnityAutoRenderTextureSurface /
-UnitySkiaRenderTextureSurface 与 SlimText 零分配提交路径仍使用独立目标。
+UnitySkiaRenderTextureSurface 与 TextLabel 零分配提交路径仍使用独立目标。
 
 ```csharp
 var surfaces = Milestro.Configuration.MilestroConfiguration.Configuration.RenderSurface;
@@ -104,7 +104,7 @@ RenderSurface 控制 raster scale、边长和单表面/总字节预算，默认�
 | --- | --- |
 | 大量相同材质 UI 标签 | 使用图集 |
 | 静态文本 | 保持内容不变，跳过冗余提交 |
-| 高频更新单行 | SlimText |
-| 大量世界空间段落 | WorldSpaceTextBox + WorldSpaceTextBatch |
+| 高频更新单行 | TextLabel |
+| 大量世界空间段落 | WorldSpaceTextBlock + WorldSpaceTextBatch |
 | 内存紧张 | 减小页或关闭图集 |
 | 自定义渲染 | 使用低层 UnitySkia 表面并显式 Dispose |

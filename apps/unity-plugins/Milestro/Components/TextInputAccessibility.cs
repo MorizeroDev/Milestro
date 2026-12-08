@@ -122,7 +122,7 @@ namespace Milestro.Components
             var caret = 0;
             var selectionStart = 0;
             var selectionEnd = 0;
-            var box = target.AccessibilityInputBox;
+            var box = target.AccessibilityEditableText;
             if (box != null)
             {
                 caret = ClampOffset(box.Cursor.Utf16Offset, text.Length);

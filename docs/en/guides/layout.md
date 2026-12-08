@@ -12,7 +12,7 @@ margins -> available content box -> wrap -> alignment -> overflow/scroll
 ```
 
 The `RectTransform` supplies the outer size. The producer measures the text and
-decides how large the rendered content is. An optional `TextBoxLayoutElement`
+decides how large the rendered content is. An optional `TextBlockLayoutElement`
 tells Unity's layout system how large the box should be.
 
 ## Choose a sizing recipe
@@ -22,7 +22,7 @@ tells Unity's layout system how large the box should be.
 Use this for dialogue boxes, HUD panels, and anything with a designed size.
 
 1. Set the `RectTransform` size.
-2. Leave `TextBoxLayoutElement` off.
+2. Leave `TextBlockLayoutElement` off.
 3. Set `wrapMode` to `Wrap` for paragraph text.
 4. Choose `textOverflow`:
    - `Clip`: clip at the box.
@@ -34,15 +34,15 @@ Use this for dialogue boxes, HUD panels, and anything with a designed size.
 using Milestro.Components.Internal;
 using Milestro.Model;
 
-var producer = textBox.GetComponent<TextBoxRenderTextureProducer>();
-producer.wrapMode = TextBoxWrapMode.Wrap;
+var producer = textBlock.GetComponent<TextBlockRenderTextureProducer>();
+producer.wrapMode = TextBlockWrapMode.Wrap;
 producer.textOverflow = TextOverflow.Clip;
 producer.paragraphStyle.textAlign = TextAlign.Start;
 ```
 
 ### Box that grows with its content
 
-Add `TextBoxLayoutElement`, choose content-sized axes, and let Unity's
+Add `TextBlockLayoutElement`, choose content-sized axes, and let Unity's
 `ContentSizeFitter` or a parent `LayoutGroup` apply the preferred size.
 
 ```csharp
@@ -50,11 +50,11 @@ using Milestro.Components;
 using Milestro.Model;
 using UnityEngine.UI;
 
-var layout = textBox.gameObject.AddComponent<TextBoxLayoutElement>();
+var layout = textBlock.gameObject.AddComponent<TextBlockLayoutElement>();
 layout.widthMode = TextWidthMode.FitContent;
 layout.heightMode = TextHeightMode.Auto;
 
-var fitter = textBox.gameObject.AddComponent<ContentSizeFitter>();
+var fitter = textBlock.gameObject.AddComponent<ContentSizeFitter>();
 fitter.horizontalFit = ContentSizeFitter.FitMode.PreferredSize;
 fitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
 ```
@@ -85,7 +85,7 @@ For a content-sized box, leave `ContentSizeFitter.verticalFit` and
 ### Vertical writing (vertical-rl)
 
 Set `producer.paragraphStyle.writingMode` to `WritingMode.VerticalRl` on a
-fixed-size Canvas `TextBox`. Columns run top to bottom and advance from right
+fixed-size Canvas `TextBlock`. Columns run top to bottom and advance from right
 to left: the box height constrains wrapping, and extra columns consume
 physical width. The feature set and current limits are in
 [Text, fonts, and rich text](text.md#vertical-writing).
@@ -120,7 +120,7 @@ alignment.
 Underline and line-through follow the vertical runs, and link hover feedback
 works as in horizontal text. The native `TextStyle` background and shadow
 properties paint with the final vertical glyph geometry; they affect ink only
-and do not change sizing, scrolling, or link hit areas. Unity `TextBox` does
+and do not change sizing, scrolling, or link hit areas. Unity `TextBlock` does
 not expose background or shadow settings.
 
 `<sup>`, `<sub>`, `voffset`, and `voffset-em` keep their usual numeric and
@@ -131,7 +131,7 @@ box, the content width, and the scroll range.
 
 ## Wrapping, single-line, and overflow
 
-`TextBox` has two independent controls that are easy to confuse:
+`TextBlock` has two independent controls that are easy to confuse:
 
 - `producer.wrapMode` chooses whether line breaking is allowed.
 - `producer.paragraphStyle.singleLine` forces a single-line paragraph.
@@ -142,11 +142,11 @@ the resulting content is presented:
 - `Clip` hides pixels outside the viewport.
 - `Ellipsis` asks the paragraph to ellipsize. It uses
   `paragraphStyle.ellipsisString` and does not enable auto font size.
-- `Overflow` lets content paint outside the viewport and gives `TextBox` a
+- `Overflow` lets content paint outside the viewport and gives `TextBlock` a
   scrollable content range.
 
-`TextBox` can scroll a fixed viewport with the mouse wheel. Use
-`TextBoxScrollbar` to bind a Unity `Scrollbar` to the normalized position, or
+`TextBlock` can scroll a fixed viewport with the mouse wheel. Use
+`TextScrollbar` to bind a Unity `Scrollbar` to the normalized position, or
 read `GetScrollPercentX/Y()` yourself. See [Scrolling](scrolling.md).
 
 ## Margins
@@ -177,7 +177,7 @@ margin.Bottom.Unit = MarginUnit.Px;
 `em` resolves against the effective font size. Percentage and viewport units
 resolve against the current container/available size. `Auto` contributes zero
 while the content viewport is resolved. A fixed-size horizontal or `vertical-rl`
-Canvas `TextBox` can then place the paragraph in the remaining space. Vertical
+Canvas `TextBlock` can then place the paragraph in the remaining space. Vertical
 X placement uses the complete column-box width, while Y placement uses the
 laid-out content bounds, so short text can be centered in a finite-height box.
 Auto placement does not change the clip or scroll range.
@@ -185,7 +185,7 @@ Auto placement does not change the clip or scroll range.
 Rich-text `<p>` blocks also support four physical margins and the `margin`
 shorthand. Horizontal left/right margins inset every line; vertical-rl top/bottom
 margins inset each column. Block-start/end margins add spacing between blocks,
-not around the whole `TextBox`.
+not around the whole `TextBlock`.
 
 ## Auto font size
 
@@ -216,7 +216,7 @@ producer.textStyle.size = 48f;
 producer.enableAutoFontSize = true;
 producer.fontSizeMin = 24f;
 producer.fontSizeMax = 48f;
-producer.wrapMode = TextBoxWrapMode.Wrap;
+producer.wrapMode = TextBlockWrapMode.Wrap;
 producer.textOverflow = TextOverflow.Clip;
 ```
 
@@ -225,7 +225,7 @@ ellipsis path keeps its existing behavior instead of enabling fitting.
 
 ## Color gradients
 
-`TextBox` and `TextInput` can tint the rendered texture with a `TextGradient`.
+`TextBlock` and `TextInput` can tint the rendered texture with a `TextGradient`.
 The gradient is baked into the display mesh, so changing it does not rerun
 paragraph layout or rerasterize the text.
 
@@ -246,8 +246,8 @@ stops.SetKeys(
         new GradientAlphaKey(1f, 1f),
     });
 
-textBox.enableColorGradient = true;
-textBox.colorGradient = TextGradient.Linear(stops, 90f);
+textBlock.enableColorGradient = true;
+textBlock.colorGradient = TextGradient.Linear(stops, 90f);
 ```
 
 Modes are `FourCorners`, `Linear`, and `Radial`. `Linear` and `Radial` use
@@ -266,7 +266,7 @@ In the editor, create reusable presets from the context menu under
 | Text clipped | `textOverflow`, box size, margins |
 | Text does not wrap | `wrapMode`, `paragraphStyle.singleLine`, available width |
 | Text overflows the design | `textOverflow`, `enableAutoFontSize`, parent layout |
-| Layout group collapses the box | `TextBoxLayoutElement` modes and fitter settings |
+| Layout group collapses the box | `TextBlockLayoutElement` modes and fitter settings |
 
 For the parameter-by-parameter rules, including multi-line measurement and
 auto-size edge cases, see

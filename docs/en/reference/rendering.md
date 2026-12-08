@@ -9,7 +9,7 @@ This page covers rendering modes, batching, and their configuration.
 ## Experimental glyph meshes
 
 Texture rendering remains the default. To try shared glyph meshes for Canvas
-`TextBox` and string-based `CanvasSlimText`, set this before creating text:
+`TextBlock` and string-based `TextLabel`, set this before creating text:
 
 ```csharp
 Milestro.Configuration.MilestroConfiguration.Configuration.RenderSurface
@@ -27,13 +27,13 @@ needs an unsupported feature.
 
 | Condition | Result |
 | --- | --- |
-| The option is off, or the component is world-space text, `TextInput`, or uses SlimText's UTF-8 update path | Keeps texture rendering |
+| The option is off, or the component is world-space text, `TextInput`, or uses TextLabel's UTF-8 update path | Keeps texture rendering |
 | Linear color space, nonwhite source text, or a color font such as color emoji | Uses texture rendering |
 | Vertical text, inline placeholders, backgrounds, shadows, underline, or strikethrough | Uses texture rendering |
 | A vertex gradient or custom presentation material | Uses texture rendering |
 | Graphic alpha, CanvasRenderer alpha, or inherited CanvasGroup alpha is below one | Uses texture rendering |
 | An ancestor `RectMask2D` masks the text and has nonzero softness | Uses texture rendering |
-| `CanvasSlimText` has Raycast Target enabled, or has a `Mask` or `RectMask2D` on its own object | Uses texture rendering |
+| `TextLabel` has Raycast Target enabled, or has a `Mask` or `RectMask2D` on its own object | Uses texture rendering |
 | The output exceeds the glyph limit, cannot fit one glyph atlas page, or the device lacks the required shader or Alpha8 support | Uses texture rendering |
 
 A hard-edged ancestor `RectMask2D` does not itself force fallback. Source text
@@ -56,11 +56,11 @@ or Canvas for each label.
 
 ## Draw call batching
 
-`TextBox`, `TextInput`, and ordinary SlimText render targets share render-texture
+`TextBlock`, `TextInput`, and ordinary TextLabel render targets share render-texture
 atlas pages by default. Their public output is a texture plus a UV rectangle;
 custom presenters must use both rather than sampling the whole texture.
 Explicit `UnityAutoRenderTextureSurface` / `UnitySkiaRenderTextureSurface`
-instances and SlimText's zero-allocation submission path remain standalone.
+instances and TextLabel's zero-allocation submission path remain standalone.
 
 Configure the atlas before creating text:
 
@@ -138,7 +138,7 @@ than a second texture pool.
 | --- | --- |
 | Many UI labels sharing a material | Enable the render atlas |
 | Static text | Leave it unchanged; atlas pages skip redundant submissions |
-| Frequently changing single-line labels | Use `CanvasSlimText` or `WorldSpaceSlimText` |
-| Many world-space labels | Combine `WorldSpaceTextBox` with `WorldSpaceTextBatch` |
+| Frequently changing single-line labels | Use `TextLabel` or `WorldSpaceTextLabel` |
+| Many world-space labels | Combine `WorldSpaceTextBlock` with `WorldSpaceTextBatch` |
 | Memory-constrained UI | Lower `AtlasPageSize` or disable the atlas |
 | Custom rendering path | Use the low-level `UnitySkia*` surfaces and dispose them explicitly |

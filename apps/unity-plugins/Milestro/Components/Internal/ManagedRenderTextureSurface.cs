@@ -236,16 +236,16 @@ namespace Milestro.Components.Internal
             return false;
         }
 
-        internal bool SupportsSlimTextFastSubmit => atlasLease != null;
+        internal bool SupportsTextLabelFastSubmit => atlasLease != null;
 
-        internal bool CanSubmitSlimTextFast()
+        internal bool CanSubmitTextLabelFast()
         {
             return atlasLease != null && atlasLease.TryBeginSubmit();
         }
 
-        internal bool TrySubmitSlimTextFast(ReusableTextDrawSnapshot snapshot, Vector2 baseline)
+        internal bool TrySubmitTextLabelFast(ReusableTextDrawSnapshot snapshot, Vector2 baseline)
         {
-            return atlasLease != null && atlasLease.TrySubmitSlimText(snapshot, baseline);
+            return atlasLease != null && atlasLease.TrySubmitTextLabel(snapshot, baseline);
         }
 
         internal bool TrySubmitEmptyFast()
@@ -262,11 +262,11 @@ namespace Milestro.Components.Internal
             return surface != null && surface.TrySubmit(commands);
         }
 
-        internal bool TrySubmitSlimTextNoAlloc(UnitySkiaRenderTextureSurface.SlimTextNoAllocSubmission submission,
+        internal bool TrySubmitTextLabelNoAlloc(UnitySkiaRenderTextureSurface.TextLabelNoAllocSubmission submission,
             Vector2 baseline,
             bool drawText)
         {
-            return surface != null && surface.TrySubmitSlimTextNoAlloc(submission, baseline, drawText);
+            return surface != null && surface.TrySubmitTextLabelNoAlloc(submission, baseline, drawText);
         }
 
         internal void DisposeResourceAfterPendingDraws(IDisposable resource)

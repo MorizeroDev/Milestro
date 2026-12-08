@@ -56,8 +56,8 @@ namespace Milestro.Tests
             var benchmark = new Case
             {
                 Root = new GameObject("World Text Benchmark Root"),
-                Labels = new WorldSpaceSlimText[count],
-                Producers = new SlimTextRenderTextureProducer[count],
+                Labels = new WorldSpaceTextLabel[count],
+                Producers = new TextLabelRenderTextureProducer[count],
                 Buffers = new byte[count][],
                 Count = count,
                 Mode = mode
@@ -71,7 +71,7 @@ namespace Milestro.Tests
                 var label = new GameObject("World Label " + index, typeof(RectTransform));
                 label.transform.SetParent(benchmark.Root.transform, false);
                 label.transform.localPosition = new Vector3(index % 32 * 0.4f, -(index / 32) * 0.22f, 0f);
-                var worldText = label.AddComponent<WorldSpaceSlimText>();
+                var worldText = label.AddComponent<WorldSpaceTextLabel>();
                 worldText.material = sharedMaterial;
                 worldText.textureSizePixels = new Vector2Int(38, 20);
                 worldText.pixelsPerUnit = 100f;
@@ -81,7 +81,7 @@ namespace Milestro.Tests
                     worldText.text = "T" + index;
                 }
                 benchmark.Labels[index] = worldText;
-                benchmark.Producers[index] = label.GetComponent<SlimTextRenderTextureProducer>();
+                benchmark.Producers[index] = label.GetComponent<TextLabelRenderTextureProducer>();
                 benchmark.Buffers[index] = new byte[16];
                 label.SetActive(false);
             }
@@ -135,7 +135,7 @@ namespace Milestro.Tests
             }
             var sharedMaterial = new Material(shader);
             var smoke = Array.IndexOf(Environment.GetCommandLineArgs(), "-world-text-smoke") >= 0;
-            SlimTextPipelineProfiler.Enabled =
+            TextLabelPipelineProfiler.Enabled =
                 Array.IndexOf(Environment.GetCommandLineArgs(), "-world-text-profile") >= 0;
             var batchOnly = Array.IndexOf(Environment.GetCommandLineArgs(), "-world-text-batch-only") >= 0;
             var updateOnly = Array.IndexOf(Environment.GetCommandLineArgs(), "-world-text-update-only") >= 0;
@@ -179,19 +179,19 @@ namespace Milestro.Tests
                 }
             }
             Destroy(sharedMaterial);
-            SlimTextPipelineProfiler.Enabled = false;
+            TextLabelPipelineProfiler.Enabled = false;
         }
 
         private IEnumerator Measure(Case benchmark, int updatePercent, ProfilerRecorder drawCalls,
             ProfilerRecorder batches, ProfilerRecorder setPass, ProfilerRecorder mainThread)
         {
-            var producerUpdate = StartScriptRecorder("Milestro.SlimText.ProducerUpdate");
-            var rebuildFastManaged = StartScriptRecorder("Milestro.SlimText.RebuildFastManaged");
-            var ensureFont = StartScriptRecorder("Milestro.SlimText.EnsureFont");
-            var ensureSnapshot = StartScriptRecorder("Milestro.SlimText.EnsureSnapshot");
-            var encodeUpdateText = StartScriptRecorder("Milestro.SlimText.EncodeUpdateText");
-            var measureText = StartScriptRecorder("Milestro.SlimText.MeasureText");
-            var submitFast = StartScriptRecorder("Milestro.SlimText.SubmitFast");
+            var producerUpdate = StartScriptRecorder("Milestro.TextLabel.ProducerUpdate");
+            var rebuildFastManaged = StartScriptRecorder("Milestro.TextLabel.RebuildFastManaged");
+            var ensureFont = StartScriptRecorder("Milestro.TextLabel.EnsureFont");
+            var ensureSnapshot = StartScriptRecorder("Milestro.TextLabel.EnsureSnapshot");
+            var encodeUpdateText = StartScriptRecorder("Milestro.TextLabel.EncodeUpdateText");
+            var measureText = StartScriptRecorder("Milestro.TextLabel.MeasureText");
+            var submitFast = StartScriptRecorder("Milestro.TextLabel.SubmitFast");
             var result = new Result
             {
                 labels = benchmark.Count,
@@ -200,7 +200,7 @@ namespace Milestro.Tests
             };
             var beforeErrors = errorCount;
             var updates = benchmark.Count * updatePercent / 100;
-            var profiling = SlimTextPipelineProfiler.Enabled;
+            var profiling = TextLabelPipelineProfiler.Enabled;
             var updateLoopMs = 0d;
             var gcBytesStart = 0L;
             var gen0Start = 0;
@@ -252,7 +252,7 @@ namespace Milestro.Tests
                     {
                         beforeSubmissions = UnitySkiaRenderTextureSurface.ReadNativeDiagnostics().AcceptedSubmissionCount;
                         beforeAtlasSubmissions = RenderTextureAtlas.SubmissionCount;
-                        SlimTextPipelineProfiler.Reset();
+                        TextLabelPipelineProfiler.Reset();
                         gcBytesStart = GC.GetAllocatedBytesForCurrentThread();
                         gen0Start = GC.CollectionCount(0);
                     }
@@ -323,38 +323,38 @@ namespace Milestro.Tests
                 result.gcAllocBytesPerFrame =
                     (GC.GetAllocatedBytesForCurrentThread() - gcBytesStart) / frames;
                 result.gen0CollectionsPerFrame = (GC.CollectionCount(0) - gen0Start) / frames;
-                result.rebuildCallsPerFrame = SlimTextPipelineProfiler.RebuildCalls / frames;
-                result.rebuildSkippedPerFrame = SlimTextPipelineProfiler.RebuildSkippedNoDraw / frames;
-                result.ensureSurfaceMs = SlimTextPipelineProfiler.EnsureSurfaceMs / frames;
-                result.ensureFontMs = SlimTextPipelineProfiler.EnsureFontMs / frames;
-                result.ensureSnapshotMs = SlimTextPipelineProfiler.EnsureSnapshotMs / frames;
-                result.encodeUpdateTextMs = SlimTextPipelineProfiler.EncodeUpdateTextMs / frames;
-                result.buildCommandsMs = SlimTextPipelineProfiler.BuildCommandsMs / frames;
-                result.measureTextMs = SlimTextPipelineProfiler.MeasureTextMs / frames;
-                result.trySubmitMs = SlimTextPipelineProfiler.TrySubmitMs / frames;
-                result.submitCallsPerFrame = SlimTextPipelineProfiler.SubmitCalls / frames;
-                result.submitPrepareMs = SlimTextPipelineProfiler.SubmitPrepareMs / frames;
-                result.submitMarshalMs = SlimTextPipelineProfiler.SubmitMarshalMs / frames;
-                result.submitEnqueueMs = SlimTextPipelineProfiler.SubmitEnqueueMs / frames;
-                result.producerRebuildCallsPerFrame = SlimTextPipelineProfiler.ProducerRebuildCalls / frames;
-                result.producerRebuildMs = SlimTextPipelineProfiler.ProducerRebuildMs / frames;
-                result.presenterUpdateCallsPerFrame = SlimTextPipelineProfiler.PresenterUpdateCalls / frames;
-                result.presenterUpdateMs = SlimTextPipelineProfiler.PresenterUpdateMs / frames;
+                result.rebuildCallsPerFrame = TextLabelPipelineProfiler.RebuildCalls / frames;
+                result.rebuildSkippedPerFrame = TextLabelPipelineProfiler.RebuildSkippedNoDraw / frames;
+                result.ensureSurfaceMs = TextLabelPipelineProfiler.EnsureSurfaceMs / frames;
+                result.ensureFontMs = TextLabelPipelineProfiler.EnsureFontMs / frames;
+                result.ensureSnapshotMs = TextLabelPipelineProfiler.EnsureSnapshotMs / frames;
+                result.encodeUpdateTextMs = TextLabelPipelineProfiler.EncodeUpdateTextMs / frames;
+                result.buildCommandsMs = TextLabelPipelineProfiler.BuildCommandsMs / frames;
+                result.measureTextMs = TextLabelPipelineProfiler.MeasureTextMs / frames;
+                result.trySubmitMs = TextLabelPipelineProfiler.TrySubmitMs / frames;
+                result.submitCallsPerFrame = TextLabelPipelineProfiler.SubmitCalls / frames;
+                result.submitPrepareMs = TextLabelPipelineProfiler.SubmitPrepareMs / frames;
+                result.submitMarshalMs = TextLabelPipelineProfiler.SubmitMarshalMs / frames;
+                result.submitEnqueueMs = TextLabelPipelineProfiler.SubmitEnqueueMs / frames;
+                result.producerRebuildCallsPerFrame = TextLabelPipelineProfiler.ProducerRebuildCalls / frames;
+                result.producerRebuildMs = TextLabelPipelineProfiler.ProducerRebuildMs / frames;
+                result.presenterUpdateCallsPerFrame = TextLabelPipelineProfiler.PresenterUpdateCalls / frames;
+                result.presenterUpdateMs = TextLabelPipelineProfiler.PresenterUpdateMs / frames;
                 result.worldTextBatchUpdateCallsPerFrame =
-                    SlimTextPipelineProfiler.WorldTextBatchUpdateCalls / frames;
-                result.worldTextBatchUpdateMs = SlimTextPipelineProfiler.WorldTextBatchUpdateMs / frames;
+                    TextLabelPipelineProfiler.WorldTextBatchUpdateCalls / frames;
+                result.worldTextBatchUpdateMs = TextLabelPipelineProfiler.WorldTextBatchUpdateMs / frames;
                 result.worldTextBatchMeshCallsPerFrame =
-                    SlimTextPipelineProfiler.WorldTextBatchMeshCalls / frames;
-                result.worldTextBatchMeshMs = SlimTextPipelineProfiler.WorldTextBatchMeshMs / frames;
+                    TextLabelPipelineProfiler.WorldTextBatchMeshCalls / frames;
+                result.worldTextBatchMeshMs = TextLabelPipelineProfiler.WorldTextBatchMeshMs / frames;
                 result.worldTextBatchUvCallsPerFrame =
-                    SlimTextPipelineProfiler.WorldTextBatchUvCalls / frames;
-                result.worldTextBatchUvMs = SlimTextPipelineProfiler.WorldTextBatchUvMs / frames;
-                result.worldTextBatchObserveMs = SlimTextPipelineProfiler.WorldTextBatchObserveMs / frames;
+                    TextLabelPipelineProfiler.WorldTextBatchUvCalls / frames;
+                result.worldTextBatchUvMs = TextLabelPipelineProfiler.WorldTextBatchUvMs / frames;
+                result.worldTextBatchObserveMs = TextLabelPipelineProfiler.WorldTextBatchObserveMs / frames;
                 result.worldTextBatchOriginalStateMs =
-                    SlimTextPipelineProfiler.WorldTextBatchOriginalStateMs / frames;
-                result.completionCallsPerFrame = SlimTextPipelineProfiler.CompletionCalls / frames;
-                result.completionMs = SlimTextPipelineProfiler.CompletionMs / frames;
-                result.fastPathCallsPerFrame = SlimTextPipelineProfiler.FastPathCalls / frames;
+                    TextLabelPipelineProfiler.WorldTextBatchOriginalStateMs / frames;
+                result.completionCallsPerFrame = TextLabelPipelineProfiler.CompletionCalls / frames;
+                result.completionMs = TextLabelPipelineProfiler.CompletionMs / frames;
+                result.fastPathCallsPerFrame = TextLabelPipelineProfiler.FastPathCalls / frames;
             }
 
             result.completed = result.sampledFrames == SampleFrames && string.IsNullOrEmpty(result.failure);
@@ -402,7 +402,7 @@ namespace Milestro.Tests
             Application.Quit(report.failed ? 1 : 0);
         }
 
-        private static bool AllReady(SlimTextRenderTextureProducer[] producers)
+        private static bool AllReady(TextLabelRenderTextureProducer[] producers)
         {
             foreach (var producer in producers)
             {
@@ -466,8 +466,8 @@ namespace Milestro.Tests
         private sealed class Case
         {
             public GameObject Root;
-            public WorldSpaceSlimText[] Labels;
-            public SlimTextRenderTextureProducer[] Producers;
+            public WorldSpaceTextLabel[] Labels;
+            public TextLabelRenderTextureProducer[] Producers;
             public byte[][] Buffers;
             public WorldSpaceTextBatch Batch;
             public int Count;

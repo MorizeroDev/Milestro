@@ -4,7 +4,7 @@ namespace Milestro.Configuration
     {
         public static MilestroConfiguration Configuration { get; set; } = new MilestroConfiguration();
 
-        public InputBoxShortcutConfiguration InputBoxShortcut { get; set; } = new InputBoxShortcutConfiguration();
+        public TextInputShortcutConfiguration TextInputShortcut { get; set; } = new TextInputShortcutConfiguration();
 
         public ScrollAxisLockConfiguration ScrollAxisLock { get; set; } = new ScrollAxisLockConfiguration();
 
@@ -16,7 +16,7 @@ namespace Milestro.Configuration
 
         public RenderSurfaceConfiguration RenderSurface { get; set; } = new RenderSurfaceConfiguration();
 
-        public WorldSpaceTextBoxConfiguration WorldSpaceTextBox { get; set; } = new WorldSpaceTextBoxConfiguration();
+        public WorldSpaceTextBlockConfiguration WorldSpaceTextBlock { get; set; } = new WorldSpaceTextBlockConfiguration();
 
         public IcuConfiguration Icu { get; set; } = new IcuConfiguration();
     }

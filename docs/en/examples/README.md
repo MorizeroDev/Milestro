@@ -2,7 +2,7 @@
 
 [English](README.md) | [简体中文](../../zh/examples/README.md)
 
-These XML files are ready-to-paste `TextBoxRenderTextureProducer.content`
+These XML files are ready-to-paste `TextBlockRenderTextureProducer.content`
 for **Milestro Markup** (`milestro_rich_text`).
 
 | File | Writing mode | Focus |
@@ -13,7 +13,7 @@ for **Milestro Markup** (`milestro_rich_text`).
 
 ## Display a showcase
 
-1. Create a Canvas `TextBox` as described in [First text](../getting-started/first-text.md).
+1. Create a Canvas `TextBlock` as described in [First text](../getting-started/first-text.md).
 2. Give its `RectTransform` a fixed, nonzero size, for example `1000 × 800`.
    Use a dark background for the showcase colors.
 3. Copy the entire XML file into the producer's Content field, or copy the file
@@ -21,7 +21,7 @@ for **Milestro Markup** (`milestro_rich_text`).
    to a script that sets `producer.content = showcaseAsset.text`.
 4. Apply the settings below. The XML does not set the writing mode.
 
-With `textBox` referencing the Canvas `TextBox` and `showcaseAsset` referencing
+With `textBlock` referencing the Canvas `TextBlock` and `showcaseAsset` referencing
 the imported XML asset:
 
 ```csharp
@@ -29,7 +29,7 @@ using Milestro.Components.Internal;
 using Milestro.Model;
 using UnityEngine;
 
-var producer = textBox.GetComponent<TextBoxRenderTextureProducer>();
+var producer = textBlock.GetComponent<TextBlockRenderTextureProducer>();
 producer.richTextParserId = Milestro.RichTextParser.XmlRichTextParser.Id;
 producer.enableAutoFontSize = false;
 producer.textStyle.size = 32f;
@@ -40,14 +40,14 @@ producer.paragraphStyle.textAlign = TextAlign.Start;
 producer.paragraphStyle.paragraphSpacing = 12f;
 producer.paragraphStyle.writingMode = WritingMode.HorizontalTb;
 // For either vertical showcase, use WritingMode.VerticalRl instead.
-producer.wrapMode = TextBoxWrapMode.Wrap;
+producer.wrapMode = TextBlockWrapMode.Wrap;
 producer.textOverflow = TextOverflow.Overflow;
 producer.content = showcaseAsset.text;
 ```
 
 The examples are longer than one viewport. Scroll down in the horizontal
 showcase and toward later columns on the left in either vertical showcase. Add an
-EventSystem for pointer interaction and a `TextBoxScrollbar` for visible scroll
+EventSystem for pointer interaction and a `TextScrollbar` for visible scroll
 controls; see [Scrolling](../guides/scrolling.md).
 
 Keep auto font size disabled when comparing the labeled sizes and offsets.
@@ -71,7 +71,7 @@ with `paragraphSpacing`; top/bottom margins inset the column's inline extent.
   are requests, not bundled fonts. Register fonts as needed; fallback, weight,
   width, slant, locale-sensitive glyphs, and OpenType substitutions depend on
   the available faces. See [Fonts](../guides/text.md#fonts).
-- Links supply application data through `TextBox` events. They do not open a
+- Links supply application data through `TextBlock` events. They do not open a
   browser automatically. See [Links](../guides/links-and-accessibility.md).
 - `<placeholder/>` leaves an empty inline box. The application draws its own visual
   using `TryGetPlaceholderGeometrySnapshot`; an empty gap is the expected

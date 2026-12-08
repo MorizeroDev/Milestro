@@ -25,7 +25,7 @@ ResetKeywordMapping("heading") 删除覆盖并恢复该关键字内置行为。
 
 ## 输入快捷键
 
-| InputBoxShortcut 属性 | 默认 |
+| TextInputShortcut 属性 | 默认 |
 | --- | --- |
 | AcceptRedoWithControlY | true |
 | AcceptRedoWithShiftZ | true |
@@ -87,7 +87,7 @@ EnableAtlas=false 请求独立纹理；详见 [渲染](rendering.md)。
 
 ## 世界空间材质
 
-默认 `WorldSpaceTextBox.DefaultMaterialResourcePath` 为 `Milestro/TextBoxDefaultMeterial`。
+默认 `WorldSpaceTextBlock.DefaultMaterialResourcePath` 为 `Milestro/TextBlockDefaultMaterial`。
 资源路径中的 Meterial 拼写属于现有路径，引用时必须原样保留。
 
 ## ICU

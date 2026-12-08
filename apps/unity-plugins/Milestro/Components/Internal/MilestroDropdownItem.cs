@@ -7,8 +7,8 @@ namespace Milestro.Components.Internal
     [DisallowMultipleComponent]
     internal sealed class MilestroDropdownItem : MonoBehaviour, IPointerEnterHandler, IPointerClickHandler
     {
-        [SerializeField] private CanvasSlimText? text;
-        [SerializeField] private CanvasSlimText? checkmark;
+        [SerializeField] private TextLabel? text;
+        [SerializeField] private TextLabel? checkmark;
         [SerializeField] private Image? background;
         [SerializeField] private Color normalColor = new(1f, 1f, 1f, 0f);
         [SerializeField] private Color candidateColor = new(0.35f, 0.55f, 0.9f, 0.35f);
@@ -20,7 +20,7 @@ namespace Milestro.Components.Internal
         internal RectTransform RectTransform => (RectTransform)transform;
         internal int OptionIndex => optionIndex;
 
-        internal void ConfigureReferences(CanvasSlimText itemText, CanvasSlimText itemCheckmark, Image itemBackground)
+        internal void ConfigureReferences(TextLabel itemText, TextLabel itemCheckmark, Image itemBackground)
         {
             text = itemText;
             checkmark = itemCheckmark;

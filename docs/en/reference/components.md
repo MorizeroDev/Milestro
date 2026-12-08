@@ -9,25 +9,25 @@ recipes and parameter explanations.
 
 | Component | Namespace | Use it for |
 | --- | --- | --- |
-| `TextBox` | `Milestro.Components` | UI paragraph rendering, rich text, links, Ruby, scrolling |
-| `TextBoxRenderTextureProducer` | `Milestro.Components.Internal` | Content and style configuration for `TextBox` |
-| `CanvasSlimText` | `Milestro.Components` | Single-line UI label |
-| `WorldSpaceTextBox` | `Milestro.Components` | Paragraph or rich text in world space |
-| `WorldSpaceSlimText` | `Milestro.Components` | Single-line label in world space |
+| `TextBlock` | `Milestro.Components` | UI paragraph rendering, rich text, links, Ruby, scrolling |
+| `TextBlockRenderTextureProducer` | `Milestro.Components.Internal` | Content and style configuration for `TextBlock` |
+| `TextLabel` | `Milestro.Components` | Single-line UI label |
+| `WorldSpaceTextBlock` | `Milestro.Components` | Paragraph or rich text in world space |
+| `WorldSpaceTextLabel` | `Milestro.Components` | Single-line label in world space |
 | `WorldSpaceTextBatch` | `Milestro.Components` | Batch compatible world-space text renderers |
 | `TextInput` | `Milestro.Components` | Editable UI text field |
 | `MilestroDropdown` | `Milestro.Components` | Single-select UI option with a scrollable popup |
-| `TextBoxLayoutElement` | `Milestro.Components` | Content-based sizing for `TextBox` |
-| `TextBoxScrollbar` | `Milestro.Components` | Connect `TextBox`/`TextInput` to uGUI scrollbars |
+| `TextBlockLayoutElement` | `Milestro.Components` | Content-based sizing for `TextBlock` |
+| `TextScrollbar` | `Milestro.Components` | Connect `TextBlock`/`TextInput` to uGUI scrollbars |
 | `MilestroScrollRect` | `Milestro.Components` | `ScrollRect` with Milestro wheel/Elastic behavior |
-| `TextBoxAccessibility` | `Milestro.Components` | Keyboard/controller link navigation and screen-reader nodes |
+| `TextBlockAccessibility` | `Milestro.Components` | Keyboard/controller link navigation and screen-reader nodes |
 | `TextInputAccessibility` | `Milestro.Components` | Screen-reader value and editing announcements |
 
-## `TextBox`
+## `TextBlock`
 
-`TextBox` is a uGUI `Graphic`. It creates or discovers a
-`TextBoxRenderTextureProducer` on the same GameObject. The producer is the
-source of content and style; `TextBox` presents its output.
+`TextBlock` is a uGUI `Graphic`. It creates or discovers a
+`TextBlockRenderTextureProducer` on the same GameObject. The producer is the
+source of content and style; `TextBlock` presents its output.
 
 Public surface:
 
@@ -40,12 +40,12 @@ Public surface:
 | `scrollElastic` | `ScrollElasticSettings` | Presentation-only overscroll |
 | `GetScrollPercent()`, `GetScrollPercentX/Y()` | methods | Current normalized position |
 | `ScrollToPercent(Vector2, bool)`, `ScrollToPercentX/Y(float, bool)` | methods | Programmatic scrolling |
-| `TryGetScrollState(out TextBoxScrollState)` | method | Logical offset, viewport, and content size |
+| `TryGetScrollState(out TextScrollState)` | method | Logical offset, viewport, and content size |
 
 Configure the producer with:
 
 ```csharp
-var producer = textBox.GetComponent<TextBoxRenderTextureProducer>();
+var producer = textBlock.GetComponent<TextBlockRenderTextureProducer>();
 producer.content = "Text";
 ```
 
@@ -55,8 +55,8 @@ See [Text, fonts, and rich text](../guides/text.md) and
 ## `TextInput`
 
 `TextInput` is a `RenderTextureGraphic` and an editable text component. It owns
-an internal native `InputBox`; do not add a child `TMP_InputField` or a manual
-`InputBox` MonoBehaviour.
+an internal native `EditableText`; do not add a child `TMP_InputField` or a manual
+`EditableText` MonoBehaviour.
 
 ### Events
 
@@ -99,22 +99,22 @@ highlight and cancellation do not change the committed value. See
 [Dropdown](../guides/dropdown.md) for initialization, translation refresh,
 input, and popup layout.
 
-## `SlimText` components
+## `TextLabel` components
 
-### `CanvasSlimText`
+### `TextLabel`
 
-Requires a `RectTransform`, `RawImage`, and `SlimTextRenderTextureProducer`.
+Requires a `RectTransform`, `RawImage`, and `TextLabelRenderTextureProducer`.
 
 | Member | Purpose |
 | --- | --- |
 | `Text`, `TextColor` | Convenience property accessors |
 | `SetContent(string, Color)` | Update both values together |
-| `Configure(string, float, SlimTextHorizontalAlign, Color)` | Set content, size, alignment, and color |
+| `Configure(string, float, TextLabelHorizontalAlign, Color)` | Set content, size, alignment, and color |
 
-For all parameters, access the `SlimTextRenderTextureProducer` directly. See
-[SlimText](../guides/slim-text.md).
+For all parameters, access the `TextLabelRenderTextureProducer` directly. See
+[TextLabel](../guides/text-label.md).
 
-### `WorldSpaceSlimText`
+### `WorldSpaceTextLabel`
 
 Exposes `text`, `fontFamily`, `fontSize`, `fontWeight`, `color`,
 `textureSizePixels`, `pixelsPerUnit`, `rectOffset`, alignment, width/height
@@ -125,7 +125,7 @@ modes, auto font size, material, and renderer settings. It also exposes:
 
 ## World-space components
 
-### `WorldSpaceTextBox`
+### `WorldSpaceTextBlock`
 
 Public settings:
 
@@ -136,7 +136,7 @@ Public settings:
 - `disableRendererWhenNoOutput`
 
 The producer is created automatically and uses the same
-`TextBoxRenderTextureProducer` API. See [World-space text](../guides/world-space.md).
+`TextBlockRenderTextureProducer` API. See [World-space text](../guides/world-space.md).
 
 ### `WorldSpaceTextBatch`
 
@@ -150,16 +150,16 @@ before creating text for the largest benefit. See
 
 ## Layout and scrolling helpers
 
-### `TextBoxLayoutElement`
+### `TextBlockLayoutElement`
 
 - `widthMode`: `Fixed`, `MaxContent`, `FitContent`
 - `heightMode`: `Fixed`, `Auto`
 - `forwardPointerScrollToParent`
 - `layoutPriority`
 
-### `TextBoxScrollbar`
+### `TextScrollbar`
 
-Assign exactly one target (`TextBox` or `TextInput`) and optional horizontal and
+Assign exactly one target (`TextBlock` or `TextInput`) and optional horizontal and
 vertical Unity `Scrollbar` references. It hides bars without overflow and keeps
 their values synchronized.
 
@@ -200,7 +200,7 @@ you create them directly.
 | `ParagraphStyle` | `Milestro.Skia.TextLayout` | Native paragraph style |
 | `ParagraphBuilder` | `Milestro.Skia.TextLayout` | Build a native paragraph |
 | `Paragraph` | `Milestro.Skia.TextLayout` | Layout, measure, paint, hit-test, and outline a paragraph |
-| `InputBox` | `Milestro.Skia.TextLayout` | Native-backed editable text model |
+| `EditableText` | `Milestro.Skia.TextLayout` | Native-backed editable text model |
 | `RubyStyle` | `Milestro.Skia.TextLayout` | Ruby position, alignment, size, gap, overhang, overflow |
 | `StrutStyle` | `Milestro.Skia.TextLayout` | Native strut metrics |
 | `FontRegistry` | `Milestro.Skia` | Register and inspect fonts |
@@ -213,7 +213,7 @@ you create them directly.
 `Height`, `LongestLine`, `MinIntrinsicWidth`, `MaxIntrinsicWidth`, `Layout`,
 `Paint`, `SplitGlypl`, `ToPath`, and `ToSDF` are the main low-level operations.
 
-### `InputBox` query and edit surface
+### `EditableText` query and edit surface
 
 `Text`, `Cursor`, `Selection`, `SetViewport`, `SetSoftWrap`, `MaskInput`,
 `Focused`, `SetTextOverflow`, `InsertText`, composition/commit, undo/redo,

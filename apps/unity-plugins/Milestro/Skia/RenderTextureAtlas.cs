@@ -189,7 +189,7 @@ namespace Milestro.Skia
                 }
             }
 
-            internal bool TrySubmitSlimText(ReusableTextDrawSnapshot snapshot, Vector2 baseline)
+            internal bool TrySubmitTextLabel(ReusableTextDrawSnapshot snapshot, Vector2 baseline)
             {
                 if (!TryBeginSubmit())
                 {
@@ -200,7 +200,7 @@ namespace Milestro.Skia
                 {
                     captured.Commands.Add(new UnitySkiaRenderCommandList.Command
                     {
-                        Kind = UnitySkiaRenderCommandList.CommandKind.SlimText,
+                        Kind = UnitySkiaRenderCommandList.CommandKind.TextLine,
                         Resource = snapshot.NativePtr,
                         X = baseline.x,
                         Y = baseline.y,

@@ -2,7 +2,7 @@
 
 [English](first-text.md) | [简体中文](../../zh/getting-started/first-text.md)
 
-This page creates a `TextBox`, assigns content from a C# script, and changes its
+This page creates a `TextBlock`, assigns content from a C# script, and changes its
 font size and color. It is the smallest useful Milestro scene.
 
 ## 1. Create a Canvas
@@ -13,22 +13,22 @@ scene already has a Canvas, use it.
 Milestro's UI text is a uGUI `Graphic`. It needs a Canvas and a non-zero
 `RectTransform` size to produce a render texture.
 
-## 2. Create a TextBox
+## 2. Create a TextBlock
 
 1. Select the Canvas.
 2. Choose **GameObject** → **Create Empty** and rename it `Hello Text`.
 3. Keep it as a child of the Canvas.
-4. Add the **Milestro** → **Text Box** component.
+4. Add the **Milestro** → **Text Block** component.
 5. Set its `RectTransform` size to something visible, for example `800 × 200`.
 
-`TextBox` automatically adds a `TextBoxRenderTextureProducer` to the same
+`TextBlock` automatically adds a `TextBlockRenderTextureProducer` to the same
 GameObject. The producer owns the text content and the paragraph/text style
-settings; `TextBox` presents the producer's render texture in the UI.
+settings; `TextBlock` presents the producer's render texture in the UI.
 
-Do not look for a `text` field on `TextBox` itself. Set it on the producer:
+Do not look for a `text` field on `TextBlock` itself. Set it on the producer:
 
 ```csharp
-textBox.GetComponent<TextBoxRenderTextureProducer>().content = "Hello";
+textBlock.GetComponent<TextBlockRenderTextureProducer>().content = "Hello";
 ```
 
 ## 3. Add a script
@@ -42,20 +42,20 @@ using UnityEngine;
 
 public sealed class FirstText : MonoBehaviour
 {
-    [SerializeField] private TextBox textBox = null;
+    [SerializeField] private TextBlock textBlock = null;
 
     private void Start()
     {
-        if (textBox == null)
+        if (textBlock == null)
         {
-            Debug.LogError("Assign a TextBox to FirstText.", this);
+            Debug.LogError("Assign a TextBlock to FirstText.", this);
             return;
         }
 
-        var producer = textBox.GetComponent<TextBoxRenderTextureProducer>();
+        var producer = textBlock.GetComponent<TextBlockRenderTextureProducer>();
         if (producer == null)
         {
-            Debug.LogError("TextBoxRenderTextureProducer was not created.", this);
+            Debug.LogError("TextBlockRenderTextureProducer was not created.", this);
             return;
         }
 
@@ -66,7 +66,7 @@ public sealed class FirstText : MonoBehaviour
 }
 ```
 
-Drag the `Hello Text` GameObject into the script's `Text Box` field, then press
+Drag the `Hello Text` GameObject into the script's `Text Block` field, then press
 Play. The example sets white text so it is visible against the default dark
 Game view background.
 
@@ -90,7 +90,7 @@ For example:
 
 ```csharp
 producer.content = "A longer line that should wrap at the box width.";
-producer.wrapMode = Milestro.Model.TextBoxWrapMode.Wrap;
+producer.wrapMode = Milestro.Model.TextBlockWrapMode.Wrap;
 producer.textOverflow = Milestro.Model.TextOverflow.Clip;
 producer.paragraphStyle.textAlign = Milestro.Model.TextAlign.Left;
 producer.textStyle.fontFamilies.Clear();
@@ -109,7 +109,7 @@ before using markup.
 ## 5. Where to go next
 
 - Use a lightweight, always-single-line label with
-  [SlimText](../guides/slim-text.md).
+  [TextLabel](../guides/text-label.md).
 - Add an editable field with [TextInput](first-input.md).
 - Learn the sizing and wrapping rules in [Layout and sizing](../guides/layout.md).
 - Compare the model with TextMesh Pro in

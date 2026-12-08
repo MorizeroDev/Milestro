@@ -32,49 +32,49 @@ namespace Milestro.Tests
         }
 
         [Test]
-        public void TextBoxWithoutOutputDoesNotBuildFallbackQuad()
+        public void TextBlockWithoutOutputDoesNotBuildFallbackQuad()
         {
             root = new GameObject("Test Canvas", typeof(RectTransform), typeof(Canvas));
-            var textObject = new GameObject("Text Box", typeof(RectTransform));
+            var textObject = new GameObject("Text Block", typeof(RectTransform));
             textObject.transform.SetParent(root.transform, false);
             ((RectTransform)textObject.transform).sizeDelta = new Vector2(400, 100);
-            var textBox = textObject.AddComponent<TextBox>();
-            textBox.Texture = null;
+            var textBlock = textObject.AddComponent<TextBlock>();
+            textBlock.Texture = null;
 
-            textBox.Rebuild(CanvasUpdate.PreRender);
+            textBlock.Rebuild(CanvasUpdate.PreRender);
 
-            Assert.That(textBox.canvasRenderer.GetMesh().vertexCount, Is.Zero);
+            Assert.That(textBlock.canvasRenderer.GetMesh().vertexCount, Is.Zero);
         }
 
         [Test]
-        public void TextBoxColorChangesSourceTextIndependentlyOfGraphicTint()
+        public void TextBlockColorChangesSourceTextIndependentlyOfGraphicTint()
         {
-            var textBox = CreateTextBox();
+            var textBlock = CreateTextBlock();
             var sourceColor = new Color(0.2f, 0.4f, 0.6f, 0.8f);
             var tint = new Color(0.5f, 0.25f, 1f, 0.75f);
-            textBox.color = sourceColor;
-            ((Graphic)textBox).color = tint;
+            textBlock.color = sourceColor;
+            ((Graphic)textBlock).color = tint;
 
-            Assert.That(textBox.GetComponent<Milestro.Components.Internal.TextBoxRenderTextureProducer>()
+            Assert.That(textBlock.GetComponent<Milestro.Components.Internal.TextBlockRenderTextureProducer>()
                 .textStyle.textColor, Is.EqualTo(sourceColor));
-            Assert.That(textBox.color, Is.EqualTo(sourceColor));
-            var (_, colors) = RebuildMesh(textBox);
+            Assert.That(textBlock.color, Is.EqualTo(sourceColor));
+            var (_, colors) = RebuildMesh(textBlock);
             foreach (var vertexColor in colors)
             {
                 AssertColorClose(vertexColor, tint);
             }
 
-            textBox.color = Color.red;
-            Assert.That(((Graphic)textBox).color, Is.EqualTo(tint));
+            textBlock.color = Color.red;
+            Assert.That(((Graphic)textBlock).color, Is.EqualTo(tint));
         }
 
         [Test]
         public void DisabledColorGradientKeepsUniformVertexColors()
         {
-            var textBox = CreateTextBox();
-            ((Graphic)textBox).color = Color.white;
+            var textBlock = CreateTextBlock();
+            ((Graphic)textBlock).color = Color.white;
 
-            var (vertices, colors) = RebuildMesh(textBox);
+            var (vertices, colors) = RebuildMesh(textBlock);
 
             Assert.That(vertices, Has.Length.EqualTo(4));
             foreach (var vertexColor in colors)
@@ -86,16 +86,16 @@ namespace Milestro.Tests
         [Test]
         public void FourCornersGradientAppliesPerCornerColors()
         {
-            var textBox = CreateTextBox();
-            ((Graphic)textBox).color = Color.white;
-            textBox.enableColorGradient = true;
-            textBox.colorGradient = TextGradient.ForCorners(new TextColorGradient(
+            var textBlock = CreateTextBlock();
+            ((Graphic)textBlock).color = Color.white;
+            textBlock.enableColorGradient = true;
+            textBlock.colorGradient = TextGradient.ForCorners(new TextColorGradient(
                 Color.red,
                 Color.green,
                 Color.blue,
                 Color.yellow));
 
-            var (vertices, colors) = RebuildMesh(textBox);
+            var (vertices, colors) = RebuildMesh(textBlock);
 
             Assert.That(vertices, Has.Length.EqualTo(4));
             AssertColorClose(CornerColor(vertices, colors, left: true, top: true), Color.red);
@@ -107,16 +107,16 @@ namespace Milestro.Tests
         [Test]
         public void FourCornersGradientMultipliesGraphicColor()
         {
-            var textBox = CreateTextBox();
-            ((Graphic)textBox).color = new Color(0.5f, 0.25f, 1f, 1f);
-            textBox.enableColorGradient = true;
-            textBox.colorGradient = TextGradient.ForCorners(new TextColorGradient(
+            var textBlock = CreateTextBlock();
+            ((Graphic)textBlock).color = new Color(0.5f, 0.25f, 1f, 1f);
+            textBlock.enableColorGradient = true;
+            textBlock.colorGradient = TextGradient.ForCorners(new TextColorGradient(
                 Color.white,
                 Color.white,
                 Color.white,
                 Color.white));
 
-            var (_, colors) = RebuildMesh(textBox);
+            var (_, colors) = RebuildMesh(textBlock);
 
             foreach (var vertexColor in colors)
             {
@@ -127,10 +127,10 @@ namespace Milestro.Tests
         [Test]
         public void GradientPresetAssetOverridesInlineGradient()
         {
-            var textBox = CreateTextBox();
-            ((Graphic)textBox).color = Color.white;
-            textBox.enableColorGradient = true;
-            textBox.colorGradient = TextGradient.ForCorners(new TextColorGradient(
+            var textBlock = CreateTextBlock();
+            ((Graphic)textBlock).color = Color.white;
+            textBlock.enableColorGradient = true;
+            textBlock.colorGradient = TextGradient.ForCorners(new TextColorGradient(
                 Color.red,
                 Color.red,
                 Color.red,
@@ -141,9 +141,9 @@ namespace Milestro.Tests
                 Color.green,
                 Color.green,
                 Color.green));
-            textBox.colorGradientPreset = preset;
+            textBlock.colorGradientPreset = preset;
 
-            var (_, colors) = RebuildMesh(textBox);
+            var (_, colors) = RebuildMesh(textBlock);
 
             foreach (var vertexColor in colors)
             {
@@ -154,12 +154,12 @@ namespace Milestro.Tests
         [Test]
         public void LinearGradientZeroAngleFillsLeftToRight()
         {
-            var textBox = CreateTextBox();
-            ((Graphic)textBox).color = Color.white;
-            textBox.enableColorGradient = true;
-            textBox.colorGradient = TextGradient.Linear(CreateTwoStopGradient(Color.red, Color.blue), 0f);
+            var textBlock = CreateTextBlock();
+            ((Graphic)textBlock).color = Color.white;
+            textBlock.enableColorGradient = true;
+            textBlock.colorGradient = TextGradient.Linear(CreateTwoStopGradient(Color.red, Color.blue), 0f);
 
-            var (vertices, colors) = RebuildMesh(textBox);
+            var (vertices, colors) = RebuildMesh(textBlock);
 
             AssertColorClose(EdgeColor(vertices, colors, horizontal: true, nearSide: true), Color.red);
             AssertColorClose(EdgeColor(vertices, colors, horizontal: true, nearSide: false), Color.blue);
@@ -168,12 +168,12 @@ namespace Milestro.Tests
         [Test]
         public void LinearGradientNinetyDegreesFillsTopToBottom()
         {
-            var textBox = CreateTextBox();
-            ((Graphic)textBox).color = Color.white;
-            textBox.enableColorGradient = true;
-            textBox.colorGradient = TextGradient.Linear(CreateTwoStopGradient(Color.red, Color.blue), 90f);
+            var textBlock = CreateTextBlock();
+            ((Graphic)textBlock).color = Color.white;
+            textBlock.enableColorGradient = true;
+            textBlock.colorGradient = TextGradient.Linear(CreateTwoStopGradient(Color.red, Color.blue), 90f);
 
-            var (vertices, colors) = RebuildMesh(textBox);
+            var (vertices, colors) = RebuildMesh(textBlock);
 
             AssertColorClose(EdgeColor(vertices, colors, horizontal: false, nearSide: true), Color.red);
             AssertColorClose(EdgeColor(vertices, colors, horizontal: false, nearSide: false), Color.blue);
@@ -182,12 +182,12 @@ namespace Milestro.Tests
         [Test]
         public void RadialGradientReachesLastStopAtCorners()
         {
-            var textBox = CreateTextBox();
-            ((Graphic)textBox).color = Color.white;
-            textBox.enableColorGradient = true;
-            textBox.colorGradient = TextGradient.Radial(CreateTwoStopGradient(Color.white, Color.black));
+            var textBlock = CreateTextBlock();
+            ((Graphic)textBlock).color = Color.white;
+            textBlock.enableColorGradient = true;
+            textBlock.colorGradient = TextGradient.Radial(CreateTwoStopGradient(Color.white, Color.black));
 
-            var (vertices, colors) = RebuildMesh(textBox);
+            var (vertices, colors) = RebuildMesh(textBlock);
 
             AssertColorClose(InnermostColor(vertices, colors), Color.white);
             AssertColorClose(CornerColor(vertices, colors, left: true, top: true), Color.black);
@@ -197,14 +197,14 @@ namespace Milestro.Tests
         [Test]
         public void GradientMeshResolutionControlsVertexCount()
         {
-            var textBox = CreateTextBox();
-            ((Graphic)textBox).color = Color.white;
-            textBox.enableColorGradient = true;
+            var textBlock = CreateTextBlock();
+            ((Graphic)textBlock).color = Color.white;
+            textBlock.enableColorGradient = true;
             var gradient = TextGradient.Linear(CreateTwoStopGradient(Color.red, Color.blue), 0f);
             gradient.MeshResolution = 4;
-            textBox.colorGradient = gradient;
+            textBlock.colorGradient = gradient;
 
-            var (vertices, _) = RebuildMesh(textBox);
+            var (vertices, _) = RebuildMesh(textBlock);
 
             Assert.That(vertices, Has.Length.EqualTo(25));
         }
@@ -221,22 +221,22 @@ namespace Milestro.Tests
         public void LayoutElementPreservesGradientColorsAndAtlasUvs(TextWidthMode widthMode,
             TextGradientMode gradientMode)
         {
-            var textBox = CreateTextBox();
-            var layout = textBox.gameObject.AddComponent<TextBoxLayoutElement>();
+            var textBlock = CreateTextBlock();
+            var layout = textBlock.gameObject.AddComponent<TextBlockLayoutElement>();
             layout.widthMode = widthMode;
             layout.heightMode = TextHeightMode.Fixed;
-            textBox.SetFlowModeActive(true);
-            textBox.SetFlowVisibleRange(true, 0f, 100f);
-            textBox.Texture = texture;
-            textBox.UvRect = new Rect(0.2f, 0.3f, 0.4f, 0.5f);
-            ((Graphic)textBox).color = new Color(0.8f, 0.6f, 0.4f, 0.5f);
-            textBox.enableColorGradient = true;
-            textBox.colorGradient = CreateGradient(gradientMode);
+            textBlock.SetFlowModeActive(true);
+            textBlock.SetFlowVisibleRange(true, 0f, 100f);
+            textBlock.Texture = texture;
+            textBlock.UvRect = new Rect(0.2f, 0.3f, 0.4f, 0.5f);
+            ((Graphic)textBlock).color = new Color(0.8f, 0.6f, 0.4f, 0.5f);
+            textBlock.enableColorGradient = true;
+            textBlock.colorGradient = CreateGradient(gradientMode);
 
-            var (vertices, colors) = RebuildMesh(textBox);
+            var (vertices, colors) = RebuildMesh(textBlock);
 
-            AssertGradientMatchesRect(textBox, vertices, colors);
-            var mesh = textBox.canvasRenderer.GetMesh();
+            AssertGradientMatchesRect(textBlock, vertices, colors);
+            var mesh = textBlock.canvasRenderer.GetMesh();
             Assert.That(mesh.uv[0].x, Is.EqualTo(0.2f).Within(0.0001f));
             Assert.That(mesh.uv[0].y, Is.EqualTo(0.3f).Within(0.0001f));
             var expectedVertices = gradientMode == TextGradientMode.FourCorners ? 4 : 289;
@@ -248,23 +248,23 @@ namespace Milestro.Tests
         [TestCase(TextGradientMode.Radial)]
         public void VisibleSliceKeepsGradientAnchoredToFullRect(TextGradientMode gradientMode)
         {
-            var textBox = CreateTextBox();
-            textBox.gameObject.AddComponent<TextBoxLayoutElement>();
-            textBox.SetFlowModeActive(true);
-            textBox.SetFlowVisibleRange(true, 25f, 75f);
-            textBox.Texture = texture;
-            textBox.enableColorGradient = true;
-            textBox.colorGradient = CreateGradient(gradientMode);
+            var textBlock = CreateTextBlock();
+            textBlock.gameObject.AddComponent<TextBlockLayoutElement>();
+            textBlock.SetFlowModeActive(true);
+            textBlock.SetFlowVisibleRange(true, 25f, 75f);
+            textBlock.Texture = texture;
+            textBlock.enableColorGradient = true;
+            textBlock.colorGradient = CreateGradient(gradientMode);
 
-            var (vertices, colors) = RebuildMesh(textBox);
+            var (vertices, colors) = RebuildMesh(textBlock);
 
-            AssertGradientMatchesRect(textBox, vertices, colors);
-            var bounds = textBox.canvasRenderer.GetMesh().bounds;
+            AssertGradientMatchesRect(textBlock, vertices, colors);
+            var bounds = textBlock.canvasRenderer.GetMesh().bounds;
             Assert.That(bounds.size.y, Is.EqualTo(50f));
-            textBox.SetFlowVisibleRange(true, 0f, 50f);
-            textBox.Texture = texture;
-            (vertices, colors) = RebuildMesh(textBox);
-            AssertGradientMatchesRect(textBox, vertices, colors);
+            textBlock.SetFlowVisibleRange(true, 0f, 50f);
+            textBlock.Texture = texture;
+            (vertices, colors) = RebuildMesh(textBlock);
+            AssertGradientMatchesRect(textBlock, vertices, colors);
         }
 
         private static TextGradient CreateGradient(TextGradientMode mode)
@@ -277,37 +277,37 @@ namespace Milestro.Tests
                 Color.red, Color.green, Color.blue, Color.yellow));
         }
 
-        private static void AssertGradientMatchesRect(TextBox textBox, Vector3[] vertices, Color32[] colors)
+        private static void AssertGradientMatchesRect(TextBlock textBlock, Vector3[] vertices, Color32[] colors)
         {
             Assert.That(vertices, Is.Not.Empty);
-            var rect = textBox.GetPixelAdjustedRect();
+            var rect = textBlock.GetPixelAdjustedRect();
             for (var index = 0; index < vertices.Length; ++index)
             {
                 var position = vertices[index];
                 var expected = Milestro.Components.Internal.RenderTextureGraphic.SampleGradient(
-                    textBox.colorGradient,
+                    textBlock.colorGradient,
                     (position.x - rect.xMin) / rect.width,
                     (position.y - rect.yMin) / rect.height);
-                AssertColorClose(colors[index], ((Graphic)textBox).color * expected);
+                AssertColorClose(colors[index], ((Graphic)textBlock).color * expected);
             }
         }
 
-        private TextBox CreateTextBox()
+        private TextBlock CreateTextBlock()
         {
             root = new GameObject("Test Canvas", typeof(RectTransform), typeof(Canvas));
-            var textObject = new GameObject("Text Box", typeof(RectTransform));
+            var textObject = new GameObject("Text Block", typeof(RectTransform));
             textObject.transform.SetParent(root.transform, false);
             ((RectTransform)textObject.transform).sizeDelta = new Vector2(400, 100);
-            var textBox = textObject.AddComponent<TextBox>();
+            var textBlock = textObject.AddComponent<TextBlock>();
             texture = new Texture2D(4, 4);
-            textBox.Texture = texture;
-            return textBox;
+            textBlock.Texture = texture;
+            return textBlock;
         }
 
-        private static (Vector3[] Vertices, Color32[] Colors) RebuildMesh(TextBox textBox)
+        private static (Vector3[] Vertices, Color32[] Colors) RebuildMesh(TextBlock textBlock)
         {
-            textBox.Rebuild(CanvasUpdate.PreRender);
-            var mesh = textBox.canvasRenderer.GetMesh();
+            textBlock.Rebuild(CanvasUpdate.PreRender);
+            var mesh = textBlock.canvasRenderer.GetMesh();
             return (mesh.vertices, mesh.colors32);
         }
 

@@ -36,7 +36,7 @@ class Typeface;
 
 class Font;
 
-class SlimTextDrawSnapshot;
+class TextLineDrawSnapshot;
 
 class TextDrawSnapshot;
 
@@ -61,9 +61,9 @@ class MilestroFontFaceList;
 namespace textlayout {
 class Paragraph;
 
-class InputBox;
+class EditableText;
 
-class InputBoxDrawSnapshot;
+class EditableTextDrawSnapshot;
 
 class ParagraphBuilder;
 

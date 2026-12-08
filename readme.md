@@ -21,7 +21,7 @@ to a full page, Milestro aims to make text feel ready to read with its default s
 
 ## What Makes Milestro Different
 
-- **CJK and vertical typography.** Canvas `TextBox` supports `vertical-rl`,
+- **CJK and vertical typography.** Canvas `TextBlock` supports `vertical-rl`,
   mixed upright/sideways orientation, and tate-chu-yoko for short horizontal
   runs within a vertical column.
 - **Ruby annotations.** Attach readings to base text with controls for size,
@@ -38,7 +38,7 @@ to a full page, Milestro aims to make text feel ready to read with its default s
   editable input with IME, and optional accessibility helpers accompany the
   text components.
 
-Vertical writing currently targets fixed-height Canvas `TextBox` components.
+Vertical writing currently targets fixed-height Canvas `TextBlock` components.
 Platform and component limits are documented in
 [Known limitations](docs/en/reference/limitations.md).
 
@@ -51,7 +51,7 @@ Extract the archive into your Unity 6 project's `Assets/` directory, preserving
 [installation guide](docs/en/getting-started/install.md) for required packages
 and configuration.
 
-Use `TextBox` for paragraphs, `CanvasSlimText` for short single-line labels,
+Use `TextBlock` for paragraphs, `TextLabel` for short single-line labels,
 and `TextInput` for editable fields. World-space text components are also
 available.
 
@@ -59,7 +59,7 @@ available.
 using Milestro.Components.Internal;
 using UnityEngine;
 
-var producer = textBox.GetComponent<TextBoxRenderTextureProducer>();
+var producer = textBlock.GetComponent<TextBlockRenderTextureProducer>();
 producer.richTextParserId = Milestro.RichTextParser.XmlRichTextParser.Id;
 producer.content = "Read <ruby>漢字<rt>かんじ</rt></ruby> with Milestro.";
 producer.textStyle.size = 40f;

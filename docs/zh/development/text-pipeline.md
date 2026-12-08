@@ -11,7 +11,7 @@
 连续 setter 共享一次待处理工作；显式刷新会消费待处理更新，处理过程中产生的新修改则留待后续执行。
 禁用或销毁 producer 时会取消其待处理工作。世界空间和独立 producer 保留同步更新路径。
 
-SlimText 保存原生字形位置和度量，让测量与纹理绘制复用同一布局。
+TextLabel 保存原生字形位置和度量，让测量与纹理绘制复用同一布局。
 供图集使用的紧凑视图带有所有者版本，必须同步消费；已发布的网格输出独立持有缓冲区。
 Paragraph 则保存从实际绘制中导出的独立快照，导出不会额外触发 shaping 或 Layout。
 
@@ -41,7 +41,7 @@ Paragraph 则保存从实际绘制中导出的独立快照，导出不会额外�
 
 ## 字形网格与纹理呈现
 
-`TextGlyphAtlas` 为受支持的 CanvasSlimText 和 TextBox 输出共享 Alpha8 页面。
+`TextGlyphAtlas` 为受支持的 TextLabel 和 TextBlock 输出共享 Alpha8 页面。
 Paragraph 的 shaping、字体回退和断行仍由 SkParagraph 负责。
 字形键包含字体身份、栅格设置、倍率和量化后的子像素相位；根据字体标志，
 相位可采用四分之一像素步进，并保留 baseline snapping。

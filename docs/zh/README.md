@@ -10,7 +10,7 @@ Milestro 通过原生 Skia 管线在 Unity 中渲染文本。无需从源码构�
 | 顺序 | 页面 | 目标 |
 | --- | --- | --- |
 | 1 | [安装 Unity 插件](getting-started/install.md) | 导入完整插件与资源 |
-| 2 | [显示第一段文本](getting-started/first-text.md) | 在场景里运行 `TextBox` |
+| 2 | [显示第一段文本](getting-started/first-text.md) | 在场景里运行 `TextBlock` |
 | 3 | [创建第一个输入框](getting-started/first-input.md) | 编辑、提交并监听事件 |
 | 4 | [排查问题](getting-started/troubleshoot.md) | 按症状检查空白输出、字体和焦点 |
 
@@ -21,21 +21,21 @@ Milestro 通过原生 Skia 管线在 Unity 中渲染文本。无需从源码构�
 
 | 需求 | 组件 | 说明 |
 | --- | --- | --- |
-| 多行、富文本、链接、Ruby 或竖排 | `TextBox` | [文本与字体](guides/text.md) |
-| 单行 UI 标签 | `CanvasSlimText` | [SlimText](guides/slim-text.md) |
-| 世界空间段落 | `WorldSpaceTextBox` | [世界空间文本](guides/world-space.md) |
-| 世界空间单行标签 | `WorldSpaceSlimText` | [世界空间文本](guides/world-space.md) |
+| 多行、富文本、链接、Ruby 或竖排 | `TextBlock` | [文本与字体](guides/text.md) |
+| 单行 UI 标签 | `TextLabel` | [TextLabel](guides/text-label.md) |
+| 世界空间段落 | `WorldSpaceTextBlock` | [世界空间文本](guides/world-space.md) |
+| 世界空间单行标签 | `WorldSpaceTextLabel` | [世界空间文本](guides/world-space.md) |
 | 可编辑输入 | `TextInput` | [输入与 IME](guides/input.md) |
 | 单选设置项 | `MilestroDropdown` | [下拉框](guides/dropdown.md) |
-| 自定义排版或编辑器 | `ParagraphBuilder` / `InputBox` | [排版引擎](reference/layout-engine.md) |
+| 自定义排版或编辑器 | `ParagraphBuilder` / `EditableText` | [排版引擎](reference/layout-engine.md) |
 
-`TextBox` 自动创建 `TextBoxRenderTextureProducer`，内容与样式设置在 producer 上。
-`InputBox` 是 `TextInput` 拥有的底层原生编辑模型，不是可添加到场景的组件。
+`TextBlock` 自动创建 `TextBlockRenderTextureProducer`，内容与样式设置在 producer 上。
+`EditableText` 是 `TextInput` 拥有的底层原生编辑模型，不是可添加到场景的组件。
 
 ## 功能指南
 
 - [文本、字体与富文本](guides/text.md)：字体族、字重、间距、标签、Ruby、占位符、竖排。
-- [SlimText](guides/slim-text.md)：单行轻量文本及 UTF-8 更新。
+- [TextLabel](guides/text-label.md)：单行轻量文本及 UTF-8 更新。
 - [布局与尺寸](guides/layout.md)：换行、溢出、边距、内容尺寸、自适应字号、渐变。
 - [输入与 IME](guides/input.md)：验证、事件、焦点、移动软键盘。
 - [下拉框](guides/dropdown.md)：初始化、候选与提交、翻译刷新、弹出列表布局。

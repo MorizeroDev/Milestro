@@ -151,12 +151,12 @@ namespace Milestro.Skia
             return surface.TrySubmit(commands, clearBeforeDraw);
         }
 
-        internal bool TrySubmitSlimTextNoAlloc(UnitySkiaRenderTextureSurface.SlimTextNoAllocSubmission submission,
+        internal bool TrySubmitTextLabelNoAlloc(UnitySkiaRenderTextureSurface.TextLabelNoAllocSubmission submission,
             Vector2 baseline,
             bool drawText,
             bool clearBeforeDraw = true)
         {
-            return surface.TrySubmitSlimTextNoAlloc(submission, baseline, drawText, clearBeforeDraw);
+            return surface.TrySubmitTextLabelNoAlloc(submission, baseline, drawText, clearBeforeDraw);
         }
 
         public void Dispose()

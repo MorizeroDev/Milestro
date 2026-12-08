@@ -366,8 +366,11 @@ namespace Milestro.Tests
         [TestCase("sprite", true, 24, 12)]
         public void DefaultAndWidthOnlySuggestionsUseIntrinsicRatio(string tag, bool suggestWidth, float width, float height)
         {
-            var provider = new Provider { Resource = new ImageResource(sprite,
-                suggestedWidth: suggestWidth ? InlineResourceLength.Pixels(24) : (InlineResourceLength?)null) };
+            var provider = new Provider
+            {
+                Resource = new ImageResource(sprite,
+                suggestedWidth: suggestWidth ? InlineResourceLength.Pixels(24) : (InlineResourceLength?)null)
+            };
             SpriteResources.Provider = provider;
             ImageResources.Providers.DefaultProvider = provider;
             var content = $"<{tag} src=\"coin\"/>";

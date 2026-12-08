@@ -5,7 +5,7 @@
 This is a developer guide for benchmarking and diagnosing Milestro. For normal
 Unity use, start with [Text, fonts, and rich text](../guides/text.md).
 
-Use the text pipeline benchmark to compare the existing render-texture atlas with experimental glyph mesh presentation in a Windows Development Player. It covers both Paragraph/TextBox and CanvasSlimText. Build the managed plugin and native library from the same revision before preparing the Unity validation project.
+Use the text pipeline benchmark to compare the existing render-texture atlas with experimental glyph mesh presentation in a Windows Development Player. It covers both Paragraph/TextBlock and TextLabel. Build the managed plugin and native library from the same revision before preparing the Unity validation project.
 
 ## Build and run
 
@@ -82,7 +82,7 @@ The runner uses normal Canvas scheduling and presentation. It does not call `Can
 
 ## Read the measurements
 
-The default timing run disables detailed pipeline diagnostics and the older SlimText/TextBox profilers. Run the same command again with `--text-attribution` and a different report path to locate costs. Do not mix the attribution timing numbers into the primary A/B result: its Stopwatch scopes and counters add work.
+The default timing run disables detailed pipeline diagnostics and the older TextLabel/TextBlock profilers. Run the same command again with `--text-attribution` and a different report path to locate costs. Do not mix the attribution timing numbers into the primary A/B result: its Stopwatch scopes and counters add work.
 
 Run `--text-freshness` separately with the same inputs for both modes. It reports requests, preparation attempts, accepted submissions, unique completed content versions, valid outputs, presenter synchronization, and version lag. Completion means a texture `Drawn` callback or synchronous mesh publication, not GPU display. Latency samples include the latest newly completed version per label per observation; carryover events and pending tail requests have separate semantics. Standalone surfaces can have multiple pending submissions without identifiable completion callbacks; these are marked unsupported and fail freshness-case acceptance.
 
@@ -118,7 +118,7 @@ The detailed snapshot reports invocation counts and inclusive elapsed times for 
 
 The dynamic Paragraph fixture uses single-line layout. Its natural-width probe and final layout use different widths: the probe measures content, while the final layout determines alignment and positions consumed by painting, mesh export, and interaction geometry. Two layout calls per update do not establish redundant shaping. Preserve layout work required by changed widths, font sizing, layout iterations, or synchronous queries. Static Paragraph glyph exports are already retained until paragraph replacement or layout invalidation; scrolling alone can reuse them.
 
-No-wrap width queries take a UTF-16 range extent while retaining SkParagraph intrinsic and line metrics, range boxes, and the final cluster query. Managed string inputs use their UTF-16 length, including the units preserved by default UTF-8 surrogate replacement. Native UTF-8 inputs count with the same SkUnicode conversion semantics as the editing boundary map, including malformed input. Validate supplementary characters, isolated and split surrogates, embedded NUL, combining and ZWJ tails, and trailing placeholders. InputBox measures its display text, which can differ from committed text during composition or masking.
+No-wrap width queries take a UTF-16 range extent while retaining SkParagraph intrinsic and line metrics, range boxes, and the final cluster query. Managed string inputs use their UTF-16 length, including the units preserved by default UTF-8 surrogate replacement. Native UTF-8 inputs count with the same SkUnicode conversion semantics as the editing boundary map, including malformed input. Validate supplementary characters, isolated and split surrogates, embedded NUL, combining and ZWJ tails, and trailing placeholders. EditableText measures its display text, which can differ from committed text during composition or masking.
 
 Resetting font-family keyword mappings when no user mappings exist preserves SkParagraph and font-resolution caches. Managed synchronization replaces the complete nonempty mapping table through one native call. Native code compares normalized keyword keys and ordered token kinds and values against the current table, preserving caches when they match. Keyword insertion order does not matter; token order and bare versus exact tokens do matter. This conservative comparison can invalidate for different declarations that happen to resolve to the same installed font.
 
@@ -145,10 +145,10 @@ Run `TextGlyphMeshImageComparisonTests` in Unity PlayMode on a graphics-capable 
 
 Cases cover integer placement, small fonts with fractional placement and Canvas scaling, hard RectMask2D edges, and multiline Paragraph family-list fallback. Family-list fallback does not establish per-glyph fallback, BiDi, emoji, or complex-script quality. Integrated coverage and centroid are computed from rendered red intensity on black; they are not direct alpha coverage or metrics independent of antialiasing.
 
-CanvasSlimText and TextBox use a premultiplied-alpha material for their default texture presentation. This corrects the previous double application of edge coverage and can change text-edge appearance. Custom materials retain their existing behavior. Include `Resources/Milestro/TextPremultiplied.shader` when installing the plugin.
+TextLabel and TextBlock use a premultiplied-alpha material for their default texture presentation. This corrects the previous double application of edge coverage and can change text-edge appearance. Custom materials retain their existing behavior. Include `Resources/Milestro/TextPremultiplied.shader` when installing the plugin.
 
 Glyph mesh remains opt-in and currently requires Gamma project color space. Linear projects use texture rendering because the canonical mask does not meet the same image thresholds there. Its canonical white mask supports white source RGB and source opacity; nonwhite source text, including a single colored Paragraph run, falls back as a whole to texture rendering. Skia adjusts raster coverage using source-color luminance, so tinting a white mask does not reproduce arbitrary colored source text. Graphic RGB tint remains a presentation operation and can color white-source mesh output. Image reports identify texture fallback explicitly; a passing fallback comparison is not evidence of Linear or colored glyph-mesh equivalence.
 
-For TextBox, set presentation tint through `((UnityEngine.UI.Graphic)textBox).color`; the compatibility property `TextBox.color` changes source text color. For CanvasSlimText, set the RawImage tint after `Configure()`, which resets it to white.
+For TextBlock, set presentation tint through `((UnityEngine.UI.Graphic)textBlock).color`; the compatibility property `TextBlock.color` changes source text color. For TextLabel, set the RawImage tint after `Configure()`, which resets it to white.
 
 Keep failing images and thresholds intact when investigating remaining differences. Performance acceptance also requires content freshness: identical setter input does not establish identical presented versions or latency. A texture baseline can submit fewer updated regions than requested while a mesh candidate updates every label. Record version/latency evidence before treating those results as equal presentation throughput. Native phase tests cover selected scales and origins; they do not establish arbitrary scaling, platform, or color-space equivalence.

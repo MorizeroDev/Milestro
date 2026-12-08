@@ -7,7 +7,7 @@ caret, selection, composition text, clipboard shortcuts, scrolling, and the
 mobile soft keyboard. Its keyboard and IME events come from one process-wide
 HybridInput dispatcher.
 
-Add `TextInput`, not an `InputBox`. The native `InputBox` is the low-level
+Add `TextInput`, not an `EditableText`. The native `EditableText` is the low-level
 editing model owned by `TextInput`, not a scene component.
 
 ## 1. Configure an EventSystem
@@ -33,12 +33,12 @@ For provider details and migration from the old input components, see
 4. Set `Size`, `Text Color`, and `Caret Color` in the inspector.
 5. Leave `Line Mode` as `Single Line` for a one-line field.
 
-`TextInput` automatically creates and owns the internal editable text box. You
-do not add a separate `InputBox` component, a child `Text`, or a child
+`TextInput` automatically creates and owns the internal editable text block. You
+do not add a separate `EditableText` component, a child `Text`, or a child
 `TMP_InputField`; the component renders its own value, caret, and selection.
 
 The optional `Placeholder` field accepts a separate uGUI `Graphic`, such as a
-`TextBox` or a Unity `Text` component. Place it inside the input's bounds and
+`TextBlock` or a Unity `Text` component. Place it inside the input's bounds and
 disable its raycast target; Milestro controls whether it is visible.
 
 ## 3. Subscribe to events

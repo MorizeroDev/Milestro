@@ -50,18 +50,18 @@ namespace Milestro.Tests
         [Test]
         public void OwnerSettingsRecoverMissingSerializedValues()
         {
-            var textBoxObject = new GameObject("TextBox elastic settings");
+            var textBlockObject = new GameObject("TextBlock elastic settings");
             var textInputObject = new GameObject("TextInput elastic settings");
             var scrollRectObject = new GameObject("ScrollRect elastic settings");
-            textBoxObject.SetActive(false);
+            textBlockObject.SetActive(false);
             textInputObject.SetActive(false);
             scrollRectObject.SetActive(false);
 
             try
             {
-                var textBox = textBoxObject.AddComponent<TextBox>();
-                SetOwnerSettings(textBox, null);
-                Assert.That(textBox.scrollElastic.Enabled, Is.True);
+                var textBlock = textBlockObject.AddComponent<TextBlock>();
+                SetOwnerSettings(textBlock, null);
+                Assert.That(textBlock.scrollElastic.Enabled, Is.True);
 
                 var zeroVersion = Settings(false, 0.2f, 12f, 0.5f, 0.18f);
                 SetSerializedVersion(zeroVersion, 0);
@@ -77,7 +77,7 @@ namespace Milestro.Tests
             }
             finally
             {
-                UnityEngine.Object.DestroyImmediate(textBoxObject);
+                UnityEngine.Object.DestroyImmediate(textBlockObject);
                 UnityEngine.Object.DestroyImmediate(textInputObject);
                 UnityEngine.Object.DestroyImmediate(scrollRectObject);
             }
@@ -229,10 +229,10 @@ namespace Milestro.Tests
         [Test]
         public void AllScrollOwnersKeepDirectHorizontalDeltaInLogicalDirection()
         {
-            var textBoxObject = new GameObject("TextBox direct X");
+            var textBlockObject = new GameObject("TextBlock direct X");
             var textInputObject = new GameObject("TextInput direct X");
             var scrollRectObject = new GameObject("ScrollRect direct X", typeof(RectTransform));
-            textBoxObject.SetActive(false);
+            textBlockObject.SetActive(false);
             textInputObject.SetActive(false);
             scrollRectObject.SetActive(false);
 
@@ -240,7 +240,7 @@ namespace Milestro.Tests
             {
                 var owners = new object[]
                 {
-                    textBoxObject.AddComponent<TextBox>(),
+                    textBlockObject.AddComponent<TextBlock>(),
                     textInputObject.AddComponent<TextInput>(),
                     scrollRectObject.AddComponent<MilestroScrollRect>()
                 };
@@ -254,7 +254,7 @@ namespace Milestro.Tests
             }
             finally
             {
-                UnityEngine.Object.DestroyImmediate(textBoxObject);
+                UnityEngine.Object.DestroyImmediate(textBlockObject);
                 UnityEngine.Object.DestroyImmediate(textInputObject);
                 UnityEngine.Object.DestroyImmediate(scrollRectObject);
             }
@@ -813,9 +813,9 @@ namespace Milestro.Tests
         [Test]
         public void IdleTextOwnersReturnBeforeRuntimeOrLayoutInspection()
         {
-            var textBoxObject = new GameObject("Idle TextBox");
+            var textBlockObject = new GameObject("Idle TextBlock");
             var textInputObject = new GameObject("Idle TextInput");
-            textBoxObject.SetActive(false);
+            textBlockObject.SetActive(false);
             textInputObject.SetActive(false);
             HybridInputRuntime.ResetState();
 
@@ -828,26 +828,26 @@ namespace Milestro.Tests
                 Assert.That(HybridInputRuntime.Diagnostics.ScrollCapability,
                     Is.EqualTo(HybridScrollCapability.DeltaOnly));
 
-                var textBox = textBoxObject.AddComponent<TextBox>();
+                var textBlock = textBlockObject.AddComponent<TextBlock>();
                 var textInput = textInputObject.AddComponent<TextInput>();
-                var textBoxScratch = GetPrivateField<List<MonoBehaviour>>(textBox, "parentScrollHandlerScratch");
+                var textBlockScratch = GetPrivateField<List<MonoBehaviour>>(textBlock, "parentScrollHandlerScratch");
                 var textInputScratch = GetPrivateField<List<MonoBehaviour>>(textInput, "parentScrollHandlerScratch");
-                textBoxScratch.Add(null!);
+                textBlockScratch.Add(null!);
                 textInputScratch.Add(null!);
 
                 for (var i = 0; i < 10; ++i)
                 {
-                    Assert.DoesNotThrow(() => InvokePrivateTickElastic(textBox));
+                    Assert.DoesNotThrow(() => InvokePrivateTickElastic(textBlock));
                     Assert.DoesNotThrow(() => InvokePrivateTickElastic(textInput));
                 }
 
-                Assert.That(textBoxScratch.Count, Is.EqualTo(1));
+                Assert.That(textBlockScratch.Count, Is.EqualTo(1));
                 Assert.That(textInputScratch.Count, Is.EqualTo(1));
             }
             finally
             {
                 HybridInputRuntime.ResetState();
-                UnityEngine.Object.DestroyImmediate(textBoxObject);
+                UnityEngine.Object.DestroyImmediate(textBlockObject);
                 UnityEngine.Object.DestroyImmediate(textInputObject);
             }
         }
@@ -932,19 +932,19 @@ namespace Milestro.Tests
         [Test]
         public void TextOwnersSettleActiveAxesAndReleaseWhenRangeShrinksToEpsilon()
         {
-            var textBoxObject = new GameObject("TextBox range gate");
+            var textBlockObject = new GameObject("TextBlock range gate");
             var textInputObject = new GameObject("TextInput range gate");
-            textBoxObject.SetActive(false);
+            textBlockObject.SetActive(false);
             textInputObject.SetActive(false);
 
             try
             {
-                AssertOwnerRangeGate(textBoxObject.AddComponent<TextBox>());
+                AssertOwnerRangeGate(textBlockObject.AddComponent<TextBlock>());
                 AssertOwnerRangeGate(textInputObject.AddComponent<TextInput>());
             }
             finally
             {
-                UnityEngine.Object.DestroyImmediate(textBoxObject);
+                UnityEngine.Object.DestroyImmediate(textBlockObject);
                 UnityEngine.Object.DestroyImmediate(textInputObject);
             }
         }
@@ -1234,7 +1234,7 @@ namespace Milestro.Tests
 
             var changed = owner switch
             {
-                TextBox textBox => textBox.SettleElasticAxesForRange(0.05f, 0.11f),
+                TextBlock textBlock => textBlock.SettleElasticAxesForRange(0.05f, 0.11f),
                 TextInput textInput => textInput.SettleElasticAxesForRange(0.05f, 0.11f),
                 _ => throw new InvalidOperationException($"Unsupported owner {owner.GetType().FullName}")
             };

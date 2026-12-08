@@ -15,8 +15,8 @@ namespace Milestro.Skia
         {
             Paragraph = 1,
             Image = 2,
-            InputBoxSnapshot = 3,
-            SlimText = 4,
+            EditableTextSnapshot = 3,
+            TextLine = 4,
             BeginRegion = 5,
             EndRegion = 6
         }
@@ -25,7 +25,7 @@ namespace Milestro.Skia
         {
             None = 0,
             Paragraph = 1,
-            InputBoxSnapshot = 2
+            EditableTextSnapshot = 2
         }
 
         internal struct Command
@@ -43,9 +43,9 @@ namespace Milestro.Skia
             public float VisualOffsetX;
             public float VisualOffsetY;
             public object? KeepAlive;
-            public bool SnapshotInputBox;
+            public bool SnapshotEditableText;
             public ResourceOwnership Ownership;
-            public bool SnapshotSlimText;
+            public bool SnapshotTextLine;
             public string Text;
             public Color32 Color;
             public float ContentScale;
@@ -137,30 +137,30 @@ namespace Milestro.Skia
             });
         }
 
-        public void DrawInputBox(TextLayout.InputBox inputBox, Rect viewport, Vector2 visualOffset)
+        public void DrawEditableText(TextLayout.EditableText editableText, Rect viewport, Vector2 visualOffset)
         {
-            if (inputBox == null)
+            if (editableText == null)
             {
                 return;
             }
 
             commands.Add(new Command
             {
-                Kind = CommandKind.InputBoxSnapshot,
+                Kind = CommandKind.EditableTextSnapshot,
                 X = viewport.x,
                 Y = viewport.y,
                 Width = viewport.width,
                 Height = viewport.height,
                 VisualOffsetX = visualOffset.x,
                 VisualOffsetY = visualOffset.y,
-                KeepAlive = inputBox,
-                SnapshotInputBox = true
+                KeepAlive = editableText,
+                SnapshotEditableText = true
             });
         }
 
-        public void DrawInputBox(TextLayout.InputBox inputBox, Rect viewport)
+        public void DrawEditableText(TextLayout.EditableText editableText, Rect viewport)
         {
-            DrawInputBox(inputBox, viewport, Vector2.zero);
+            DrawEditableText(editableText, viewport, Vector2.zero);
         }
 
         public void DrawString(string text, SkFont font, Vector2 baselinePosition, Color32 color)
@@ -172,12 +172,12 @@ namespace Milestro.Skia
 
             commands.Add(new Command
             {
-                Kind = CommandKind.SlimText,
+                Kind = CommandKind.TextLine,
                 Resource = font.NativePtr,
                 X = baselinePosition.x,
                 Y = baselinePosition.y,
                 KeepAlive = font,
-                SnapshotSlimText = true,
+                SnapshotTextLine = true,
                 Text = text ?? "",
                 Color = color
             });
@@ -215,30 +215,30 @@ namespace Milestro.Skia
                     AddOwnedResource(captured, retained);
                     command.KeepAlive = null;
                 }
-                else if (command.SnapshotInputBox)
+                else if (command.SnapshotEditableText)
                 {
-                    if (command.KeepAlive is not TextLayout.InputBox inputBox)
+                    if (command.KeepAlive is not TextLayout.EditableText editableText)
                     {
-                        throw new InvalidOperationException("Milestro InputBox draw command is missing its editor model.");
+                        throw new InvalidOperationException("Milestro EditableText draw command is missing its editor model.");
                     }
-                    var snapshot = inputBox.CreateDrawSnapshot();
+                    var snapshot = editableText.CreateDrawSnapshot();
                     AddOwnedResource(captured, snapshot);
                     command.Resource = snapshot.NativePtr;
                     command.KeepAlive = snapshot;
                 }
-                else if (command.SnapshotSlimText)
+                else if (command.SnapshotTextLine)
                 {
                     if (command.KeepAlive is not SkFont font)
                     {
-                        throw new InvalidOperationException("Milestro slim text draw command is missing its font.");
+                        throw new InvalidOperationException("Milestro text line draw command is missing its font.");
                     }
                     var snapshot = new TextDrawSnapshot(font, command.Text, command.Color);
                     AddOwnedResource(captured, snapshot);
                     command.Resource = snapshot.NativePtr;
                     command.KeepAlive = snapshot;
                 }
-                command.SnapshotInputBox = false;
-                command.SnapshotSlimText = false;
+                command.SnapshotEditableText = false;
+                command.SnapshotTextLine = false;
                 captured.Commands.Add(command);
             }
         }

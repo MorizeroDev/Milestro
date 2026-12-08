@@ -3,7 +3,7 @@
 [English](../../en/guides/layout.md) | [简体中文](layout.md)
 
 布局顺序是：整体边距 → 可用内容框 → 换行 → 对齐 → 溢出/滚动，另可启用字号拟合。
-`RectTransform` 提供外部尺寸，producer 测量内容；`TextBoxLayoutElement` 可向 Unity 布局系统报告所需尺寸。
+`RectTransform` 提供外部尺寸，producer 测量内容；`TextBlockLayoutElement` 可向 Unity 布局系统报告所需尺寸。
 
 ## 固定文本框
 
@@ -13,8 +13,8 @@
 using Milestro.Components.Internal;
 using Milestro.Model;
 
-var producer = textBox.GetComponent<TextBoxRenderTextureProducer>();
-producer.wrapMode = TextBoxWrapMode.Wrap;
+var producer = textBlock.GetComponent<TextBlockRenderTextureProducer>();
+producer.wrapMode = TextBlockWrapMode.Wrap;
 producer.textOverflow = TextOverflow.Clip;
 producer.paragraphStyle.textAlign = TextAlign.Start;
 ```
@@ -30,10 +30,10 @@ using Milestro.Components;
 using Milestro.Model;
 using UnityEngine.UI;
 
-var layout = textBox.gameObject.AddComponent<TextBoxLayoutElement>();
+var layout = textBlock.gameObject.AddComponent<TextBlockLayoutElement>();
 layout.widthMode = TextWidthMode.FitContent;
 layout.heightMode = TextHeightMode.Auto;
-var fitter = textBox.gameObject.AddComponent<ContentSizeFitter>();
+var fitter = textBlock.gameObject.AddComponent<ContentSizeFitter>();
 fitter.horizontalFit = ContentSizeFitter.FitMode.PreferredSize;
 fitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
 ```
@@ -52,7 +52,7 @@ fitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
 <a id="vertical-writing-vertical-rl"></a>
 ## 竖排尺寸与对齐
 
-Canvas `TextBox` 设为 `WritingMode.VerticalRl` 后，高度约束列内换行，新增列消耗物理宽度。
+Canvas `TextBlock` 设为 `WritingMode.VerticalRl` 后，高度约束列内换行，新增列消耗物理宽度。
 可固定整个框，或保持 `heightMode = Fixed`、垂直 fitter 为 `Unconstrained`，
 横向选择 `MaxContent` / `FitContent` 并使用水平 fitter。长且不可断开的词留在一列内溢出，不任意拆字。
 
@@ -63,7 +63,7 @@ NoWrap/单行的无限行内长度使百分比解析为零。
 `Justify` 只分配有限软换列中的剩余空间；硬换行列、末列、单行、不换行和溢出内容保留普通对齐。
 
 下划线和删除线沿竖排片段绘制，链接悬停照常工作。原生背景和阴影使用最终竖排几何，
-但 Unity `TextBox` 尚未暴露其设置。`sup`、`sub`、`voffset`、`voffset-em` 不改行内推进：
+但 Unity `TextBlock` 尚未暴露其设置。`sup`、`sub`、`voffset`、`voffset-em` 不改行内推进：
 正偏移/上标向右，负偏移/下标向左，可扩大列框、内容宽度和滚动范围。
 
 ## 边距
@@ -105,7 +105,7 @@ producer.fontSizeMax = 48f;
 
 ## 颜色渐变
 
-`TextBox` 和 `TextInput` 支持 `TextGradient`，渐变在呈现网格上生成，改变渐变不触发段落重排或光栅化。
+`TextBlock` 和 `TextInput` 支持 `TextGradient`，渐变在呈现网格上生成，改变渐变不触发段落重排或光栅化。
 
 ```csharp
 using Milestro.Model;
@@ -115,8 +115,8 @@ var stops = new Gradient();
 stops.SetKeys(
     new[] { new GradientColorKey(Color.cyan, 0f), new GradientColorKey(Color.magenta, 1f) },
     new[] { new GradientAlphaKey(1f, 0f), new GradientAlphaKey(1f, 1f) });
-textBox.enableColorGradient = true;
-textBox.colorGradient = TextGradient.Linear(stops, 90f);
+textBlock.enableColorGradient = true;
+textBlock.colorGradient = TextGradient.Linear(stops, 90f);
 ```
 
 模式为 `FourCorners`、`Linear`、`Radial`。后两者使用 `MeshResolution`，默认 16，限制 2..64。

@@ -123,7 +123,7 @@ namespace Milestro.Components
             {
                 return;
             }
-            inputBox?.BreakUndoGroup();
+            editableText?.BreakUndoGroup();
             inputSink ??= new InputSink(this);
             HybridInputRuntime.NotifySubmit(inputSink, m_text);
         }
@@ -179,7 +179,7 @@ namespace Milestro.Components
             {
                 m_lineMode = TextInputLineMode.SingleLine;
                 CoerceWrapModeForLineMode();
-                inputBox?.SetSoftWrap(false);
+                editableText?.SetSoftWrap(false);
                 styleDirty = true;
                 layoutDirty = true;
             }
@@ -210,9 +210,9 @@ namespace Milestro.Components
         private void RevalidateFormText()
         {
             ClearPendingTextInput();
-            inputBox?.ClearComposition();
+            editableText?.ClearComposition();
             SetText(m_text, notify: true);
-            if (inputBox != null) inputBox.Text = m_text;
+            if (editableText != null) editableText.Text = m_text;
             UpdatePlaceholder();
             paintDirty = true;
         }
@@ -220,7 +220,7 @@ namespace Milestro.Components
         private bool InsertValidatedText(string value, bool commitComposition = false,
             TextInputEditSource source = TextInputEditSource.Typing)
         {
-            var editor = inputBox;
+            var editor = editableText;
             if (editor == null) return false;
             var currentText = editor.Text;
             var selection = editor.Selection;

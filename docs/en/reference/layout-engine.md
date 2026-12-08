@@ -8,7 +8,7 @@ see [Layout and sizing](../guides/layout.md).
 
 ## Pipeline
 
-A `TextBox` using the default texture output goes through these stages:
+A `TextBlock` using the default texture output goes through these stages:
 
 ```text
 content
@@ -31,9 +31,9 @@ horizontal text, right to left for vertical text), with their margins and
 `paragraphStyle.paragraphSpacing`. Rich-text `<p>` elements change that block
 structure, but they do not create separate Unity objects.
 
-## `TextBoxRenderTextureProducer`
+## `TextBlockRenderTextureProducer`
 
-The producer is the configuration surface. `TextBox` creates it automatically
+The producer is the configuration surface. `TextBlock` creates it automatically
 on the same GameObject.
 
 | Member | Type | Default | Meaning |
@@ -43,7 +43,7 @@ on the same GameObject.
 | `margin` | `Margin` | all zero | Inset around the paragraph viewport |
 | `textStyle` | `TextStyleSettings` | see below | Run-level typography |
 | `paragraphStyle` | `ParagraphStyleSettings` | see below | Paragraph alignment and block behavior |
-| `wrapMode` | `TextBoxWrapMode` | `Wrap` | `Wrap` or `NoWrap` |
+| `wrapMode` | `TextBlockWrapMode` | `Wrap` | `Wrap` or `NoWrap` |
 | `textOverflow` | `TextOverflow` | `Clip` | `Clip`, `Ellipsis`, or `Overflow` |
 | `enableAutoFontSize` | `bool` | `false` | Fit glyph size within fixed/content bounds |
 | `fontSizeMin` | `float` | `12` | Minimum fitted size |
@@ -102,7 +102,7 @@ units are independent:
 
 `MarginValue.Auto` contributes zero when viewport size is resolved. In the
 horizontal Canvas path, Auto sides can absorb positive leftover space during
-component-level placement. In a fixed-size `vertical-rl` Canvas `TextBox`, Auto
+component-level placement. In a fixed-size `vertical-rl` Canvas `TextBlock`, Auto
 sides are placed after native layout: X uses the complete physical column-box
 width and Y uses the laid-out content bounds, then one common paragraph
 translation is applied. Auto does not enlarge the clip or scroll range, and
@@ -150,7 +150,7 @@ box and enable auto font size rather than relying on ellipsis to shrink glyphs.
 ## Vertical writing and line height
 
 `VerticalRl` is supported by native Paragraph and by fixed-size static Canvas
-`TextBox`. Columns run top to bottom and advance from right to left. The content
+`TextBlock`. Columns run top to bottom and advance from right to left. The content
 height constrains the inline axis; changing viewport width affects clipping,
 scroll range, and horizontal placement, not column wrapping.
 
@@ -241,7 +241,7 @@ rotation, so they do not rotate with the glyphs. All backgrounds, shadows,
 glyphs, underline and line-through paint in that order. Shadows are paint-only:
 they do not change layout, intrinsic sizing, scrolling, source ranges, paths,
 link rectangles or `inkBounds`. Synthetic affixes use their own final style.
-This extension adds no Unity TextBox shadow input or C ABI.
+This extension adds no Unity TextBlock shadow input or C ABI.
 
 Native and Unity `vertical-rl` baseline shift supports the existing
 `sup`/`sub`/`voffset`/`voffset-em` subset. After ordinary baseline alignment, the
@@ -283,13 +283,13 @@ overrides add no visitor flag.
 
 ## Content sizing
 
-For `vertical-rl` with a fixed height, `TextBoxLayoutElement` can publish
+For `vertical-rl` with a fixed height, `TextBlockLayoutElement` can publish
 `Fixed`, `MaxContent`, or `FitContent` width from the complete physical column
 box while keeping a non-flow viewport. Unbreakable Latin segments overflow
 their single column instead of breaking at arbitrary clusters. The sizing
 rules below describe the existing horizontal path, which remains unchanged.
 
-`TextBoxLayoutElement` implements `ILayoutElement` and reports intrinsic values
+`TextBlockLayoutElement` implements `ILayoutElement` and reports intrinsic values
 from the parsed paragraph and font metrics, before rasterization.
 
 ### Width modes
@@ -322,7 +322,7 @@ The layout element skips content-sized ancestors when resolving the external
 width for `FitContent`, so a self-sizing hierarchy does not consume its own
 output as a constraint.
 
-`TextBoxLayoutElement.forwardPointerScrollToParent` defaults to `true`. When a
+`TextBlockLayoutElement.forwardPointerScrollToParent` defaults to `true`. When a
 layout element manages a text item inside a scroll view, unused wheel input can
 continue to the parent scroll handler.
 
@@ -345,7 +345,7 @@ then computes auto height. It does not feed the final content-sized dimensions
 back into font fitting, which prevents cross-frame growth loops. Fitting stops
 at `fontSizeMin`; remaining overflow uses `Clip`, `Ellipsis`, or `Overflow`.
 
-For SlimText's UTF-8 no-allocation path, fitting is intentionally not applied
+For TextLabel's UTF-8 no-allocation path, fitting is intentionally not applied
 per update; the configured size is retained.
 
 ## Rich-text block spacing
@@ -357,12 +357,12 @@ block's available line width and offset its content, links, and placeholders.
 Vertical-rl `margin-top` and `margin-bottom` similarly reduce the inline extent.
 Horizontal top/bottom and vertical-rl right/left are the block-start/end margins;
 adjacent pairs collapse and the default spacing is added. Margins are included in
-intrinsic measurement and content scrolling. The component-level `TextBox`
+intrinsic measurement and content scrolling. The component-level `TextBlock`
 margin is separate and surrounds the whole viewport.
 
-## SlimText layout
+## TextLabel layout
 
-`SlimTextRenderTextureProducer` is a different, single-line layout path. Its
+`TextLabelRenderTextureProducer` is a different, single-line layout path. Its
 parameters are:
 
 | Member | Type | Default |
@@ -373,17 +373,17 @@ parameters are:
 | `fontSize` | `float` | `24` |
 | `color` | `Color` | white |
 | `rectOffset` | `RectOffset` | zero |
-| `horizontalAlign` | `SlimTextHorizontalAlign` | `Left` |
-| `verticalAlign` | `SlimTextVerticalAlign` | `Top` |
+| `horizontalAlign` | `TextLabelHorizontalAlign` | `Left` |
+| `verticalAlign` | `TextLabelVerticalAlign` | `Top` |
 | `fallbackToSystemFont` | `bool` | `true` |
 | `widthMode` | `TextWidthMode` | `Fixed` |
 | `heightMode` | `TextHeightMode` | `Fixed` |
 | `layoutPriority` | `int` | `1` |
 | `enableAutoFontSize`, `fontSizeMin`, `fontSizeMax` | auto-size group | disabled, 12..72 |
 
-SlimText has no wrapping, rich text, links, Ruby, or paragraph direction. Its
+TextLabel has no wrapping, rich text, links, Ruby, or paragraph direction. Its
 natural min-content and max-content widths are equal because it is always one
-line. See [SlimText](../guides/slim-text.md) for component usage.
+line. See [TextLabel](../guides/text-label.md) for component usage.
 
 New components use `Microsoft YaHei UI` in the Windows Editor, `PingFang SC`
 in the macOS Editor, and `Noto Sans CJK SC` in the Linux Editor. Other compile
@@ -425,9 +425,9 @@ paragraph.Layout(600f);
 The wrapper objects own native memory. Dispose them with `using` or an explicit
 `Dispose()` unless a component owns them.
 
-## InputBox geometry
+## EditableText geometry
 
-When writing a custom editor with `Milestro.Skia.TextLayout.InputBox`, use
+When writing a custom editor with `Milestro.Skia.TextLayout.EditableText`, use
 `GetCaretRect` for a cursor position rather than deriving it from visible line
 width. After soft wrapping, trailing spaces can lie between one line's
 `EndUtf8` and the next line's `StartUtf8`. The caret still advances through those

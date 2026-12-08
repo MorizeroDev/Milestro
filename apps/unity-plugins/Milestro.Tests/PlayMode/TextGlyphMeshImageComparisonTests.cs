@@ -110,7 +110,7 @@ namespace Milestro.Tests
         }
 
         [UnityTest]
-        public IEnumerator SlimTextureOpacityCompositesOnceWithTintAndCanvasGroup()
+        public IEnumerator TextLabelTextureOpacityCompositesOnceWithTintAndCanvasGroup()
         {
             yield return CheckOpacity(false, false);
         }
@@ -491,8 +491,8 @@ namespace Milestro.Tests
             private readonly Camera camera;
             private readonly RenderTexture target;
             private readonly RenderTextureProducer producer;
-            private readonly SlimTextRenderTextureProducer slimProducer;
-            private readonly TextBoxRenderTextureProducer paragraphProducer;
+            private readonly TextLabelRenderTextureProducer slimProducer;
+            private readonly TextBlockRenderTextureProducer paragraphProducer;
             private readonly RectTransform maskTransform;
 
             internal Fixture(Sample sample)
@@ -540,15 +540,15 @@ namespace Milestro.Tests
                 rect.anchoredPosition = sample.Position;
                 if (sample.Paragraph)
                 {
-                    var textBox = textObject.AddComponent<TextBox>();
-                    textBox.raycastTarget = false;
-                    paragraphProducer = textObject.GetComponent<TextBoxRenderTextureProducer>();
+                    var textBlock = textObject.AddComponent<TextBlock>();
+                    textBlock.raycastTarget = false;
+                    paragraphProducer = textObject.GetComponent<TextBlockRenderTextureProducer>();
                     paragraphProducer.textStyle.fontFamilies = sample.FamilyFallback
                         ? new[] { "__MilestroImageMissingFamily__", FixtureFamily }
                         : new[] { FixtureFamily };
                     paragraphProducer.textStyle.size = sample.FontSize;
                     paragraphProducer.textStyle.textColor = Color.white;
-                    textBox.Text = sample.Content;
+                    textBlock.Text = sample.Content;
                     producer = paragraphProducer;
                     if (sample.Masked)
                     {
@@ -557,9 +557,9 @@ namespace Milestro.Tests
                 }
                 else
                 {
-                    var slim = textObject.AddComponent<CanvasSlimText>();
-                    slim.Configure(sample.Content, sample.FontSize, SlimTextHorizontalAlign.Left, Color.white);
-                    slimProducer = textObject.GetComponent<SlimTextRenderTextureProducer>();
+                    var slim = textObject.AddComponent<TextLabel>();
+                    slim.Configure(sample.Content, sample.FontSize, TextLabelHorizontalAlign.Left, Color.white);
+                    slimProducer = textObject.GetComponent<TextLabelRenderTextureProducer>();
                     slimProducer.fontFamily = FixtureFamily;
                     slimProducer.fallbackToSystemFont = false;
                     producer = slimProducer;

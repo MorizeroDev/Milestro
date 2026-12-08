@@ -4,7 +4,7 @@
 
 `Milestro.Components.TextInput` 是可编辑 uGUI 组件，自行处理光标、选区、组合文本、剪贴板快捷键、
 滚动和移动软键盘。键盘与 IME 事件经由进程级 HybridInput 分发器传递。
-应添加 `TextInput`；`InputBox` 是它拥有的底层编辑模型，不是场景组件。
+应添加 `TextInput`；`EditableText` 是它拥有的底层编辑模型，不是场景组件。
 
 ## 1. 配置 EventSystem
 
@@ -22,8 +22,8 @@
 3. 在 Inspector 中设置 `Size`、`Text Color`、`Caret Color`。
 4. 单行输入保持 `Line Mode = Single Line`。
 
-无需另建子 `Text`、`TMP_InputField` 或 `InputBox`。组件自行绘制值、光标和选区。
-可选 `Placeholder` 接受独立的 uGUI `Graphic`，如 `TextBox` 或 Unity `Text`；
+无需另建子 `Text`、`TMP_InputField` 或 `EditableText`。组件自行绘制值、光标和选区。
+可选 `Placeholder` 接受独立的 uGUI `Graphic`，如 `TextBlock` 或 Unity `Text`；
 将它放进输入框范围并关闭其 Raycast Target，组件会控制显隐。
 
 ## 3. 监听事件

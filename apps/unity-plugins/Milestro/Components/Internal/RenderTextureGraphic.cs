@@ -172,7 +172,7 @@ namespace Milestro.Components.Internal
                 return;
             }
             observedGlyphMeshCapability = capability;
-            GetComponent<TextBoxRenderTextureProducer>()?.RequestPreparation();
+            GetComponent<TextBlockRenderTextureProducer>()?.RequestPreparation();
         }
 
         protected override void OnPopulateMesh(VertexHelper vh)

@@ -20,9 +20,9 @@ namespace Milestro.Components
         private static readonly Dictionary<Canvas, MilestroDropdown> ExpandedByCanvas =
             new Dictionary<Canvas, MilestroDropdown>();
 
-        [SerializeField] private CanvasSlimText? m_CaptionText;
-        [SerializeField] private TextBox? m_CaptionTextBox;
-        [SerializeField] private CanvasSlimText? m_PlaceholderText;
+        [SerializeField] private TextLabel? m_CaptionText;
+        [SerializeField] private TextBlock? m_CaptionTextBlock;
+        [SerializeField] private TextLabel? m_PlaceholderText;
         [SerializeField] private RectTransform? m_Template;
         [SerializeField] private string m_Placeholder = string.Empty;
         [SerializeField, Min(1)] private int m_MaxVisibleItems = 8;
@@ -57,7 +57,7 @@ namespace Milestro.Components
 
         public MilestroDropdownChangedEvent onValueChanged => m_OnValueChanged ??= new();
 
-        public CanvasSlimText? captionText
+        public TextLabel? captionText
         {
             get => m_CaptionText;
             set
@@ -67,17 +67,17 @@ namespace Milestro.Components
             }
         }
 
-        public TextBox? captionTextBox
+        public TextBlock? captionTextBlock
         {
-            get => m_CaptionTextBox;
+            get => m_CaptionTextBlock;
             set
             {
-                m_CaptionTextBox = value;
+                m_CaptionTextBlock = value;
                 RefreshShownValue();
             }
         }
 
-        public CanvasSlimText? placeholderText
+        public TextLabel? placeholderText
         {
             get => m_PlaceholderText;
             set
@@ -594,9 +594,9 @@ namespace Milestro.Components
         public void RefreshShownValue()
         {
             var hasValue = m_Value >= 0 && m_Value < m_Options.Count;
-            if (m_CaptionTextBox != null)
+            if (m_CaptionTextBlock != null)
             {
-                m_CaptionTextBox.Text = hasValue ? m_Options[m_Value] : m_Placeholder;
+                m_CaptionTextBlock.Text = hasValue ? m_Options[m_Value] : m_Placeholder;
             }
             if (m_CaptionText != null)
             {

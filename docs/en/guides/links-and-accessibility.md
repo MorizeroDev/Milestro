@@ -2,7 +2,7 @@
 
 [English](links-and-accessibility.md) | [简体中文](../../zh/guides/links-and-accessibility.md)
 
-`TextBox` can expose clickable ranges and pointer-hover feedback. Two optional
+`TextBlock` can expose clickable ranges and pointer-hover feedback. Two optional
 components add keyboard/controller navigation and screen-reader nodes.
 
 ## Clickable links
@@ -31,11 +31,11 @@ using Milestro.Events;
 using Milestro.RichTextParser;
 using UnityEngine;
 
-var producer = textBox.GetComponent<TextBoxRenderTextureProducer>();
+var producer = textBlock.GetComponent<TextBlockRenderTextureProducer>();
 producer.richTextParserId = XmlRichTextParser.Id;
 producer.content = "Open the <a href=\"help\">help</a>.";
 
-textBox.onLinkClicked.AddListener((LinkClickedEventArgs args) =>
+textBlock.onLinkClicked.AddListener((LinkClickedEventArgs args) =>
 {
     Debug.Log($"href={args.Href}, id={args.Id}");
 });
@@ -46,7 +46,7 @@ release hit the same visible link range without becoming a drag. Hover feedback
 is available through `onLinkHoverChanged`:
 
 ```csharp
-textBox.onLinkHoverChanged.AddListener((LinkHoverEventArgs args) =>
+textBlock.onLinkHoverChanged.AddListener((LinkHoverEventArgs args) =>
 {
     Debug.Log($"{args.Href} hovered={args.Hovered}");
 });
@@ -59,8 +59,8 @@ cursor manager owns the cursor. Milestro does not persist visited state; record
 
 ## Keyboard and controller navigation
 
-Add `Milestro.Components.TextBoxAccessibility` to the same GameObject as the
-`TextBox`. It is a uGUI `Selectable`, so it uses the scene's `EventSystem`.
+Add `Milestro.Components.TextBlockAccessibility` to the same GameObject as the
+`TextBlock`. It is a uGUI `Selectable`, so it uses the scene's `EventSystem`.
 
 - Left/Up selects the previous link.
 - Right/Down selects the next link.
@@ -82,13 +82,13 @@ Screen-reader support requires:
 
 - Unity 6000.3 or newer;
 - the built-in `com.unity.modules.accessibility` package;
-- `TextBoxAccessibility` on the static text object or
+- `TextBlockAccessibility` on the static text object or
   `TextInputAccessibility` on the editable object.
 
 Without the module, navigation still works and the component logs a warning
 instead of publishing nodes.
 
-`TextBoxAccessibility` publishes static-text and link nodes. Link nodes use the
+`TextBlockAccessibility` publishes static-text and link nodes. Link nodes use the
 visible link label, the configured hint, a button role, and screen-space frames
 derived from the rendered link geometry. Activation routes back to
 `onLinkClicked`, and screen-reader focus scrolls the link into view.
@@ -102,7 +102,7 @@ Masked values contain one mask character per grapheme cluster.
 ```csharp
 using Milestro.Components;
 
-textBox.gameObject.AddComponent<TextBoxAccessibility>();
+textBlock.gameObject.AddComponent<TextBlockAccessibility>();
 input.gameObject.AddComponent<TextInputAccessibility>();
 ```
 

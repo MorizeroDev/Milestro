@@ -311,7 +311,7 @@ tasks {
             listOf("milestro::skia::Image") to "IntPtr",
             listOf("milestro::skia::Typeface") to "IntPtr",
             listOf("milestro::skia::Font") to "IntPtr",
-            listOf("milestro::skia::SlimTextDrawSnapshot") to "IntPtr",
+            listOf("milestro::skia::TextLineDrawSnapshot") to "IntPtr",
             listOf("milestro::skia::TextDrawSnapshot") to "IntPtr",
             listOf("milestro::skia::GlyphLayoutSnapshot") to "IntPtr",
             listOf("milestro::skia::Path") to "IntPtr",
@@ -328,8 +328,8 @@ tasks {
             listOf("milestro::skia::textlayout::ParagraphStyle") to "IntPtr",
             listOf("milestro::skia::textlayout::StrutStyle") to "IntPtr",
             listOf("milestro::skia::textlayout::TextStyle") to "IntPtr",
-            listOf("milestro::skia::textlayout::InputBox") to "IntPtr",
-            listOf("milestro::skia::textlayout::InputBoxDrawSnapshot") to "IntPtr",
+            listOf("milestro::skia::textlayout::EditableText") to "IntPtr",
+            listOf("milestro::skia::textlayout::EditableTextDrawSnapshot") to "IntPtr",
 
             listOf("MilestroSkiaTextlayoutParagraphSplitGlyphCallback") to
                 "MilestroCTypes.SkiaTextlayoutParagraphSplitGlyphCallback",

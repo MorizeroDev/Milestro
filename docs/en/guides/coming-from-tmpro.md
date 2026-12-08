@@ -7,34 +7,34 @@ styling, font assets, and presentation behind one component. Milestro separates
 those responsibilities:
 
 ```text
-TextBox                    presents a render texture in uGUI
-TextBoxRenderTextureProducer
+TextBlock                    presents a render texture in uGUI
+TextBlockRenderTextureProducer
   content                  the string
   textStyle                font families, size, weight, color, spacing
   paragraphStyle           alignment, direction, single-line, ellipsis spacing
   wrapMode / textOverflow  line breaking and overflow policy
   margin                   insets and CSS-like units
-TextBoxLayoutElement       reports intrinsic size to Unity layout
+TextBlockLayoutElement       reports intrinsic size to Unity layout
 ```
 
-`TextBox` creates the producer automatically. Configure the producer; do not
-look for one monolithic `fontSize` property on `TextBox`.
+`TextBlock` creates the producer automatically. Configure the producer; do not
+look for one monolithic `fontSize` property on `TextBlock`.
 
 ## Concept mapping
 
 | TextMesh Pro | Milestro |
 | --- | --- |
-| `TMP_Text.text` | `TextBoxRenderTextureProducer.content` or `SlimTextRenderTextureProducer.text` |
-| `fontSize` | `producer.textStyle.size` for paragraph text; `SlimTextRenderTextureProducer.fontSize` for SlimText |
+| `TMP_Text.text` | `TextBlockRenderTextureProducer.content` or `TextLabelRenderTextureProducer.text` |
+| `fontSize` | `producer.textStyle.size` for paragraph text; `TextLabelRenderTextureProducer.fontSize` for TextLabel |
 | `font` / `TMP_FontAsset` | `textStyle.fontFamilies`, a family list resolved through `FontRegistry` and system fallback |
-| `color` | `textStyle.textColor` for paragraph text; SlimText has `color` |
+| `color` | `textStyle.textColor` for paragraph text; TextLabel has `color` |
 | `alignment` | `paragraphStyle.textAlign`; paragraph direction is `paragraphStyle.textDirection` |
 | `enableWordWrapping` | `wrapMode` plus `paragraphStyle.singleLine` |
 | Overflow mode | `textOverflow` (`Clip`, `Ellipsis`, `Overflow`) |
 | Margins | `producer.margin`, using px, container %, `vw`, `vh`, or `em` |
 | Auto Size | `enableAutoFontSize`, `fontSizeMin`, `fontSizeMax` |
-| Content Size Fitter support | `TextBoxLayoutElement` for paragraph text; SlimText implements `ILayoutElement` directly |
-| `<link>` rich text | `<a href="..." id="...">` and `TextBox.onLinkClicked` |
+| Content Size Fitter support | `TextBlockLayoutElement` for paragraph text; TextLabel implements `ILayoutElement` directly |
+| `<link>` rich text | `<a href="..." id="...">` and `TextBlock.onLinkClicked` |
 | `<sprite>` / sprite asset | XML can borrow Unity Sprites through a provider; common TMP sprite syntax uses provider-defined lookup |
 | `TMP_InputField` | `Milestro.Components.TextInput`, backed by the process-wide HybridInput dispatcher |
 | `characterLimit` | `TextInput.characterLimit` |
@@ -94,31 +94,31 @@ Milestro:
 using Milestro.Components.Internal;
 using Milestro.Model;
 
-var producer = textBox.GetComponent<TextBoxRenderTextureProducer>();
+var producer = textBlock.GetComponent<TextBlockRenderTextureProducer>();
 producer.content = "Hello";
 producer.textStyle.size = 42f;
 producer.textStyle.textColor = Color.black;
 producer.paragraphStyle.textAlign = TextAlign.Center;
-producer.wrapMode = TextBoxWrapMode.Wrap;
+producer.wrapMode = TextBlockWrapMode.Wrap;
 ```
 
 ### Simple one-line label
 
 For a short label that never wraps and does not need rich text, links, or
-scrolling, use `CanvasSlimText` instead of a full `TextBox`:
+scrolling, use `TextLabel` instead of a full `TextBlock`:
 
 ```csharp
 using Milestro.Components;
 
-public CanvasSlimText label;
+public TextLabel label;
 
 label.Text = "Score: 1200";
 label.TextColor = Color.white;
 ```
 
-SlimText has a simpler parameter set and a dedicated single-line render path.
+TextLabel has a simpler parameter set and a dedicated single-line render path.
 It is not a paragraph engine: it has no `paragraphStyle`, rich-text parser,
-links, Ruby, or multi-line layout. See [SlimText](../guides/slim-text.md).
+links, Ruby, or multi-line layout. See [TextLabel](../guides/text-label.md).
 
 ### Editable field
 
@@ -138,7 +138,7 @@ input.characterLimit = 32;
 input.onValueChanged.AddListener(OnChanged);
 ```
 
-`TextInput` already owns the native `InputBox`, caret, selection, and
+`TextInput` already owns the native `EditableText`, caret, selection, and
 composition state. You do not create a child text component for the value or a
 separate TMP input field. See [Input and IME](../guides/input.md).
 
@@ -198,8 +198,8 @@ project scripts and third-party extensions can implement additional effects.
 | Element IDs and empty anchors | ✅ Supported | `<link>` marks links; no general element ID or empty paragraph anchor tag | `id` and `TryGetElementGeometryById` query text, paragraphs, placeholders, and empty anchors in content and Canvas coordinates; see [element geometry](text.md#element-geometry) |
 | Four-sided paragraph margins | ✅ Supported | `<margin>` controls horizontal margins | `<p style="margin: …">` supports four physical sides, shorthand, and collapsing block margins; vertical layout applies them along their physical axes; see [text styles](text.md#rich-text) |
 
-Vertical writing currently requires a fixed-height Canvas `TextBox`; it is
-unavailable for `TextInput`, SlimText, and world-space components. Its base
+Vertical writing currently requires a fixed-height Canvas `TextBlock`; it is
+unavailable for `TextInput`, TextLabel, and world-space components. Its base
 direction is LTR, and `vertical-lr` is unsupported. Ruby does not support
 nested or multiple annotation layers; vertical `under` falls back to the right.
 
@@ -216,14 +216,14 @@ supported.
 - A `TMP_FontAsset` is not a Milestro text property. Register font files and
   select a family list such as `{"Inter", "sans-serif"}`.
 - TMP material presets and per-character vertex animation do not have a direct
-  `TextBox` equivalent. Color gradients and uGUI material tinting are separate
+  `TextBlock` equivalent. Color gradients and uGUI material tinting are separate
   presentation features.
 - Unknown tags are errors in Milestro Markup. The optional `tmpro` parser
   warns and preserves unsupported or unmatched tags as literal text.
 - Paragraph spacing is block-based. Milestro builds one Skia paragraph per
   rich-text block, stacks them, and applies `paragraphStyle.paragraphSpacing`
   plus the supported `<p>` margins.
-- `TextBoxLayoutElement` and `enableAutoFontSize` solve different problems:
+- `TextBlockLayoutElement` and `enableAutoFontSize` solve different problems:
   layout sizing changes the box, while auto font size changes glyph size.
 
 For the exact supported tags and layout values, continue with

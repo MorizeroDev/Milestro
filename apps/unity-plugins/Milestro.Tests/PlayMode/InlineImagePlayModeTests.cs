@@ -62,8 +62,8 @@ namespace Milestro.Tests
             child.SetActive(false);
             child.transform.SetParent(root.transform, false);
             child.GetComponent<RectTransform>().sizeDelta = new Vector2(200, 100);
-            var producer = child.AddComponent<TextBoxRenderTextureProducer>();
-            var textBox = child.AddComponent<TextBox>();
+            var producer = child.AddComponent<TextBlockRenderTextureProducer>();
+            var textBlock = child.AddComponent<TextBlock>();
             producer.richTextParserId = XmlRichTextParser.Id;
             producer.content = (useSprite
                 ? "<sprite pack=\"items\" width=\"40\" height=\"20\"><item id=\"coin\"/></sprite>"
@@ -72,7 +72,7 @@ namespace Milestro.Tests
             {
                 child.SetActive(true);
                 for (var frame = 0; frame < 10; ++frame) yield return null;
-                Assert.That(textBox.TryGetPlaceholderGeometrySnapshot(out var snapshot), Is.True);
+                Assert.That(textBlock.TryGetPlaceholderGeometrySnapshot(out var snapshot), Is.True);
                 Assert.That(snapshot.Geometry.Count, Is.EqualTo(2));
                 Assert.That(snapshot.Geometry[0].Source, Is.EqualTo(useSprite ? null : "coin"));
                 var views = child.GetComponentsInChildren<InlineImageGraphic>();
@@ -86,10 +86,10 @@ namespace Milestro.Tests
                 Assert.That(provider.Acquired, Is.EqualTo(1));
                 Assert.That(child.GetComponentsInChildren<InlineImageGraphic>().Length, Is.EqualTo(1));
 
-                textBox.enabled = false;
+                textBlock.enabled = false;
                 yield return null;
                 Assert.That(child.GetComponentsInChildren<InlineImageGraphic>().Length, Is.Zero);
-                textBox.enabled = true;
+                textBlock.enabled = true;
                 yield return null;
                 Assert.That(provider.Acquired, Is.EqualTo(1));
 
@@ -122,8 +122,8 @@ namespace Milestro.Tests
             child.SetActive(false);
             child.transform.SetParent(root.transform, false);
             child.GetComponent<RectTransform>().sizeDelta = new Vector2(200, 60);
-            var producer = child.AddComponent<TextBoxRenderTextureProducer>();
-            var textBox = child.AddComponent<TextBox>();
+            var producer = child.AddComponent<TextBlockRenderTextureProducer>();
+            var textBlock = child.AddComponent<TextBlock>();
             producer.richTextParserId = XmlRichTextParser.Id;
             producer.content = "<img src=\"coin\" width=\"40\" height=\"20\"/>" +
                                string.Concat(Enumerable.Repeat("<p>scrollable line of text</p>", 12));
@@ -165,13 +165,13 @@ namespace Milestro.Tests
         [DefaultExecutionOrder(1100)]
         private sealed class InlineImageSyncProbe : MonoBehaviour
         {
-            private static readonly FieldInfo FlowActiveField = typeof(TextBox)
+            private static readonly FieldInfo FlowActiveField = typeof(TextBlock)
                 .GetField("flowModeActive", BindingFlags.Instance | BindingFlags.NonPublic)!;
             private static readonly FieldInfo ImageRectField = typeof(InlineImageGraphic)
                 .GetField("imageRect", BindingFlags.Instance | BindingFlags.NonPublic)!;
 
-            internal TextBox Target = null!;
-            internal TextBoxRenderTextureProducer Producer = null!;
+            internal TextBlock Target = null!;
+            internal TextBlockRenderTextureProducer Producer = null!;
             internal int Samples;
             internal float LastDelta;
             internal Rect LastExpected;
@@ -193,7 +193,7 @@ namespace Milestro.Tests
                 }
 
                 var found = false;
-                var placeholder = default(TextBoxPlaceholderGeometry);
+                var placeholder = default(TextBlockPlaceholderGeometry);
                 foreach (var item in snapshot.Placeholders)
                 {
                     if (!item.Visible || item.Source != "coin")
@@ -241,9 +241,9 @@ namespace Milestro.Tests
                 ++Samples;
             }
 
-            private static bool TryExpectedRect(TextBox textBox,
-                in TextBoxPlaceholderGeometry placeholder,
-                in TextBoxLinkGeometrySnapshot snapshot,
+            private static bool TryExpectedRect(TextBlock textBlock,
+                in TextBlockPlaceholderGeometry placeholder,
+                in TextBlockLinkGeometrySnapshot snapshot,
                 out Rect expected)
             {
                 expected = default;
@@ -254,11 +254,11 @@ namespace Milestro.Tests
                     placeholder.Rect.y * scale + snapshot.PaintPosition.y,
                     placeholder.Rect.width * scale,
                     placeholder.Rect.height * scale);
-                var rect = textBox.GetPixelAdjustedRect();
+                var rect = textBlock.GetPixelAdjustedRect();
                 using var vertices = new VertexHelper();
-                typeof(TextBox).GetMethod("OnPopulateMesh", BindingFlags.Instance | BindingFlags.NonPublic |
+                typeof(TextBlock).GetMethod("OnPopulateMesh", BindingFlags.Instance | BindingFlags.NonPublic |
                     BindingFlags.DeclaredOnly)!
-                    .Invoke(textBox, new object[] { vertices });
+                    .Invoke(textBlock, new object[] { vertices });
                 if (vertices.currentVertCount == 0)
                 {
                     return false;
@@ -306,12 +306,12 @@ namespace Milestro.Tests
             contentRect.anchorMax = new Vector2(1f, 1f);
             contentRect.pivot = new Vector2(.5f, 1f);
             contentRect.sizeDelta = new Vector2(0f, 100f);
-            var producer = child.AddComponent<TextBoxRenderTextureProducer>();
-            var textBox = child.AddComponent<TextBox>();
-            var layout = child.AddComponent<TextBoxLayoutElement>();
+            var producer = child.AddComponent<TextBlockRenderTextureProducer>();
+            var textBlock = child.AddComponent<TextBlock>();
+            var layout = child.AddComponent<TextBlockLayoutElement>();
             layout.widthMode = TextWidthMode.Fixed;
             layout.heightMode = TextHeightMode.Auto;
-            var viewportField = typeof(TextBoxLayoutElement)
+            var viewportField = typeof(TextBlockLayoutElement)
                 .GetField("m_viewport", BindingFlags.Instance | BindingFlags.NonPublic);
             Assert.That(viewportField, Is.Not.Null);
             viewportField!.SetValue(layout, viewport);
@@ -330,7 +330,7 @@ namespace Milestro.Tests
                 Assert.That(child.GetComponentsInChildren<InlineImageGraphic>(true).Length, Is.EqualTo(1));
 
                 var probe = root.AddComponent<InlineImageSyncProbe>();
-                probe.Target = textBox;
+                probe.Target = textBlock;
                 probe.Producer = producer;
                 for (var frame = 0; frame < 3; ++frame) yield return null;
                 Assert.That(probe.FlowModeActive, Is.True, "test setup must use flow mode");
@@ -372,8 +372,8 @@ namespace Milestro.Tests
             child.SetActive(false);
             child.transform.SetParent(root.transform, false);
             child.GetComponent<RectTransform>().sizeDelta = new Vector2(200, 100);
-            var producer = child.AddComponent<TextBoxRenderTextureProducer>();
-            child.AddComponent<TextBox>();
+            var producer = child.AddComponent<TextBlockRenderTextureProducer>();
+            child.AddComponent<TextBlock>();
             producer.richTextParserId = XmlRichTextParser.Id;
             producer.textOverflow = TextOverflow.Overflow;
             producer.content = "<p><img src=\"coin\" width=\"40\" height=\"20\"/> image line</p>" +
@@ -436,12 +436,12 @@ namespace Milestro.Tests
             contentRect.anchorMax = new Vector2(1f, 1f);
             contentRect.pivot = new Vector2(.5f, 1f);
             contentRect.sizeDelta = new Vector2(0f, 200f);
-            var producer = child.AddComponent<TextBoxRenderTextureProducer>();
-            var textBox = child.AddComponent<TextBox>();
-            var layout = child.AddComponent<TextBoxLayoutElement>();
+            var producer = child.AddComponent<TextBlockRenderTextureProducer>();
+            var textBlock = child.AddComponent<TextBlock>();
+            var layout = child.AddComponent<TextBlockLayoutElement>();
             layout.widthMode = TextWidthMode.Fixed;
             layout.heightMode = TextHeightMode.Auto;
-            typeof(TextBoxLayoutElement).GetField("m_viewport", BindingFlags.Instance | BindingFlags.NonPublic)!
+            typeof(TextBlockLayoutElement).GetField("m_viewport", BindingFlags.Instance | BindingFlags.NonPublic)!
                 .SetValue(layout, viewport);
             var fitter = child.AddComponent<ContentSizeFitter>();
             fitter.horizontalFit = ContentSizeFitter.FitMode.Unconstrained;
@@ -463,7 +463,7 @@ namespace Milestro.Tests
                 child.SetActive(true);
                 for (var frame = 0; frame < 12; ++frame) yield return null;
                 var probe = root.AddComponent<InlineImageSyncProbe>();
-                probe.Target = textBox;
+                probe.Target = textBlock;
                 probe.Producer = producer;
                 for (var frame = 0; frame < 3; ++frame) yield return null;
                 Assert.That(probe.FlowModeActive, Is.True, "test setup must use flow mode");
@@ -559,14 +559,14 @@ namespace Milestro.Tests
             contentRect.anchorMax = new Vector2(1f, 1f);
             contentRect.pivot = new Vector2(.5f, 1f);
             contentRect.sizeDelta = new Vector2(0f, 200f);
-            var producer = child.AddComponent<TextBoxRenderTextureProducer>();
-            child.AddComponent<TextBox>();
+            var producer = child.AddComponent<TextBlockRenderTextureProducer>();
+            child.AddComponent<TextBlock>();
             if (flow)
             {
-                var layout = child.AddComponent<TextBoxLayoutElement>();
+                var layout = child.AddComponent<TextBlockLayoutElement>();
                 layout.widthMode = TextWidthMode.Fixed;
                 layout.heightMode = TextHeightMode.Auto;
-                typeof(TextBoxLayoutElement).GetField("m_viewport", BindingFlags.Instance | BindingFlags.NonPublic)!
+                typeof(TextBlockLayoutElement).GetField("m_viewport", BindingFlags.Instance | BindingFlags.NonPublic)!
                     .SetValue(layout, viewport);
                 var fitter = child.AddComponent<ContentSizeFitter>();
                 fitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
@@ -659,9 +659,9 @@ namespace Milestro.Tests
             return imageSum / imageCount - textSum / textCount;
         }
 
-        private static Action CreateInvalidator(TextBoxRenderTextureProducer producer)
+        private static Action CreateInvalidator(TextBlockRenderTextureProducer producer)
         {
-            var targetField = typeof(TextBoxRenderTextureProducer)
+            var targetField = typeof(TextBlockRenderTextureProducer)
                 .GetField("renderTarget", BindingFlags.Instance | BindingFlags.NonPublic);
             Assert.That(targetField, Is.Not.Null);
             var target = targetField!.GetValue(producer);

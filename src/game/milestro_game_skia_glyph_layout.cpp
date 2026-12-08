@@ -1,13 +1,13 @@
 #include "Milestro/game/milestro_game_interface.h"
 #include "Milestro/skia/GlyphLayoutSnapshot.h"
-#include "Milestro/skia/SlimTextDrawSnapshot.h"
+#include "Milestro/skia/TextLineDrawSnapshot.h"
 #include "Milestro/skia/textlayout/Paragraph.h"
 #include "milestro_game_retcode.h"
 #include <limits>
 
 extern "C" {
 
-int64_t MilestroSkiaReusableTextDrawSnapshotCopyGlyphs(milestro::skia::SlimTextDrawSnapshot* source,
+int64_t MilestroSkiaReusableTextDrawSnapshotCopyGlyphs(milestro::skia::TextLineDrawSnapshot* source,
     uint8_t* fontData, uint8_t* glyphData, uint64_t capacityBytes, uint64_t& count) try {
     count = 0;
     if (!source || !source->glyphLayout() || capacityBytes > std::numeric_limits<size_t>::max()) {
@@ -20,7 +20,7 @@ int64_t MilestroSkiaReusableTextDrawSnapshotCopyGlyphs(milestro::skia::SlimTextD
     return copied ? MILESTRO_API_RET_OK : MILESTRO_API_RET_FAILED;
 } catch (...) { return MILESTRO_API_RET_FAILED; }
 
-int64_t MilestroSkiaReusableTextDrawSnapshotCopyLayoutGlyphs(milestro::skia::SlimTextDrawSnapshot* source,
+int64_t MilestroSkiaReusableTextDrawSnapshotCopyLayoutGlyphs(milestro::skia::TextLineDrawSnapshot* source,
     uint8_t* glyphData, uint64_t capacityBytes, uint64_t& count) try {
     count = 0;
     const auto* layout = source ? source->glyphLayout() : nullptr;
@@ -35,7 +35,7 @@ int64_t MilestroSkiaReusableTextDrawSnapshotCopyLayoutGlyphs(milestro::skia::Sli
     return MILESTRO_API_RET_OK;
 } catch (...) { return MILESTRO_API_RET_FAILED; }
 
-int64_t MilestroSkiaReusableTextDrawSnapshotGetRasterBounds(milestro::skia::SlimTextDrawSnapshot* source,
+int64_t MilestroSkiaReusableTextDrawSnapshotGetRasterBounds(milestro::skia::TextLineDrawSnapshot* source,
     uint64_t index, float scale, float phaseX, float phaseY,
     int32_t& left, int32_t& top, int32_t& width, int32_t& height) try {
     SkIRect bounds;
@@ -48,7 +48,7 @@ int64_t MilestroSkiaReusableTextDrawSnapshotGetRasterBounds(milestro::skia::Slim
     return MILESTRO_API_RET_OK;
 } catch (...) { return MILESTRO_API_RET_FAILED; }
 
-int64_t MilestroSkiaReusableTextDrawSnapshotRasterize(milestro::skia::SlimTextDrawSnapshot* source,
+int64_t MilestroSkiaReusableTextDrawSnapshotRasterize(milestro::skia::TextLineDrawSnapshot* source,
     uint64_t index, float scale, float phaseX, float phaseY, uint8_t* pixels, uint64_t capacity) try {
     const auto* layout = source ? source->glyphLayout() : nullptr;
     return layout && index <= std::numeric_limits<size_t>::max() &&
@@ -57,7 +57,7 @@ int64_t MilestroSkiaReusableTextDrawSnapshotRasterize(milestro::skia::SlimTextDr
         ? MILESTRO_API_RET_OK : MILESTRO_API_RET_FAILED;
 } catch (...) { return MILESTRO_API_RET_FAILED; }
 
-int64_t MilestroSkiaGlyphLayoutSnapshotCreateFromText(milestro::skia::SlimTextDrawSnapshot* source,
+int64_t MilestroSkiaGlyphLayoutSnapshotCreateFromText(milestro::skia::TextLineDrawSnapshot* source,
                                                     milestro::skia::GlyphLayoutSnapshot*& ret) try {
     ret = nullptr;
     if (!source) { return MILESTRO_API_RET_FAILED; }

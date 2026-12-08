@@ -4,7 +4,7 @@ using System.Collections.Generic;
 namespace Milestro.RichTextParser
 {
     /// <summary>
-    /// Registry of rich text parser providers. Text boxes select a parser by id; modules
+    /// Registry of rich text parser providers. Text blocks select a parser by id; modules
     /// register an <see cref="IRichTextParserProvider"/> per parser at startup. Registration
     /// replaces any previous provider with the same id and drops its shared instance.
     /// </summary>

@@ -105,14 +105,14 @@ namespace Milestro.Components
 
         internal void UpdateBatches(bool force)
         {
-            var profiling = SlimTextPipelineProfiler.Enabled;
+            var profiling = TextLabelPipelineProfiler.Enabled;
             using var profilerScope = profiling
-                ? SlimTextPipelineProfiler.WorldTextBatchUpdateMarker.Auto()
+                ? TextLabelPipelineProfiler.WorldTextBatchUpdateMarker.Auto()
                 : default;
-            var phaseStart = profiling ? SlimTextPipelineProfiler.Timestamp : 0;
+            var phaseStart = profiling ? TextLabelPipelineProfiler.Timestamp : 0;
             if (profiling)
             {
-                SlimTextPipelineProfiler.WorldTextBatchUpdateCalls++;
+                TextLabelPipelineProfiler.WorldTextBatchUpdateCalls++;
             }
 
             try
@@ -123,8 +123,8 @@ namespace Milestro.Components
             {
                 if (profiling)
                 {
-                    SlimTextPipelineProfiler.WorldTextBatchUpdateMs +=
-                        SlimTextPipelineProfiler.ElapsedMs(phaseStart);
+                    TextLabelPipelineProfiler.WorldTextBatchUpdateMs +=
+                        TextLabelPipelineProfiler.ElapsedMs(phaseStart);
                 }
             }
         }
@@ -175,10 +175,10 @@ namespace Milestro.Components
             scratchObservations.Clear();
             var changed = force || hierarchyDirty || observations.Count != presenters.Count;
             var worldToLocal = transform.worldToLocalMatrix;
-            var profiling = SlimTextPipelineProfiler.Enabled;
-            var observeStart = profiling ? SlimTextPipelineProfiler.Timestamp : 0;
+            var profiling = TextLabelPipelineProfiler.Enabled;
+            var observeStart = profiling ? TextLabelPipelineProfiler.Timestamp : 0;
             using var observeScope = profiling
-                ? SlimTextPipelineProfiler.WorldTextBatchObserveMarker.Auto()
+                ? TextLabelPipelineProfiler.WorldTextBatchObserveMarker.Auto()
                 : default;
             for (var index = 0; index < presenters.Count; ++index)
             {
@@ -224,8 +224,8 @@ namespace Milestro.Components
             }
             if (profiling)
             {
-                SlimTextPipelineProfiler.WorldTextBatchObserveMs +=
-                    SlimTextPipelineProfiler.ElapsedMs(observeStart);
+                TextLabelPipelineProfiler.WorldTextBatchObserveMs +=
+                    TextLabelPipelineProfiler.ElapsedMs(observeStart);
             }
             changedPresenters.Clear();
             if (!changed)
@@ -260,8 +260,8 @@ namespace Milestro.Components
 
         private void RebuildGroups(List<Observation> currentObservations, bool forceRebuild)
         {
-            var profiling = SlimTextPipelineProfiler.Enabled;
-            var stateStart = profiling ? SlimTextPipelineProfiler.Timestamp : 0;
+            var profiling = TextLabelPipelineProfiler.Enabled;
+            var stateStart = profiling ? TextLabelPipelineProfiler.Timestamp : 0;
             var samePresenters = observations.Count == currentObservations.Count;
             if (samePresenters)
             {
@@ -278,7 +278,7 @@ namespace Milestro.Components
             if (!samePresenters)
             {
                 using (profiling
-                           ? SlimTextPipelineProfiler.WorldTextBatchOriginalStateMarker.Auto()
+                           ? TextLabelPipelineProfiler.WorldTextBatchOriginalStateMarker.Auto()
                            : default)
                 {
                     RestoreObservations(observations);
@@ -286,9 +286,9 @@ namespace Milestro.Components
             }
             if (profiling)
             {
-                SlimTextPipelineProfiler.WorldTextBatchOriginalStateMs +=
-                    SlimTextPipelineProfiler.ElapsedMs(stateStart);
-                stateStart = SlimTextPipelineProfiler.Timestamp;
+                TextLabelPipelineProfiler.WorldTextBatchOriginalStateMs +=
+                    TextLabelPipelineProfiler.ElapsedMs(stateStart);
+                stateStart = TextLabelPipelineProfiler.Timestamp;
             }
             foreach (var group in groups.Values)
             {
@@ -365,7 +365,7 @@ namespace Milestro.Components
             }
 
             using (profiling
-                       ? SlimTextPipelineProfiler.WorldTextBatchOriginalStateMarker.Auto()
+                       ? TextLabelPipelineProfiler.WorldTextBatchOriginalStateMarker.Auto()
                        : default)
             {
                 foreach (var observation in currentObservations)
@@ -383,17 +383,17 @@ namespace Milestro.Components
             }
             if (profiling)
             {
-                SlimTextPipelineProfiler.WorldTextBatchOriginalStateMs +=
-                    SlimTextPipelineProfiler.ElapsedMs(stateStart);
+                TextLabelPipelineProfiler.WorldTextBatchOriginalStateMs +=
+                    TextLabelPipelineProfiler.ElapsedMs(stateStart);
             }
         }
 
         private void DisableManagedOriginals(List<Observation> currentObservations)
         {
-            var profiling = SlimTextPipelineProfiler.Enabled;
-            var phaseStart = profiling ? SlimTextPipelineProfiler.Timestamp : 0;
+            var profiling = TextLabelPipelineProfiler.Enabled;
+            var phaseStart = profiling ? TextLabelPipelineProfiler.Timestamp : 0;
             using var profilerScope = profiling
-                ? SlimTextPipelineProfiler.WorldTextBatchOriginalStateMarker.Auto()
+                ? TextLabelPipelineProfiler.WorldTextBatchOriginalStateMarker.Auto()
                 : default;
             foreach (var observation in currentObservations)
             {
@@ -405,8 +405,8 @@ namespace Milestro.Components
             }
             if (profiling)
             {
-                SlimTextPipelineProfiler.WorldTextBatchOriginalStateMs +=
-                    SlimTextPipelineProfiler.ElapsedMs(phaseStart);
+                TextLabelPipelineProfiler.WorldTextBatchOriginalStateMs +=
+                    TextLabelPipelineProfiler.ElapsedMs(phaseStart);
             }
         }
 
@@ -538,14 +538,14 @@ namespace Milestro.Components
 
         private void RebuildMesh(Group group)
         {
-            var profiling = SlimTextPipelineProfiler.Enabled;
+            var profiling = TextLabelPipelineProfiler.Enabled;
             using var profilerScope = profiling
-                ? SlimTextPipelineProfiler.WorldTextBatchMeshMarker.Auto()
+                ? TextLabelPipelineProfiler.WorldTextBatchMeshMarker.Auto()
                 : default;
-            var phaseStart = profiling ? SlimTextPipelineProfiler.Timestamp : 0;
+            var phaseStart = profiling ? TextLabelPipelineProfiler.Timestamp : 0;
             if (profiling)
             {
-                SlimTextPipelineProfiler.WorldTextBatchMeshCalls++;
+                TextLabelPipelineProfiler.WorldTextBatchMeshCalls++;
             }
 
             var mesh = group.Mesh!;
@@ -575,28 +575,28 @@ namespace Milestro.Components
 
             if (profiling)
             {
-                SlimTextPipelineProfiler.WorldTextBatchMeshMs +=
-                    SlimTextPipelineProfiler.ElapsedMs(phaseStart);
+                TextLabelPipelineProfiler.WorldTextBatchMeshMs +=
+                    TextLabelPipelineProfiler.ElapsedMs(phaseStart);
             }
         }
 
         private bool UpdateMeshUvs(Group group)
         {
-            var profiling = SlimTextPipelineProfiler.Enabled;
+            var profiling = TextLabelPipelineProfiler.Enabled;
             using var profilerScope = profiling
-                ? SlimTextPipelineProfiler.WorldTextBatchUvMarker.Auto()
+                ? TextLabelPipelineProfiler.WorldTextBatchUvMarker.Auto()
                 : default;
-            var phaseStart = profiling ? SlimTextPipelineProfiler.Timestamp : 0;
+            var phaseStart = profiling ? TextLabelPipelineProfiler.Timestamp : 0;
             if (profiling)
             {
-                SlimTextPipelineProfiler.WorldTextBatchUvCalls++;
+                TextLabelPipelineProfiler.WorldTextBatchUvCalls++;
             }
 
             var updated = group.Mesh != null && ApplyGroupUvs(group);
             if (profiling)
             {
-                SlimTextPipelineProfiler.WorldTextBatchUvMs +=
-                    SlimTextPipelineProfiler.ElapsedMs(phaseStart);
+                TextLabelPipelineProfiler.WorldTextBatchUvMs +=
+                    TextLabelPipelineProfiler.ElapsedMs(phaseStart);
             }
 
             return updated;

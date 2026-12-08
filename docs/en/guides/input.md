@@ -228,9 +228,9 @@ For `TextInputLineMode.MultiLine`:
 Dedicated gamepad editing is not implemented or device-tested. Support for
 other uGUI controls does not establish support for editing a `TextInput`.
 
-## `TextInput` versus low-level `InputBox`
+## `TextInput` versus low-level `EditableText`
 
-`Milestro.Skia.TextLayout.InputBox` is the low-level native-backed editing
+`Milestro.Skia.TextLayout.EditableText` is the low-level native-backed editing
 model. It is useful when building a custom renderer, not as a scene component.
 It owns:
 
@@ -240,9 +240,9 @@ It owns:
 - soft wrap, overflow, masking, viewport, and caret visibility;
 - metrics and line metrics for custom drawing.
 
-The component manages the `InputBox` lifecycle, viewport, styling, input focus,
+The component manages the `EditableText` lifecycle, viewport, styling, input focus,
 pointer handling, validation, and the Unity events for you. Start with
 `TextInput` unless you are implementing a custom text field.
 
 For the API and caret geometry rules, see the [component reference](../reference/components.md)
-and [InputBox geometry](../reference/layout-engine.md#inputbox-geometry).
+and [EditableText geometry](../reference/layout-engine.md#editable-text-geometry).

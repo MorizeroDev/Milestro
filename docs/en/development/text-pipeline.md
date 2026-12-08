@@ -14,7 +14,7 @@ refreshes consume pending work, while changes during preparation stay queued.
 Disabling or destroying a producer cancels its pending work. World-space and
 standalone producers retain their synchronous update paths.
 
-SlimText retains native glyph positions and metrics so measurement and texture
+TextLabel retains native glyph positions and metrics so measurement and texture
 drawing can consume the same layout. Its compact atlas view is owner-versioned
 and consumed synchronously; published mesh outputs own their buffers.
 Paragraph retains an owned export captured from actual paragraph painting.
@@ -56,7 +56,7 @@ do not measure the full native cache footprint.
 
 ## Glyph meshes and texture presentation
 
-`TextGlyphAtlas` shares Alpha8 pages between supported CanvasSlimText and TextBox
+`TextGlyphAtlas` shares Alpha8 pages between supported TextLabel and TextBlock
 outputs. SkParagraph remains responsible for shaping, fallback, and line breaks.
 Glyph keys include font identity, raster settings, scale, and quantized subpixel
 phase. Depending on the font flags, phases use quarter-pixel steps; baseline

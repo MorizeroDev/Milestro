@@ -97,7 +97,7 @@ namespace Milestro.Tests
         [Test]
         public void RasterViewportKeepsLogicalCoordinatesAndScalesOnlyVisiblePixels()
         {
-            var viewport = TextBoxRenderViewport.Fixed(new Vector2Int(320, 80),
+            var viewport = TextBlockRenderViewport.Fixed(new Vector2Int(320, 80),
                     default,
                     new Vector2(17f, 9f),
                     new Vector2(3f, 2f))

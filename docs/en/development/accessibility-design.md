@@ -4,7 +4,7 @@
 
 Status: implemented by `Milestro.Components.TextInputAccessibility`
 (`apps/unity-plugins/Milestro/Components/TextInputAccessibility.cs`). Tracks
-the gap where `TextBoxAccessibility` publishes static text and link nodes,
+the gap where `TextBlockAccessibility` publishes static text and link nodes,
 while `TextInput` used to publish nothing about its value, selection, caret,
 or editing state.
 
@@ -83,12 +83,12 @@ the host accessibility tree has no text-pattern equivalent.
 `Milestro.Components.TextInputAccessibility` is a uGUI `Selectable` on the same
 GameObject as `TextInput`, compiled behind `#if UNITY_6000_3_OR_NEWER &&
 MILESTRO_UNITY_ACCESSIBILITY` with the same warning-without-module fallback as
-`TextBoxAccessibility`. Its label, announcement templates, and text echo limit
+`TextBlockAccessibility`. Its label, announcement templates, and text echo limit
 are serialized so projects can localize them.
 
 ### Node publication
 
-One `AccessibilityNode` per `TextInput` (no container, unlike TextBox):
+One `AccessibilityNode` per `TextInput` (no container, unlike TextBlock):
 
 - `role`: always `TextField`. A `SearchField` mapping is not implemented.
 - `label`: the serialized label; otherwise the text of a uGUI `Text`
@@ -102,7 +102,7 @@ One `AccessibilityNode` per `TextInput` (no container, unlike TextBox):
 - `hint`: includes the read-only and password hints when applicable.
   Multiline is not represented.
 - `frameGetter`: the input's screen-space rect (same helper style as
-  `GetTextBoxScreenRect`).
+  `GetTextBlockScreenRect`).
 - `allowsDirectInteraction`: true while an editing session is active so touch
   reaches the caret.
 
@@ -118,7 +118,7 @@ The component does not subscribe to `focusChanged`; announcements follow the
 ### Snapshot diffing and announcements
 
 Each frame the component captures a `TextInputAccessibilitySnapshot` from the
-`TextInput` and its `InputBox`:
+`TextInput` and its `EditableText`:
 
 ```
 Text                     | Cursor.Utf16Offset
@@ -162,7 +162,7 @@ rate limiter or per-category coalescing beyond the frame boundary.
 - Caret/selection frame publishing for Braille displays is also bridge
   territory; not covered by the module.
 - `SearchField` roles, multiline hints, and a disabled state are not mapped yet.
-- The label fallback reads only a uGUI `Text` placeholder, not a `TextBox` or
+- The label fallback reads only a uGUI `Text` placeholder, not a `TextBlock` or
   TMP placeholder.
 - Pointer-driven caret placement still produces caret-echo announcements;
   movement-cause filtering needs device validation.

@@ -19,13 +19,13 @@ namespace Milestro.Components.Internal
             background.color = Color.white;
 
             var caption = CreateText("Caption", controlObject, string.Empty, 18f,
-                SlimTextHorizontalAlign.Left, new Color(0.1f, 0.1f, 0.1f));
+                TextLabelHorizontalAlign.Left, new Color(0.1f, 0.1f, 0.1f));
             SetInsets((RectTransform)caption.transform, new Vector2(12f, 0f), new Vector2(-36f, 0f));
             var placeholder = CreateText("Placeholder", controlObject, string.Empty, 18f,
-                SlimTextHorizontalAlign.Left, new Color(0.4f, 0.4f, 0.4f));
+                TextLabelHorizontalAlign.Left, new Color(0.4f, 0.4f, 0.4f));
             SetInsets((RectTransform)placeholder.transform, new Vector2(12f, 0f), new Vector2(-36f, 0f));
             var arrow = CreateText("Arrow", controlObject, "▼", 14f,
-                SlimTextHorizontalAlign.Center, new Color(0.1f, 0.1f, 0.1f));
+                TextLabelHorizontalAlign.Center, new Color(0.1f, 0.1f, 0.1f));
             var arrowRect = (RectTransform)arrow.transform;
             arrowRect.anchorMin = new Vector2(1f, 0f);
             arrowRect.anchorMax = Vector2.one;
@@ -67,10 +67,10 @@ namespace Milestro.Components.Internal
             itemBackground.color = Color.clear;
             itemBackground.raycastTarget = true;
             var itemText = CreateText("Item Text", item, string.Empty, 18f,
-                SlimTextHorizontalAlign.Left, new Color(0.1f, 0.1f, 0.1f));
+                TextLabelHorizontalAlign.Left, new Color(0.1f, 0.1f, 0.1f));
             SetInsets((RectTransform)itemText.transform, new Vector2(12f, 0f), new Vector2(-34f, 0f));
             var checkmark = CreateText("Checkmark", item, "✓", 18f,
-                SlimTextHorizontalAlign.Center, new Color(0.1f, 0.1f, 0.1f));
+                TextLabelHorizontalAlign.Center, new Color(0.1f, 0.1f, 0.1f));
             var checkmarkRect = (RectTransform)checkmark.transform;
             checkmarkRect.anchorMin = new Vector2(1f, 0f);
             checkmarkRect.anchorMax = Vector2.one;
@@ -118,18 +118,18 @@ namespace Milestro.Components.Internal
             return dropdown;
         }
 
-        private static CanvasSlimText CreateText(
+        private static TextLabel CreateText(
             string name,
             Transform parent,
             string content,
             float fontSize,
-            SlimTextHorizontalAlign alignment,
+            TextLabelHorizontalAlign alignment,
             Color color)
         {
             var rect = CreateRect(name, parent);
             rect.gameObject.AddComponent<RawImage>();
-            rect.gameObject.AddComponent<SlimTextRenderTextureProducer>();
-            var text = rect.gameObject.AddComponent<CanvasSlimText>();
+            rect.gameObject.AddComponent<TextLabelRenderTextureProducer>();
+            var text = rect.gameObject.AddComponent<TextLabel>();
             text.Configure(content, fontSize, alignment, color);
             return text;
         }

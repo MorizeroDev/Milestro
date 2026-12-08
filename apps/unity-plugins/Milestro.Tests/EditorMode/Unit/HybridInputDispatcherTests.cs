@@ -330,7 +330,7 @@ namespace Milestro.Tests
                 Assert.That(registration.AcquireFocus(), Is.True);
 
                 var input = inputObject.AddComponent<TextInput>();
-                InvokeRecreateInputBox(input);
+                InvokeRecreateEditableText(input);
                 SetTextInputPrivateField(input, "inputRegistration", registration);
                 calls.Clear();
 
@@ -483,8 +483,8 @@ namespace Milestro.Tests
                 new[] { HybridInputEvent.KeyState(KeyCode.Z, true, 2d) },
                 Array.Empty<KeyCode>());
 
-            Assert.That(InputBoxShortcutUtil.IsUndoDown(undoFrame), Is.True);
-            Assert.That(InputBoxShortcutUtil.IsUndoDown(edgeWithoutModifier), Is.False);
+            Assert.That(TextInputShortcutUtil.IsUndoDown(undoFrame), Is.True);
+            Assert.That(TextInputShortcutUtil.IsUndoDown(edgeWithoutModifier), Is.False);
         }
 
         [Test]
@@ -1336,12 +1336,12 @@ namespace Milestro.Tests
             {
                 using var selection = new SelectionFixture();
                 var input = inputObject.AddComponent<TextInput>();
-                InvokeRecreateInputBox(input);
+                InvokeRecreateEditableText(input);
                 input.SetTextWithoutNotify("committed");
-                var inputBox = GetNativeInputBox(input);
-                inputBox.SetFocused(true);
-                inputBox.SetCaretVisible(true);
-                Assert.That(inputBox.SetComposition("preedit"), Is.True);
+                var editableText = GetNativeEditableText(input);
+                editableText.SetFocused(true);
+                editableText.SetCaretVisible(true);
+                Assert.That(editableText.SetComposition("preedit"), Is.True);
                 SetTextInputPrivateField(input, "compositionActive", true);
                 SetTextInputPrivateField(input, "lastCompositionText", "preedit");
                 SetTextInputPrivateField(input, "caretVisible", true);
@@ -1366,17 +1366,17 @@ namespace Milestro.Tests
                     resetSawUnfocused = !registration.IsFocused;
                     InvokeTextInputReset(input, reason);
                     resetCommitted = true;
-                    resetStateCleared = IsTextInputResetStateCleared(input, inputBox);
+                    resetStateCleared = IsTextInputResetStateCleared(input, editableText);
                 };
                 sink.OnEndEditCallback = _ =>
                 {
                     endSawCommittedReset = resetCommitted;
-                    endStateCleared = IsTextInputResetStateCleared(input, inputBox);
+                    endStateCleared = IsTextInputResetStateCleared(input, editableText);
                 };
                 sink.OnFocusLostCallback = () =>
                 {
                     lostSawCommittedReset = resetCommitted;
-                    lostStateCleared = IsTextInputResetStateCleared(input, inputBox);
+                    lostStateCleared = IsTextInputResetStateCleared(input, editableText);
                 };
                 sink.OnFocusGainedCallback = () =>
                 {
@@ -2407,7 +2407,7 @@ namespace Milestro.Tests
                 {
                     var input = owner.AddComponent<TextInput>();
                     input.lineMode = testCase.LineMode;
-                    InvokeRecreateInputBox(input);
+                    InvokeRecreateEditableText(input);
                     var payloads = new List<string>();
                     var callbackTexts = new List<string>();
                     var callbackNativeTexts = new List<string>();
@@ -2415,13 +2415,13 @@ namespace Milestro.Tests
                     {
                         payloads.Add(value);
                         callbackTexts.Add(input.Text);
-                        callbackNativeTexts.Add(GetNativeInputBox(input).Text);
+                        callbackNativeTexts.Add(GetNativeEditableText(input).Text);
                     });
 
                     input.Text = testCase.Input;
                     input.Text = testCase.Expected;
 
-                    Assert.That(GetNativeInputBox(input).Text, Is.EqualTo(testCase.Expected));
+                    Assert.That(GetNativeEditableText(input).Text, Is.EqualTo(testCase.Expected));
                     Assert.That(input.Text, Is.EqualTo(testCase.Expected));
                     Assert.That(payloads, Is.EqualTo(new[] { testCase.Expected }));
                     Assert.That(callbackTexts, Is.EqualTo(payloads));
@@ -2436,7 +2436,7 @@ namespace Milestro.Tests
         }
 
         [Test]
-        public void RecreateInputBoxReadBackCommitsSilently()
+        public void RecreateEditableTextReadBackCommitsSilently()
         {
             var owner = new GameObject("text-input", typeof(RectTransform));
             owner.SetActive(false);
@@ -2448,10 +2448,10 @@ namespace Milestro.Tests
                 var payloads = new List<string>();
                 input.onValueChanged.AddListener(payloads.Add);
 
-                InvokeRecreateInputBox(input);
-                InvokeRecreateInputBox(input);
+                InvokeRecreateEditableText(input);
+                InvokeRecreateEditableText(input);
 
-                Assert.That(GetNativeInputBox(input).Text, Is.EqualTo("a\nb"));
+                Assert.That(GetNativeEditableText(input).Text, Is.EqualTo("a\nb"));
                 Assert.That(input.Text, Is.EqualTo("a\nb"));
                 Assert.That(payloads, Is.Empty);
             }
@@ -2883,18 +2883,18 @@ namespace Milestro.Tests
                 frame.PressedKeys.ToArray());
         }
 
-        private static void InvokeRecreateInputBox(TextInput input)
+        private static void InvokeRecreateEditableText(TextInput input)
         {
             typeof(TextInput).GetField("rectTransformCache", BindingFlags.Instance | BindingFlags.NonPublic)!
                 .SetValue(input, input.GetComponent<RectTransform>());
-            typeof(TextInput).GetMethod("RecreateInputBox", BindingFlags.Instance | BindingFlags.NonPublic)!
+            typeof(TextInput).GetMethod("RecreateEditableText", BindingFlags.Instance | BindingFlags.NonPublic)!
                 .Invoke(input, null);
         }
 
-        private static InputBox GetNativeInputBox(TextInput input)
+        private static EditableText GetNativeEditableText(TextInput input)
         {
-            return (InputBox)typeof(TextInput)
-                .GetField("inputBox", BindingFlags.Instance | BindingFlags.NonPublic)!
+            return (EditableText)typeof(TextInput)
+                .GetField("editableText", BindingFlags.Instance | BindingFlags.NonPublic)!
                 .GetValue(input)!;
         }
 
@@ -2922,14 +2922,14 @@ namespace Milestro.Tests
                 .GetValue(input)!;
         }
 
-        private static bool IsTextInputResetStateCleared(TextInput input, InputBox inputBox)
+        private static bool IsTextInputResetStateCleared(TextInput input, EditableText editableText)
         {
             return !GetTextInputPrivateField<bool>(input, "compositionActive") &&
                    GetTextInputPrivateField<string>(input, "lastCompositionText").Length == 0 &&
                    !GetTextInputPrivateField<bool>(input, "caretVisible") &&
-                   !inputBox.Focused &&
-                   !inputBox.Selection.HasSelection &&
-                   !inputBox.ClearComposition();
+                   !editableText.Focused &&
+                   !editableText.Selection.HasSelection &&
+                   !editableText.ClearComposition();
         }
 
         private static void SetSerializedText(TextInput input, string value)

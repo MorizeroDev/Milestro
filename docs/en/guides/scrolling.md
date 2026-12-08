@@ -5,9 +5,9 @@
 Milestro text can scroll its own render-texture viewport. This is separate from
 a Unity `ScrollRect` moving a content RectTransform.
 
-## Scroll a TextBox
+## Scroll a TextBlock
 
-1. Give the `TextBox` a fixed `RectTransform` size.
+1. Give the `TextBlock` a fixed `RectTransform` size.
 2. Set `textOverflow` to `Overflow` when you want a scrollable content range.
 3. Keep `wrapMode` as needed for the content.
 
@@ -16,42 +16,42 @@ using Milestro.Components.Internal;
 using Milestro.Model;
 using UnityEngine;
 
-var producer = textBox.GetComponent<TextBoxRenderTextureProducer>();
+var producer = textBlock.GetComponent<TextBlockRenderTextureProducer>();
 producer.textOverflow = TextOverflow.Overflow;
-producer.wrapMode = TextBoxWrapMode.Wrap;
+producer.wrapMode = TextBlockWrapMode.Wrap;
 ```
 
-Mouse-wheel and trackpad input scrolls the text viewport. The `TextBox`
+Mouse-wheel and trackpad input scrolls the text viewport. The `TextBlock`
 inspector exposes wheel step, smooth scrolling, tween duration, and the
 `Scroll Elastic` settings group.
 
 Read or change the normalized position from code:
 
 ```csharp
-Vector2 position = textBox.GetScrollPercent();
-textBox.ScrollToPercent(new Vector2(0f, 1f), animated: true);
+Vector2 position = textBlock.GetScrollPercent();
+textBlock.ScrollToPercent(new Vector2(0f, 1f), animated: true);
 
-float vertical = textBox.GetScrollPercentY();
-textBox.ScrollToPercentY(vertical, animated: false);
+float vertical = textBlock.GetScrollPercentY();
+textBlock.ScrollToPercentY(vertical, animated: false);
 ```
 
-`TryGetScrollState(out TextBoxScrollState state)` returns the current logical
+`TryGetScrollState(out TextScrollState state)` returns the current logical
 scroll offset, viewport size, and content size.
 
 ## Jump to an element id
 
 The built-in rich-text parser records `id` attributes on rendered elements. A
-query returns both unscrolled content bounds and current TextBox-local canvas
+query returns both unscrolled content bounds and current TextBlock-local canvas
 bounds:
 
 ```csharp
-if (textBox.TryGetElementGeometryById("chapter", out var element) &&
-    textBox.TryGetScrollState(out var state))
+if (textBlock.TryGetElementGeometryById("chapter", out var element) &&
+    textBlock.TryGetScrollState(out var state))
 {
     float maxScrollY = state.ContentHeight - state.ViewportHeight;
     if (maxScrollY > 0f)
     {
-        textBox.ScrollToPercentY(element.ContentRect.y / maxScrollY);
+        textBlock.ScrollToPercentY(element.ContentRect.y / maxScrollY);
     }
 }
 ```
@@ -63,9 +63,9 @@ For example, the target can be an empty paragraph:
 ```
 
 `ContentRect` has a top-left origin with y pointing down and uses the same units
-as `TextBoxScrollState`. It remains stable as the viewport scrolls. In
+as `TextScrollState`. It remains stable as the viewport scrolls. In
 `vertical-rl`, use `ContentRect.x` as the horizontal content position.
-`CanvasRect` is in the TextBox `RectTransform`'s local coordinates with y
+`CanvasRect` is in the TextBlock `RectTransform`'s local coordinates with y
 pointing up; it includes the current scroll offset and is not clipped to the
 viewport. Empty elements return zero-size rects at their laid-out text position.
 If an id is repeated, the query returns the first element in document order.
@@ -75,9 +75,9 @@ lookup; it does not trigger navigation or provide CSS selectors or stylesheets.
 
 ## Scrollbar binding
 
-Add **Milestro** → **Text Box Scrollbar** to a GameObject and assign either:
+Add **Milestro** → **Text Scrollbar** to a GameObject and assign either:
 
-- one `TextBox` target, or
+- one `TextBlock` target, or
 - one `TextInput` target.
 
 Do not assign both. Then assign a horizontal and/or vertical Unity `Scrollbar`.
@@ -137,7 +137,7 @@ that distinction matters.
 
 ## Elastic overscroll
 
-`TextBox`, `TextInput`, and `MilestroScrollRect` each have a serialized
+`TextBlock`, `TextInput`, and `MilestroScrollRect` each have a serialized
 `scrollElastic` group:
 
 | Setting | Default | Meaning |

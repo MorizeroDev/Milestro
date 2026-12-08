@@ -2,22 +2,22 @@
 
 [English](text.md) | [简体中文](../../zh/guides/text.md)
 
-This page is the feature guide for paragraph text. It covers `TextBox`,
-`TextBoxRenderTextureProducer`, fonts, rich-text markup, and text spacing.
+This page is the feature guide for paragraph text. It covers `TextBlock`,
+`TextBlockRenderTextureProducer`, fonts, rich-text markup, and text spacing.
 
 ## Choose the right component
 
 | Need | Component |
 | --- | --- |
-| Wrapped paragraphs, scrolling, links, Ruby, rich text | `TextBox` + `TextBoxRenderTextureProducer` |
-| Cheap single-line UI label | `CanvasSlimText` |
-| Cheap single-line world-space label | `WorldSpaceSlimText` |
+| Wrapped paragraphs, scrolling, links, Ruby, rich text | `TextBlock` + `TextBlockRenderTextureProducer` |
+| Cheap single-line UI label | `TextLabel` |
+| Cheap single-line world-space label | `WorldSpaceTextLabel` |
 | Editable field | `TextInput` |
 | Low-level paragraph construction | `ParagraphBuilder` + `Paragraph` |
 
-`TextBox` is a uGUI `Graphic` that normally presents a render texture. The producer
-owns the text and its style. `CanvasSlimText` and `WorldSpaceSlimText` are
-different components, not modes of `TextBox`. See [SlimText](slim-text.md).
+`TextBlock` is a uGUI `Graphic` that normally presents a render texture. The producer
+owns the text and its style. `TextLabel` and `WorldSpaceTextLabel` are
+different components, not modes of `TextBlock`. See [TextLabel](text-label.md).
 
 ## Updating text
 
@@ -30,7 +30,7 @@ later, so this call does not guarantee that the new text is already on screen.
 
 Texture rendering is the default. Some Canvas text can use experimental glyph
 meshes. Unsupported effects such as shadows, color emoji, or fading the whole
-Graphic switch the entire text box to textures, usually still sharing a texture
+Graphic switch the entire text block to textures, usually still sharing a texture
 atlas. See the [rendering reference](../reference/rendering.md#experimental-glyph-meshes)
 for the full conditions and configuration.
 
@@ -48,9 +48,9 @@ This separation is intentional. For example, changing `wrapMode` changes line
 breaking, while changing `paragraphStyle.textAlign` changes how the resulting
 lines are aligned inside the paragraph.
 
-`TextBox.color` sets the source text color, matching CSS `color` and TMPro.
+`TextBlock.color` sets the source text color, matching CSS `color` and TMPro.
 The preferred producer property is `producer.textStyle.textColor`. To multiply
-the rendered output by a uGUI tint, set `((Graphic)textBox).color` instead;
+the rendered output by a uGUI tint, set `((Graphic)textBlock).color` instead;
 vertex gradients multiply that tint independently of the source text color.
 
 ## Set text and basic style
@@ -60,7 +60,7 @@ using Milestro.Components.Internal;
 using Milestro.Model;
 using UnityEngine;
 
-var producer = textBox.GetComponent<TextBoxRenderTextureProducer>();
+var producer = textBlock.GetComponent<TextBlockRenderTextureProducer>();
 
 producer.content = "Milestro renders paragraphs with Skia.";
 producer.textStyle.size = 40f;
@@ -68,7 +68,7 @@ producer.textStyle.textColor = Color.black;
 producer.textStyle.fontFamilies = new[] { "Inter", "sans-serif" };
 producer.textStyle.weight = FontWeight.Medium;
 producer.paragraphStyle.textAlign = TextAlign.Start;
-producer.wrapMode = TextBoxWrapMode.Wrap;
+producer.wrapMode = TextBlockWrapMode.Wrap;
 producer.textOverflow = TextOverflow.Clip;
 ```
 
@@ -149,14 +149,14 @@ Markdown module; `tmpro` selects the TMPro syntax module.
 Rich-text parsing is disabled by default. Pick a parser in the **Rich Text
 Parser** dropdown in the Inspector, or set
 `producer.richTextParserId = XmlRichTextParser.Id`, to parse
-`TextBoxRenderTextureProducer.content` as XML-like markup (the built-in
+`TextBlockRenderTextureProducer.content` as XML-like markup (the built-in
 `milestro_rich_text` parser, shown as "Milestro Rich Text"). When no parser is
 selected, `<` and `&` have no special meaning and the content is rendered
 literally. For differences in features and syntax, see the
 [rich-text comparison](coming-from-tmpro.md#rich-text-comparison). This parser
 implements the XML-like markup documented below, rather than a full HTML engine.
 
-Parsers are plugins selected by id per text box. Modules implement
+Parsers are plugins selected by id per text block. Modules implement
 `IRichTextParserProvider` (id, display name, parser factory) and register it
 with `RichTextParserService.Register(provider)`. Ids match
 `[A-Za-z_][A-Za-z0-9_-]*` and live in serialized data, so never rename a
@@ -276,7 +276,7 @@ using the usual CSS expansion order. All block margins must be non-negative;
 vertical layouts also accept `vw` and `vh`. In horizontal layout, left and right margins
 inset every line while top and bottom margins add block spacing. In `vertical-rl`,
 top and bottom margins inset the column while right and left margins add spacing
-before and after the block. These margins are not the same as the `TextBox` margin
+before and after the block. These margins are not the same as the `TextBlock` margin
 around the whole viewport.
 
 The `em` unit resolves against the paragraph's inherited font size. A negative
@@ -354,10 +354,10 @@ application string. The box is atomic for wrapping and occupies one character
 inside `<ruby>`.
 
 Milestro only reports geometry; placing and animating the visual is up to the
-application. Query the laid-out boxes from the `TextBox`:
+application. Query the laid-out boxes from the `TextBlock`:
 
 ```csharp
-if (textBox.TryGetPlaceholderGeometrySnapshot(out var snapshot))
+if (textBlock.TryGetPlaceholderGeometrySnapshot(out var snapshot))
 {
     foreach (var item in snapshot.Geometry)
     {
@@ -380,17 +380,17 @@ Re-read the snapshot when `ContentVersion` or `Generation` changes.
 ```
 
 `<img>` requires a non-empty `src` and draws through a child uGUI overlay on the
-TextBox. The overlay follows scrolling, scaling, horizontal or vertical layout,
+TextBlock. The overlay follows scrolling, scaling, horizontal or vertical layout,
 and parent masks, and does not intercept raycasts by default. Migrate legacy
 placeholder-only `<img>` tags without `src` to `<placeholder>`.
 
 Plain sources go to `ImageResources.Providers.DefaultProvider`; `scheme://`
 selects a registered provider. `file://` and `data:image/...` are built in.
 For Addressables and other sources, implement `IImageResourceProvider` and
-register it with `ImageResources.Providers.Register`. Providers own cross-TextBox
-caching and their underlying resources; each TextBox holds leases and releases
+register it with `ImageResources.Providers.Register`. Providers own cross-TextBlock
+caching and their underlying resources; each TextBlock holds leases and releases
 them when content changes or the producer is disabled or destroyed. Call
-`textBox.RefreshInlineImages()` to retry existing content after changing providers.
+`textBlock.RefreshInlineImages()` to retry existing content after changing providers.
 
 Image dimensions accept positive `px`/`em`, and margins accept one to four
 nonnegative values. CSS dimensions override tag attributes. If only one dimension
@@ -422,10 +422,10 @@ a `<placeholder/>` placeholder, paragraph, text range, or empty anchor:
 <placeholder id="icon" width="24" height="24" key="coin-icon"/>.</p>
 ```
 
-After layout, query an element with `TextBox.TryGetElementGeometryById`:
+After layout, query an element with `TextBlock.TryGetElementGeometryById`:
 
 ```csharp
-if (textBox.TryGetElementGeometryById("icon", out var element))
+if (textBlock.TryGetElementGeometryById("icon", out var element))
 {
     Debug.Log(element.ContentRect);
     Debug.Log(element.CanvasRect);
@@ -433,9 +433,9 @@ if (textBox.TryGetElementGeometryById("icon", out var element))
 ```
 
 `ContentRect` uses unscrolled content coordinates with a top-left origin and
-y pointing down, in the same units as `TextBoxScrollState`. Read its y position
+y pointing down, in the same units as `TextScrollState`. Read its y position
 for horizontal text or x position in `vertical-rl`.
-`CanvasRect` uses TextBox RectTransform local coordinates with y pointing up;
+`CanvasRect` uses TextBlock RectTransform local coordinates with y pointing up;
 it includes the current scroll offset and is not clipped to the viewport.
 Empty elements return zero-size rects at their text position. Repeated IDs
 resolve to the first element in document order. The query returns `false` if
@@ -538,7 +538,7 @@ For your own markup format, see [custom rich-text parsers](../development/rich-t
 
 ## Vertical writing
 
-`TextBox` supports vertical right-to-left writing (`vertical-rl`) for CJK
+`TextBlock` supports vertical right-to-left writing (`vertical-rl`) for CJK
 titles, labels, and multi-paragraph bodies:
 
 ```csharp
@@ -600,8 +600,8 @@ it per block or per span:
 
 Current limits:
 
-- Use a Canvas `TextBox` with fixed height. Fixed rectangles and content-sized
-  widths are supported; auto height is not. `TextInput` editing, SlimText, and
+- Use a Canvas `TextBlock` with fixed height. Fixed rectangles and content-sized
+  widths are supported; auto height is not. `TextInput` editing, TextLabel, and
   the world-space components stay horizontal.
 - The base direction stays LTR; RTL content is not supported. `textAlign`
   supports `Start`, `End`, `Center`, and `Justify`; `Left` and `Right` fall

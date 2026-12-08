@@ -3,7 +3,7 @@
 
 #include "Font.h"
 #include "GlyphLayoutSnapshot.h"
-#include "SlimTextDrawSnapshot.h"
+#include "TextLineDrawSnapshot.h"
 #include <include/core/SkColor.h>
 #include <include/core/SkFont.h>
 #include <include/core/SkPaint.h>
@@ -12,7 +12,7 @@
 
 namespace milestro::skia {
 
-class MILESTRO_API ReusableTextDrawSnapshot final : public SlimTextDrawSnapshot {
+class MILESTRO_API ReusableTextDrawSnapshot final : public TextLineDrawSnapshot {
 public:
     ReusableTextDrawSnapshot(const Font& sourceFont, size_t capacity, SkColor color)
         : font(sourceFont.unwrap()), fallback(sourceFont.fallbackContext()), capacity(capacity),
@@ -35,7 +35,7 @@ public:
         return true;
     }
 
-    bool copyTextFrom(const SlimTextDrawSnapshot& source) override {
+    bool copyTextFrom(const TextLineDrawSnapshot& source) override {
         if (&source == this) { return true; }
         const size_t size = source.textSize();
         if (size > capacity || (source.textData() == nullptr && size > 0)) { return false; }

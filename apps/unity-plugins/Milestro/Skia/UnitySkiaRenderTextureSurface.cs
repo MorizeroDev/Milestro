@@ -264,7 +264,7 @@ namespace Milestro.Skia
             }
         }
 
-        private sealed unsafe class SlimTextRenderSlot : IDisposable
+        private sealed unsafe class TextLabelRenderSlot : IDisposable
         {
             private bool disposed;
 
@@ -273,7 +273,7 @@ namespace Milestro.Skia
             public readonly IntPtr CommandsPtr;
             public readonly PendingRenderEvent PendingEvent;
 
-            public SlimTextRenderSlot(ReusableTextDrawSnapshot snapshot, int slotIndex)
+            public TextLabelRenderSlot(ReusableTextDrawSnapshot snapshot, int slotIndex)
             {
                 Snapshot = snapshot ?? throw new ArgumentNullException(nameof(snapshot));
                 SubmissionPtr = Marshal.AllocHGlobal(sizeof(RenderSubmissionPayload));
@@ -300,7 +300,7 @@ namespace Milestro.Skia
             {
                 ThrowIfDisposed();
                 var command = (DrawCommandPayload*)CommandsPtr;
-                command->Kind = (int)UnitySkiaRenderCommandList.CommandKind.SlimText;
+                command->Kind = (int)UnitySkiaRenderCommandList.CommandKind.TextLine;
                 command->Resource = Snapshot.NativePtr;
                 command->X = baseline.x;
                 command->Y = baseline.y;
@@ -346,19 +346,19 @@ namespace Milestro.Skia
             {
                 if (disposed)
                 {
-                    throw new ObjectDisposedException(nameof(SlimTextRenderSlot));
+                    throw new ObjectDisposedException(nameof(TextLabelRenderSlot));
                 }
             }
         }
 
-        internal sealed class SlimTextNoAllocSubmission : IDisposable
+        internal sealed class TextLabelNoAllocSubmission : IDisposable
         {
             private readonly ReusableTextDrawSnapshot stagingSnapshot;
-            private readonly SlimTextRenderSlot[] slots;
+            private readonly TextLabelRenderSlot[] slots;
             private bool retired;
             private bool disposed;
 
-            public SlimTextNoAllocSubmission(Font font, int capacity, Color32 color, int slotCount = 3)
+            public TextLabelNoAllocSubmission(Font font, int capacity, Color32 color, int slotCount = 3)
             {
                 if (font == null)
                 {
@@ -373,10 +373,10 @@ namespace Milestro.Skia
                 slotCount = Math.Max(2, slotCount);
                 Capacity = capacity;
                 stagingSnapshot = new ReusableTextDrawSnapshot(font, capacity, color);
-                slots = new SlimTextRenderSlot[slotCount];
+                slots = new TextLabelRenderSlot[slotCount];
                 for (var i = 0; i < slots.Length; ++i)
                 {
-                    slots[i] = new SlimTextRenderSlot(new ReusableTextDrawSnapshot(font, capacity, color), i);
+                    slots[i] = new TextLabelRenderSlot(new ReusableTextDrawSnapshot(font, capacity, color), i);
                 }
 
                 EnsurePendingEventCapacity(slotCount);
@@ -392,7 +392,7 @@ namespace Milestro.Skia
                 stagingSnapshot.UpdateText(buffer, offset, length);
             }
 
-            internal void CopyTextFrom(SlimTextNoAllocSubmission source)
+            internal void CopyTextFrom(TextLabelNoAllocSubmission source)
             {
                 ThrowIfDisposed();
                 if (source == null)
@@ -426,7 +426,7 @@ namespace Milestro.Skia
                 return true;
             }
 
-            private SlimTextRenderSlot? TryAcquireSlot()
+            private TextLabelRenderSlot? TryAcquireSlot()
             {
                 for (var i = 0; i < slots.Length; ++i)
                 {
@@ -525,7 +525,7 @@ namespace Milestro.Skia
             {
                 if (disposed)
                 {
-                    throw new ObjectDisposedException(nameof(SlimTextNoAllocSubmission));
+                    throw new ObjectDisposedException(nameof(TextLabelNoAllocSubmission));
                 }
             }
         }
@@ -895,11 +895,11 @@ namespace Milestro.Skia
 
         public bool TrySubmit(UnitySkiaRenderCommandList commands, bool? clearBeforeDraw = null)
         {
-            var profiling = SlimTextPipelineProfiler.Enabled;
-            var phaseStart = profiling ? SlimTextPipelineProfiler.Timestamp : 0;
+            var profiling = TextLabelPipelineProfiler.Enabled;
+            var phaseStart = profiling ? TextLabelPipelineProfiler.Timestamp : 0;
             if (profiling)
             {
-                SlimTextPipelineProfiler.SubmitCalls++;
+                TextLabelPipelineProfiler.SubmitCalls++;
             }
 
             ThrowIfDisposed();
@@ -950,8 +950,8 @@ namespace Milestro.Skia
             var enqueued = false;
             if (profiling)
             {
-                SlimTextPipelineProfiler.SubmitPrepareMs += SlimTextPipelineProfiler.ElapsedMs(phaseStart);
-                phaseStart = SlimTextPipelineProfiler.Timestamp;
+                TextLabelPipelineProfiler.SubmitPrepareMs += TextLabelPipelineProfiler.ElapsedMs(phaseStart);
+                phaseStart = TextLabelPipelineProfiler.Timestamp;
             }
 
             try
@@ -959,8 +959,8 @@ namespace Milestro.Skia
                 commandsPtr = MarshalCommands(commands, out resources, out ownedResources, out nativeOwnedResources);
                 if (profiling)
                 {
-                    SlimTextPipelineProfiler.SubmitMarshalMs += SlimTextPipelineProfiler.ElapsedMs(phaseStart);
-                    phaseStart = SlimTextPipelineProfiler.Timestamp;
+                    TextLabelPipelineProfiler.SubmitMarshalMs += TextLabelPipelineProfiler.ElapsedMs(phaseStart);
+                    phaseStart = TextLabelPipelineProfiler.Timestamp;
                 }
 
                 var submission = new RenderSubmissionPayload
@@ -994,7 +994,7 @@ namespace Milestro.Skia
                     secondRenderEventId);
                 if (profiling)
                 {
-                    SlimTextPipelineProfiler.SubmitEnqueueMs += SlimTextPipelineProfiler.ElapsedMs(phaseStart);
+                    TextLabelPipelineProfiler.SubmitEnqueueMs += TextLabelPipelineProfiler.ElapsedMs(phaseStart);
                 }
             }
             catch (RetryableNativeException)
@@ -1033,7 +1033,7 @@ namespace Milestro.Skia
             return true;
         }
 
-        internal bool TrySubmitSlimTextNoAlloc(SlimTextNoAllocSubmission submission,
+        internal bool TrySubmitTextLabelNoAlloc(TextLabelNoAllocSubmission submission,
             Vector2 baseline,
             bool drawText,
             bool? clearBeforeDraw = null)
@@ -1152,24 +1152,24 @@ namespace Milestro.Skia
                         keepAlive = null;
                         nativeOwnedList.Add(new NativeOwnedResource(resource, ownership));
                     }
-                    else if (command.SnapshotInputBox)
+                    else if (command.SnapshotEditableText)
                     {
-                        if (!(command.KeepAlive is TextLayout.InputBox inputBox))
+                        if (!(command.KeepAlive is TextLayout.EditableText editableText))
                         {
-                            throw new InvalidOperationException("Milestro InputBox draw command is missing its editor model.");
+                            throw new InvalidOperationException("Milestro EditableText draw command is missing its editor model.");
                         }
 
-                        var snapshot = inputBox.CreateDrawSnapshot();
+                        var snapshot = editableText.CreateDrawSnapshot();
                         resource = snapshot.DetachNativePtr();
-                        ownership = UnitySkiaRenderCommandList.ResourceOwnership.InputBoxSnapshot;
+                        ownership = UnitySkiaRenderCommandList.ResourceOwnership.EditableTextSnapshot;
                         keepAlive = null;
                         nativeOwnedList.Add(new NativeOwnedResource(resource, ownership));
                     }
-                    else if (command.SnapshotSlimText)
+                    else if (command.SnapshotTextLine)
                     {
                         if (!(command.KeepAlive is Font font))
                         {
-                            throw new InvalidOperationException("Milestro slim text draw command is missing its font.");
+                            throw new InvalidOperationException("Milestro text line draw command is missing its font.");
                         }
 
                         var snapshot = new TextDrawSnapshot(font, command.Text, command.Color);
@@ -1275,8 +1275,8 @@ namespace Milestro.Skia
                     case UnitySkiaRenderCommandList.ResourceOwnership.Paragraph:
                         ExitCodeUtil.ThrowIfFailed(BindingC.SkiaTextlayoutParagraphDestroy(out ptr));
                         break;
-                    case UnitySkiaRenderCommandList.ResourceOwnership.InputBoxSnapshot:
-                        ExitCodeUtil.ThrowIfFailed(BindingC.SkiaTextlayoutInputBoxDrawSnapshotDestroy(ref ptr));
+                    case UnitySkiaRenderCommandList.ResourceOwnership.EditableTextSnapshot:
+                        ExitCodeUtil.ThrowIfFailed(BindingC.SkiaTextlayoutEditableTextDrawSnapshotDestroy(ref ptr));
                         break;
                 }
             }

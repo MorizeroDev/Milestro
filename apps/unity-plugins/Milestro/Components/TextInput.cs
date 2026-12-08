@@ -30,7 +30,7 @@ namespace Milestro.Components
         IScrollHandler,
         ISelectHandler,
         IDeselectHandler,
-        ITextBoxScrollTarget
+        ITextScrollTarget
     {
         private const char ReplacementCharacter = '\ufffd';
         private const float DefaultScrollWheelStepPixels = 48f;
@@ -135,7 +135,7 @@ namespace Milestro.Components
         [NonSerialized] private RectTransform rectTransformCache;
         [NonSerialized] private ManagedRenderTextureSurface? surface;
         [NonSerialized] private readonly Vector3[] screenSpaceWorldCorners = new Vector3[4];
-        [NonSerialized] private InputBox? inputBox;
+        [NonSerialized] private EditableText? editableText;
         [NonSerialized] private HybridInputDispatcher.HybridInputSinkRegistration? inputRegistration;
         [NonSerialized] private InputSink? inputSink;
         [NonSerialized] private readonly TextInputFrameState inputFrameState = new TextInputFrameState();
@@ -199,7 +199,7 @@ namespace Milestro.Components
 
         public void Blur() => EndEditingFromAccessibility();
 
-        internal InputBox? AccessibilityInputBox => inputBox;
+        internal EditableText? AccessibilityEditableText => editableText;
 
         internal bool CompositionIsActive => compositionActive;
 
@@ -255,16 +255,16 @@ namespace Milestro.Components
             }
             managedCanonical = validatedText;
             if (string.Equals(m_text, managedCanonical, StringComparison.Ordinal) &&
-                (inputBox == null || string.Equals(inputBox.Text, managedCanonical, StringComparison.Ordinal)))
+                (editableText == null || string.Equals(editableText.Text, managedCanonical, StringComparison.Ordinal)))
             {
                 return;
             }
 
             var canonical = managedCanonical;
-            if (inputBox != null)
+            if (editableText != null)
             {
-                inputBox.Text = managedCanonical;
-                canonical = inputBox.Text;
+                editableText.Text = managedCanonical;
+                canonical = editableText.Text;
             }
 
             if (string.Equals(m_text, canonical, StringComparison.Ordinal))
@@ -341,7 +341,7 @@ namespace Milestro.Components
                 }
 
                 m_selectionColor = value;
-                inputBox?.SetSelectionColor(m_selectionColor);
+                editableText?.SetSelectionColor(m_selectionColor);
                 paintDirty = true;
             }
         }
@@ -390,7 +390,7 @@ namespace Milestro.Components
                 ResetKeyRepeatState();
                 UpdatePlaceholder();
                 CancelScrollTweens();
-                inputBox?.SetSoftWrap(EffectiveSoftWrap());
+                editableText?.SetSoftWrap(EffectiveSoftWrap());
                 styleDirty = true;
                 layoutDirty = true;
                 paintDirty = true;
@@ -409,7 +409,7 @@ namespace Milestro.Components
 
                 m_wrapMode = m_lineMode == TextInputLineMode.SingleLine ? TextInputWrapMode.NoWrap : value;
                 CancelScrollTweens();
-                inputBox?.SetSoftWrap(EffectiveSoftWrap());
+                editableText?.SetSoftWrap(EffectiveSoftWrap());
                 layoutDirty = true;
                 paintDirty = true;
             }
@@ -426,7 +426,7 @@ namespace Milestro.Components
                 }
 
                 m_textOverflow = value;
-                inputBox?.SetTextOverflow(m_textOverflow);
+                editableText?.SetTextOverflow(m_textOverflow);
                 layoutDirty = true;
                 paintDirty = true;
             }
@@ -444,7 +444,7 @@ namespace Milestro.Components
                 }
 
                 m_ellipsisString = next;
-                inputBox?.SetEllipsis(m_ellipsisString);
+                editableText?.SetEllipsis(m_ellipsisString);
                 layoutDirty = true;
                 paintDirty = true;
             }
@@ -464,8 +464,8 @@ namespace Milestro.Components
                 if (m_readOnly)
                 {
                     ClearPendingTextInput();
-                    inputBox?.ClearComposition();
-                    inputBox?.BreakUndoGroup();
+                    editableText?.ClearComposition();
+                    editableText?.BreakUndoGroup();
                 }
                 ApplyImeCompositionMode();
                 ApplyKeyboardOptions();
@@ -486,7 +486,7 @@ namespace Milestro.Components
                 m_maskInput = value;
                 ApplyKeyboardOptions();
                 CancelScrollTweens();
-                inputBox?.SetMaskInput(m_maskInput);
+                editableText?.SetMaskInput(m_maskInput);
                 layoutDirty = true;
                 paintDirty = true;
             }
@@ -510,7 +510,7 @@ namespace Milestro.Components
 
                 m_maskChar = value == '\0' ? '*' : value;
                 CancelScrollTweens();
-                inputBox?.SetMaskChar(m_maskChar);
+                editableText?.SetMaskChar(m_maskChar);
                 layoutDirty = true;
                 paintDirty = true;
             }
@@ -599,7 +599,7 @@ namespace Milestro.Components
             inputRegistration?.Dispose();
             inputRegistration = null;
             Texture = null;
-            RetireInputBox();
+            RetireEditableText();
             DisposeSurface();
             CancelScrollTweens();
             scrollAxisLock.Reset();
@@ -620,10 +620,10 @@ namespace Milestro.Components
                 }
             }
 
-            if (inputBox != null && !styleDirty && !layoutDirty)
+            if (editableText != null && !styleDirty && !layoutDirty)
             {
-                TickScrollTweens(inputBox);
-                TickElastic(inputBox);
+                TickScrollTweens(editableText);
+                TickElastic(editableText);
             }
 
             RebuildResources();
@@ -692,7 +692,7 @@ namespace Milestro.Components
             }
 
             RebuildResources();
-            if (inputBox == null)
+            if (editableText == null)
             {
                 ScrollEventUtil.PassScrollToParent(transform, eventData, lockedScrollDelta);
                 return;
@@ -708,19 +708,19 @@ namespace Milestro.Components
             {
                 SettleElastic();
             }
-            if (SettleUnavailableElasticAxes(inputBox))
+            if (SettleUnavailableElasticAxes(editableText))
             {
                 RebuildResources();
             }
             var handledX = (axis == ScrollAxis.Horizontal || axis == ScrollAxis.Free) &&
-                           TryScrollX(inputBox,
+                           TryScrollX(editableText,
                                contentOffsetDelta.x,
                                stepPixels,
                                shouldTweenPointerScroll,
                                allowElastic,
                                elasticSettings);
             var handledY = (axis == ScrollAxis.Vertical || axis == ScrollAxis.Free) &&
-                           TryScrollY(inputBox,
+                           TryScrollY(editableText,
                                contentOffsetDelta.y,
                                stepPixels,
                                shouldTweenPointerScroll,
@@ -813,7 +813,7 @@ namespace Milestro.Components
             RebuildResources();
         }
 
-        public bool TryGetScrollState(out TextBoxScrollState state)
+        public bool TryGetScrollState(out TextScrollState state)
         {
             if (!TryGetScrollMetrics(out var metrics))
             {
@@ -821,7 +821,7 @@ namespace Milestro.Components
                 return false;
             }
 
-            state = new TextBoxScrollState(metrics.ScrollX,
+            state = new TextScrollState(metrics.ScrollX,
                 metrics.ScrollY,
                 metrics.ViewportWidth,
                 metrics.ViewportHeight,
@@ -830,7 +830,7 @@ namespace Milestro.Components
             return true;
         }
 
-        private bool TryScrollX(InputBox editor,
+        private bool TryScrollX(EditableText editor,
             float contentOffsetDelta,
             float stepPixels,
             bool tweenScroll,
@@ -884,7 +884,7 @@ namespace Milestro.Components
             return editor.ScrollByX(deltaPixels);
         }
 
-        private bool TryScrollY(InputBox editor,
+        private bool TryScrollY(EditableText editor,
             float contentOffsetDelta,
             float stepPixels,
             bool tweenScroll,
@@ -938,12 +938,12 @@ namespace Milestro.Components
             return editor.ScrollByY(deltaPixels);
         }
 
-        private bool TryGetScrollMetrics(out InputBoxMetrics metrics)
+        private bool TryGetScrollMetrics(out EditableTextMetrics metrics)
         {
             return TryGetScrollEditor(out _, out metrics);
         }
 
-        private bool TryGetScrollEditor(out InputBox editor, out InputBoxMetrics metrics)
+        private bool TryGetScrollEditor(out EditableText editor, out EditableTextMetrics metrics)
         {
             if (!isActiveAndEnabled)
             {
@@ -958,29 +958,29 @@ namespace Milestro.Components
             }
 
             RebuildResources();
-            if (inputBox == null)
+            if (editableText == null)
             {
                 editor = null!;
                 metrics = default;
                 return false;
             }
 
-            editor = inputBox;
+            editor = editableText;
             metrics = editor.GetMetrics();
             return true;
         }
 
-        private static float ResolveScrollPercentX(InputBoxMetrics metrics)
+        private static float ResolveScrollPercentX(EditableTextMetrics metrics)
         {
             return FloatUtil.ScrollOffsetToPercent(metrics.ScrollX, MaxScrollX(metrics));
         }
 
-        private static float ResolveScrollPercentY(InputBoxMetrics metrics)
+        private static float ResolveScrollPercentY(EditableTextMetrics metrics)
         {
             return FloatUtil.ScrollOffsetToPercent(metrics.ScrollY, MaxScrollY(metrics));
         }
 
-        private bool SetScrollPercentX(InputBox editor, InputBoxMetrics metrics, float percent, bool animated)
+        private bool SetScrollPercentX(EditableText editor, EditableTextMetrics metrics, float percent, bool animated)
         {
             var nextScrollX = FloatUtil.PercentToScrollOffset(percent, MaxScrollX(metrics));
             if (!scrollTweenX.ScrollTo(metrics.ScrollX,
@@ -995,7 +995,7 @@ namespace Milestro.Components
             return editor.ScrollByX(nextScrollX - metrics.ScrollX);
         }
 
-        private bool SetScrollPercentY(InputBox editor, InputBoxMetrics metrics, float percent, bool animated)
+        private bool SetScrollPercentY(EditableText editor, EditableTextMetrics metrics, float percent, bool animated)
         {
             var nextScrollY = FloatUtil.PercentToScrollOffset(percent, MaxScrollY(metrics));
             if (!scrollTweenY.ScrollTo(metrics.ScrollY,
@@ -1010,7 +1010,7 @@ namespace Milestro.Components
             return editor.ScrollByY(nextScrollY - metrics.ScrollY);
         }
 
-        private void TickScrollTweens(InputBox editor)
+        private void TickScrollTweens(EditableText editor)
         {
             if (!scrollTweenX.IsActive() && !scrollTweenY.IsActive())
             {
@@ -1062,7 +1062,7 @@ namespace Milestro.Components
         }
 
         private static void ApplyElasticLogicalOffset(ScrollTween tween,
-            InputBox editor,
+            EditableText editor,
             float currentOffset,
             float effectiveOffset,
             float nextEffectiveOffset,
@@ -1126,7 +1126,7 @@ namespace Milestro.Components
             }
         }
 
-        private void TickElastic(InputBox editor)
+        private void TickElastic(EditableText editor)
         {
             if (!HasElasticState())
             {
@@ -1199,7 +1199,7 @@ namespace Milestro.Components
                    scrollElasticReleaseY.IsPending;
         }
 
-        private bool SettleUnavailableElasticAxes(InputBox editor)
+        private bool SettleUnavailableElasticAxes(EditableText editor)
         {
             var metrics = editor.GetMetrics();
             var changed = SettleElasticAxesForRange(MaxScrollX(metrics), MaxScrollY(metrics));
@@ -1266,12 +1266,12 @@ namespace Milestro.Components
             return FloatUtil.IsFinite(stepPixels) ? Mathf.Max(1f, stepPixels) : DefaultScrollWheelStepPixels;
         }
 
-        private static float MaxScrollX(InputBoxMetrics metrics)
+        private static float MaxScrollX(EditableTextMetrics metrics)
         {
             return MaxScroll(metrics.ContentWidth, metrics.ViewportWidth);
         }
 
-        private static float MaxScrollY(InputBoxMetrics metrics)
+        private static float MaxScrollY(EditableTextMetrics metrics)
         {
             return MaxScroll(metrics.Height, metrics.ViewportHeight);
         }
@@ -1298,7 +1298,7 @@ namespace Milestro.Components
                 AcquireDispatcherFocus();
             }
 
-            if (inputBox == null ||
+            if (editableText == null ||
                 !RectTransformUtility.ScreenPointToLocalPointInRectangle(rectTransformCache,
                     eventData.position,
                     eventData.pressEventCamera,
@@ -1309,10 +1309,10 @@ namespace Milestro.Components
 
             var contentPoint = ToContentPoint(localPoint);
             var effectiveExtendSelection = extendSelection && m_selectionEnabled;
-            var changed = inputBox.HitTest(contentPoint, effectiveExtendSelection);
+            var changed = editableText.HitTest(contentPoint, effectiveExtendSelection);
             if (effectiveExtendSelection && TryAutoScrollForDrag(contentPoint))
             {
-                changed |= inputBox.HitTest(contentPoint, true);
+                changed |= editableText.HitTest(contentPoint, true);
             }
             compositionActive = false;
             lastCompositionText = "";
@@ -1328,7 +1328,7 @@ namespace Milestro.Components
 
         private bool TryAutoScrollForDrag(Vector2 contentPoint)
         {
-            if (inputBox == null)
+            if (editableText == null)
             {
                 return false;
             }
@@ -1349,7 +1349,7 @@ namespace Milestro.Components
                 return false;
             }
 
-            return inputBox.ScrollByY(deltaY);
+            return editableText.ScrollByY(deltaY);
         }
 
         private void OnGUI()
@@ -1417,19 +1417,19 @@ namespace Milestro.Components
             if (m_readOnly)
             {
                 ClearPendingTextInput();
-                inputBox?.ClearComposition();
-                inputBox?.BreakUndoGroup();
+                editableText?.ClearComposition();
+                editableText?.BreakUndoGroup();
             }
             if (m_maskChar == '\0')
             {
                 m_maskChar = '*';
             }
             ValidateMargin();
-            ApplyInputBoxAutoMargin();
-            inputBox?.SetMaskInput(m_maskInput);
-            inputBox?.SetMaskChar(m_maskChar);
-            inputBox?.SetTextOverflow(m_textOverflow);
-            inputBox?.SetEllipsis(m_ellipsisString);
+            ApplyEditableTextAutoMargin();
+            editableText?.SetMaskInput(m_maskInput);
+            editableText?.SetMaskChar(m_maskChar);
+            editableText?.SetTextOverflow(m_textOverflow);
+            editableText?.SetEllipsis(m_ellipsisString);
             ClearSelectionIfDisabled();
             ApplyImeCompositionMode();
             ApplyKeyboardOptions();
@@ -1491,7 +1491,7 @@ namespace Milestro.Components
         private void OnDispatcherFocusGained()
         {
             inputFrameState.Reset();
-            inputBox?.SetFocused(true);
+            editableText?.SetFocused(true);
             UpdateCompositionCursorPosition();
             ApplyImeCompositionMode();
             ApplyKeyboardOptions();
@@ -1553,15 +1553,15 @@ namespace Milestro.Components
             {
                 caretVisible = false;
             }
-            if (inputBox != null)
+            if (editableText != null)
             {
-                inputBox.BreakUndoGroup();
-                inputBox.ClearComposition();
+                editableText.BreakUndoGroup();
+                editableText.ClearComposition();
                 if (releaseFocus)
                 {
-                    inputBox.ClearSelection();
-                    inputBox.SetCaretVisible(false);
-                    inputBox.SetFocused(false);
+                    editableText.ClearSelection();
+                    editableText.SetCaretVisible(false);
+                    editableText.SetFocused(false);
                 }
             }
             paintDirty = true;
@@ -1627,7 +1627,7 @@ namespace Milestro.Components
                                             inputFrameState.HadComposition;
             var committedText = ReadCommittedText(frame, providerInput);
             var committedTextHadLineBreak = ContainsLineBreak(committedText);
-            if (committedText.Length > 0 && inputBox != null)
+            if (committedText.Length > 0 && editableText != null)
             {
                 if (compositionActive)
                 {
@@ -1663,7 +1663,7 @@ namespace Milestro.Components
             }
             if (!committedGroupChanged && !editingGroupChanged)
             {
-                if (inputBox != null)
+                if (editableText != null)
                 {
                     UpdateCompositionCursorPosition();
                 }
@@ -1680,7 +1680,7 @@ namespace Milestro.Components
             bool suppressForComposition,
             bool suppressEnterInsertion)
         {
-            if (suppressForComposition || compositionActive || inputBox == null)
+            if (suppressForComposition || compositionActive || editableText == null)
             {
                 ResetKeyRepeatState();
                 return false;
@@ -1711,56 +1711,56 @@ namespace Milestro.Components
                 }
             }
 
-            if (InputBoxShortcutUtil.IsSelectAllDown(frame))
+            if (TextInputShortcutUtil.IsSelectAllDown(frame))
             {
                 ResetSurrogateInputState();
                 if (m_selectionEnabled)
                 {
-                    changed |= inputBox.SelectAll();
+                    changed |= editableText.SelectAll();
                 }
             }
 
-            var extendSelection = m_selectionEnabled && InputBoxShortcutUtil.IsSelectionExtendDown(frame);
+            var extendSelection = m_selectionEnabled && TextInputShortcutUtil.IsSelectionExtendDown(frame);
             if (ShouldProcessRepeatingKey(frame, KeyCode.LeftArrow, ref nextLeftRepeatTime))
             {
                 ResetSurrogateInputState();
-                changed |= MoveLeftArrow(frame, inputBox, extendSelection);
+                changed |= MoveLeftArrow(frame, editableText, extendSelection);
             }
             if (ShouldProcessRepeatingKey(frame, KeyCode.RightArrow, ref nextRightRepeatTime))
             {
                 ResetSurrogateInputState();
-                changed |= MoveRightArrow(frame, inputBox, extendSelection);
+                changed |= MoveRightArrow(frame, editableText, extendSelection);
             }
             if (ShouldProcessRepeatingKey(frame, KeyCode.UpArrow, ref nextUpRepeatTime))
             {
                 ResetSurrogateInputState();
-                changed |= MoveUpArrow(frame, inputBox, extendSelection);
+                changed |= MoveUpArrow(frame, editableText, extendSelection);
             }
             if (ShouldProcessRepeatingKey(frame, KeyCode.DownArrow, ref nextDownRepeatTime))
             {
                 ResetSurrogateInputState();
-                changed |= MoveDownArrow(frame, inputBox, extendSelection);
+                changed |= MoveDownArrow(frame, editableText, extendSelection);
             }
             if (ShouldProcessRepeatingKey(frame, KeyCode.Home, ref nextHomeRepeatTime))
             {
                 ResetSurrogateInputState();
-                changed |= InputBoxShortcutUtil.IsDocumentBoundaryModifierDown(frame)
-                    ? inputBox.MoveDocumentStart(extendSelection)
-                    : inputBox.MoveLineStart(extendSelection);
+                changed |= TextInputShortcutUtil.IsDocumentBoundaryModifierDown(frame)
+                    ? editableText.MoveDocumentStart(extendSelection)
+                    : editableText.MoveLineStart(extendSelection);
             }
             if (ShouldProcessRepeatingKey(frame, KeyCode.End, ref nextEndRepeatTime))
             {
                 ResetSurrogateInputState();
-                changed |= InputBoxShortcutUtil.IsDocumentBoundaryModifierDown(frame)
-                    ? inputBox.MoveDocumentEnd(extendSelection)
-                    : inputBox.MoveLineEnd(extendSelection);
+                changed |= TextInputShortcutUtil.IsDocumentBoundaryModifierDown(frame)
+                    ? editableText.MoveDocumentEnd(extendSelection)
+                    : editableText.MoveLineEnd(extendSelection);
             }
             if (ShouldProcessRepeatingKey(frame, KeyCode.Backspace, ref nextBackspaceRepeatTime))
             {
                 ResetSurrogateInputState();
                 if (!m_readOnly)
                 {
-                    changed |= inputBox.DeleteBackward();
+                    changed |= editableText.DeleteBackward();
                 }
             }
             if (ShouldProcessRepeatingKey(frame, KeyCode.Delete, ref nextDeleteRepeatTime))
@@ -1768,36 +1768,36 @@ namespace Milestro.Components
                 ResetSurrogateInputState();
                 if (!m_readOnly)
                 {
-                    changed |= inputBox.DeleteForward();
+                    changed |= editableText.DeleteForward();
                 }
             }
             return changed;
         }
 
-        private static bool MoveLeftArrow(HybridInputFrame frame, InputBox editor, bool extendSelection)
+        private static bool MoveLeftArrow(HybridInputFrame frame, EditableText editor, bool extendSelection)
         {
-            return InputBoxShortcutUtil.IsMacBoundaryArrowModifierDown(frame)
+            return TextInputShortcutUtil.IsMacBoundaryArrowModifierDown(frame)
                 ? editor.MoveLineStart(extendSelection)
                 : editor.MovePrevious(extendSelection);
         }
 
-        private static bool MoveRightArrow(HybridInputFrame frame, InputBox editor, bool extendSelection)
+        private static bool MoveRightArrow(HybridInputFrame frame, EditableText editor, bool extendSelection)
         {
-            return InputBoxShortcutUtil.IsMacBoundaryArrowModifierDown(frame)
+            return TextInputShortcutUtil.IsMacBoundaryArrowModifierDown(frame)
                 ? editor.MoveLineEnd(extendSelection)
                 : editor.MoveNext(extendSelection);
         }
 
-        private static bool MoveUpArrow(HybridInputFrame frame, InputBox editor, bool extendSelection)
+        private static bool MoveUpArrow(HybridInputFrame frame, EditableText editor, bool extendSelection)
         {
-            return InputBoxShortcutUtil.IsMacBoundaryArrowModifierDown(frame)
+            return TextInputShortcutUtil.IsMacBoundaryArrowModifierDown(frame)
                 ? editor.MoveDocumentStart(extendSelection)
                 : editor.MoveUp(extendSelection);
         }
 
-        private static bool MoveDownArrow(HybridInputFrame frame, InputBox editor, bool extendSelection)
+        private static bool MoveDownArrow(HybridInputFrame frame, EditableText editor, bool extendSelection)
         {
-            return InputBoxShortcutUtil.IsMacBoundaryArrowModifierDown(frame)
+            return TextInputShortcutUtil.IsMacBoundaryArrowModifierDown(frame)
                 ? editor.MoveDocumentEnd(extendSelection)
                 : editor.MoveDown(extendSelection);
         }
@@ -1805,12 +1805,12 @@ namespace Milestro.Components
         private bool TryHandleUndoRedoShortcut(HybridInputFrame frame, out bool changed)
         {
             changed = false;
-            if (inputBox == null)
+            if (editableText == null)
             {
                 return false;
             }
 
-            if (InputBoxShortcutUtil.IsUndoDown(frame))
+            if (TextInputShortcutUtil.IsUndoDown(frame))
             {
                 ResetSurrogateInputState();
                 ResetKeyRepeatState();
@@ -1818,11 +1818,11 @@ namespace Milestro.Components
                 {
                     return true;
                 }
-                changed = inputBox.Undo();
+                changed = editableText.Undo();
                 return true;
             }
 
-            if (InputBoxShortcutUtil.IsRedoDown(frame))
+            if (TextInputShortcutUtil.IsRedoDown(frame))
             {
                 ResetSurrogateInputState();
                 ResetKeyRepeatState();
@@ -1830,7 +1830,7 @@ namespace Milestro.Components
                 {
                     return true;
                 }
-                changed = inputBox.Redo();
+                changed = editableText.Redo();
                 return true;
             }
 
@@ -1840,12 +1840,12 @@ namespace Milestro.Components
         private bool TryHandleClipboardShortcut(HybridInputFrame frame, out bool changed)
         {
             changed = false;
-            if (inputBox == null)
+            if (editableText == null)
             {
                 return false;
             }
 
-            if (InputBoxShortcutUtil.IsCopyDown(frame))
+            if (TextInputShortcutUtil.IsCopyDown(frame))
             {
                 ResetSurrogateInputState();
                 ResetKeyRepeatState();
@@ -1854,7 +1854,7 @@ namespace Milestro.Components
                     return true;
                 }
 
-                var selectedText = inputBox.SelectedText;
+                var selectedText = editableText.SelectedText;
                 if (selectedText.Length > 0)
                 {
                     GUIUtility.systemCopyBuffer = selectedText;
@@ -1862,7 +1862,7 @@ namespace Milestro.Components
                 return true;
             }
 
-            if (InputBoxShortcutUtil.IsCutDown(frame))
+            if (TextInputShortcutUtil.IsCutDown(frame))
             {
                 ResetSurrogateInputState();
                 ResetKeyRepeatState();
@@ -1871,25 +1871,25 @@ namespace Milestro.Components
                     return true;
                 }
 
-                if (!inputBox.Selection.HasSelection)
+                if (!editableText.Selection.HasSelection)
                 {
                     return true;
                 }
 
-                var selectedText = inputBox.SelectedText;
+                var selectedText = editableText.SelectedText;
                 GUIUtility.systemCopyBuffer = selectedText;
                 if (m_readOnly)
                 {
                     return true;
                 }
 
-                inputBox.BreakUndoGroup();
-                changed = inputBox.DeleteForward();
-                inputBox.BreakUndoGroup();
+                editableText.BreakUndoGroup();
+                changed = editableText.DeleteForward();
+                editableText.BreakUndoGroup();
                 return true;
             }
 
-            if (InputBoxShortcutUtil.IsPasteDown(frame))
+            if (TextInputShortcutUtil.IsPasteDown(frame))
             {
                 ResetSurrogateInputState();
                 ResetKeyRepeatState();
@@ -1904,9 +1904,9 @@ namespace Milestro.Components
                     return true;
                 }
 
-                inputBox.BreakUndoGroup();
+                editableText.BreakUndoGroup();
                 changed = InsertValidatedText(clipboardText, source: TextInputEditSource.Paste);
-                inputBox.BreakUndoGroup();
+                editableText.BreakUndoGroup();
                 return true;
             }
 
@@ -1917,7 +1917,7 @@ namespace Milestro.Components
         {
             compositionActive = false;
             lastCompositionText = "";
-            return inputBox != null && inputBox.ClearComposition();
+            return editableText != null && editableText.ClearComposition();
         }
 
         private void ClearPendingTextInput()
@@ -1931,12 +1931,12 @@ namespace Milestro.Components
 
         private void ClearSelectionIfDisabled()
         {
-            if (m_selectionEnabled || inputBox == null)
+            if (m_selectionEnabled || editableText == null)
             {
                 return;
             }
 
-            inputBox.ClearSelection();
+            editableText.ClearSelection();
         }
 
         private void ApplyImeCompositionMode()
@@ -1995,7 +1995,7 @@ namespace Milestro.Components
 
         private void ApplyInputChange(bool changed, bool sessionBound)
         {
-            if (inputBox != null)
+            if (editableText != null)
             {
                 UpdateCompositionCursorPosition();
             }
@@ -2006,12 +2006,12 @@ namespace Milestro.Components
                 return;
             }
 
-            var textChanged = inputBox != null && CommitCanonicalText(inputBox.Text, notify: true, sessionBound);
+            var textChanged = editableText != null && CommitCanonicalText(editableText.Text, notify: true, sessionBound);
             UpdatePlaceholder();
-            if ((changed || textChanged) && inputBox != null)
+            if ((changed || textChanged) && editableText != null)
             {
                 SyncTouchKeyboardState();
-                inputBox.EnsureCaretVisible();
+                editableText.EnsureCaretVisible();
                 CancelScrollTweens();
                 BeginKeyboardScrollInterlock();
                 ResetBlink();
@@ -2077,7 +2077,7 @@ namespace Milestro.Components
 
         private bool UpdateComposition(string rawCompositionText)
         {
-            if (inputBox == null)
+            if (editableText == null)
             {
                 compositionActive = false;
                 lastCompositionText = "";
@@ -2098,7 +2098,7 @@ namespace Milestro.Components
                     }
 
                     lastCompositionText = "";
-                    return inputBox.ClearComposition();
+                    return editableText.ClearComposition();
                 }
                 if (compositionText == lastCompositionText)
                 {
@@ -2106,7 +2106,7 @@ namespace Milestro.Components
                 }
 
                 lastCompositionText = compositionText;
-                return inputBox.SetComposition(compositionText);
+                return editableText.SetComposition(compositionText);
             }
 
             if (!compositionActive)
@@ -2117,18 +2117,18 @@ namespace Milestro.Components
             compositionActive = false;
             lastCompositionText = "";
             ResetSurrogateInputState();
-            return inputBox.ClearComposition();
+            return editableText.ClearComposition();
         }
 
         private void UpdateCompositionCursorPosition()
         {
-            if (!IsDispatcherFocused || inputBox == null || rectTransformCache == null)
+            if (!IsDispatcherFocused || editableText == null || rectTransformCache == null)
             {
                 return;
             }
 
-            var rect = inputBox.GetCompositionRect();
-            var metrics = inputBox.GetMetrics();
+            var rect = editableText.GetCompositionRect();
+            var metrics = editableText.GetMetrics();
             var logicalContentPoint = new Vector2(rect.xMax - metrics.ScrollX,
                 rect.yMax - metrics.ScrollY);
             var elasticOffset = new Vector2(scrollElasticX.Offset, scrollElasticY.Offset);
@@ -2216,7 +2216,7 @@ namespace Milestro.Components
 
         private string ReadCommittedText(HybridInputFrame frame, string providerInput)
         {
-            if (InputBoxShortcutUtil.IsCommittedTextInputSuppressed(frame))
+            if (TextInputShortcutUtil.IsCommittedTextInputSuppressed(frame))
             {
                 ResetSurrogateInputState();
                 return string.Empty;
@@ -2536,15 +2536,15 @@ namespace Milestro.Components
                 paintDirty = true;
             }
 
-            if (styleDirty || inputBox == null)
+            if (styleDirty || editableText == null)
             {
-                RecreateInputBox();
+                RecreateEditableText();
                 styleDirty = false;
                 layoutDirty = true;
                 paintDirty = true;
             }
 
-            if (inputBox == null)
+            if (editableText == null)
             {
                 return;
             }
@@ -2553,9 +2553,9 @@ namespace Milestro.Components
             if (layoutDirty)
             {
                 CancelScrollTweens();
-                inputBox.SetViewport(ContentSize());
-                ApplyInputBoxAutoMargin();
-                inputBox.EnsureCaretVisible();
+                editableText.SetViewport(ContentSize());
+                ApplyEditableTextAutoMargin();
+                editableText.EnsureCaretVisible();
                 layoutDirty = false;
                 paintDirty = true;
             }
@@ -2571,7 +2571,7 @@ namespace Milestro.Components
                 return;
             }
 
-            inputBox.SetCaretVisible(IsDispatcherFocused && caretVisible);
+            editableText.SetCaretVisible(IsDispatcherFocused && caretVisible);
             var submitted = surface!.TrySubmit(BuildRenderCommands());
             if (!submitted)
             {
@@ -2632,9 +2632,9 @@ namespace Milestro.Components
 #endif
         }
 
-        private void RecreateInputBox()
+        private void RecreateEditableText()
         {
-            RetireInputBox();
+            RetireEditableText();
 
             var paragraphStyle = new ParagraphStyle();
             paragraphStyle.TextAlign = ToParagraphTextAlign(m_textAlignment);
@@ -2654,24 +2654,24 @@ namespace Milestro.Components
             textStyle.Color = m_textColor;
             paragraphStyle.SetTextStyle(textStyle);
 
-            inputBox = new InputBox(paragraphStyle, textStyle);
+            editableText = new EditableText(paragraphStyle, textStyle);
             CoerceWrapModeForLineMode();
             var managedCanonical = NormalizeFormText(m_text, applyCustomValidation: false);
-            inputBox.SetSoftWrap(EffectiveSoftWrap());
-            inputBox.SetFocused(IsDispatcherFocused);
-            inputBox.SetTextOverflow(m_textOverflow);
-            inputBox.SetEllipsis(m_ellipsisString);
-            inputBox.SetMaskInput(m_maskInput);
-            inputBox.SetMaskChar(m_maskChar);
-            inputBox.Text = managedCanonical;
-            CommitCanonicalText(inputBox.Text, notify: false, sessionBound: false);
+            editableText.SetSoftWrap(EffectiveSoftWrap());
+            editableText.SetFocused(IsDispatcherFocused);
+            editableText.SetTextOverflow(m_textOverflow);
+            editableText.SetEllipsis(m_ellipsisString);
+            editableText.SetMaskInput(m_maskInput);
+            editableText.SetMaskChar(m_maskChar);
+            editableText.Text = managedCanonical;
+            CommitCanonicalText(editableText.Text, notify: false, sessionBound: false);
             compositionActive = false;
             lastCompositionText = "";
-            inputBox.SetCaretColor(m_caretColor);
-            inputBox.SetSelectionColor(m_selectionColor);
-            inputBox.SetCaretWidth(m_caretWidth);
-            inputBox.SetViewport(ContentSize());
-            ApplyInputBoxAutoMargin();
+            editableText.SetCaretColor(m_caretColor);
+            editableText.SetSelectionColor(m_selectionColor);
+            editableText.SetCaretWidth(m_caretWidth);
+            editableText.SetViewport(ContentSize());
+            ApplyEditableTextAutoMargin();
             ClearSelectionIfDisabled();
             UpdatePlaceholder();
         }
@@ -2693,9 +2693,9 @@ namespace Milestro.Components
         private UnitySkiaRenderCommandList BuildRenderCommands()
         {
             var commands = new UnitySkiaRenderCommandList();
-            if (inputBox != null)
+            if (editableText != null)
             {
-                commands.DrawInputBox(inputBox,
+                commands.DrawEditableText(editableText,
                     ContentRect(),
                     ResolveElasticContentPresentationDelta(new Vector2(scrollElasticX.Offset, scrollElasticY.Offset)));
             }
@@ -2771,31 +2771,31 @@ namespace Milestro.Components
             m_margin.Normalize();
         }
 
-        private void ApplyInputBoxAutoMargin()
+        private void ApplyEditableTextAutoMargin()
         {
-            inputBox?.SetAutoMargin(m_margin.Left.Auto,
+            editableText?.SetAutoMargin(m_margin.Left.Auto,
                 m_margin.Top.Auto,
                 m_margin.Right.Auto,
                 m_margin.Bottom.Auto);
         }
 
-        private void RetireInputBox()
+        private void RetireEditableText()
         {
-            var oldInputBox = inputBox;
-            inputBox = null;
+            var oldEditableText = editableText;
+            editableText = null;
             CancelScrollTweens();
-            if (oldInputBox == null)
+            if (oldEditableText == null)
             {
                 return;
             }
 
             if (surface != null)
             {
-                surface.DisposeResourceAfterPendingDraws(oldInputBox);
+                surface.DisposeResourceAfterPendingDraws(oldEditableText);
             }
             else
             {
-                oldInputBox.Dispose();
+                oldEditableText.Dispose();
             }
         }
 

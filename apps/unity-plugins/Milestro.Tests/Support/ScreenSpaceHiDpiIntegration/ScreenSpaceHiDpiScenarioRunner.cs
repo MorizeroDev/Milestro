@@ -32,11 +32,11 @@ namespace Milestro.Tests.ScreenSpaceHiDpiIntegration
 
         [SerializeField] private Canvas? targetCanvas;
         [SerializeField] private Camera? targetCamera;
-        [SerializeField] private TextBox? textBox;
+        [SerializeField] private TextBlock? textBlock;
         [SerializeField] private TextInput? textInput;
-        [SerializeField] private SlimTextRenderTextureProducer? slimText;
-        [SerializeField] private WorldSpaceTextBox? worldSpaceTextBox;
-        [SerializeField] private WorldSpaceSlimText? worldSpaceSlimText;
+        [SerializeField] private TextLabelRenderTextureProducer? textLabel;
+        [SerializeField] private WorldSpaceTextBlock? worldSpaceTextBlock;
+        [SerializeField] private WorldSpaceTextLabel? worldSpaceTextLabel;
         [SerializeField] private ScreenSpaceHiDpiPhysicalPointerAudit? pointerAudit;
         [SerializeField] private TextAsset? packageManifest;
         [SerializeField] private string exactHead = string.Empty;
@@ -47,7 +47,7 @@ namespace Milestro.Tests.ScreenSpaceHiDpiIntegration
         private readonly List<string> incompleteReasons = new List<string>();
         private ScreenSpaceHiDpiRecorder? recorder;
         private RenderSurfaceConfiguration? originalRenderSurfaceConfiguration;
-        private Vector2 textBoxOriginalSize;
+        private Vector2 textBlockOriginalSize;
         private int originalTargetDisplay;
         private bool baselinePhysicalLink;
         private bool highDpiPhysicalLink;
@@ -70,11 +70,11 @@ namespace Milestro.Tests.ScreenSpaceHiDpiIntegration
 
         public void Configure(Canvas canvas,
             Camera worldCamera,
-            TextBox linkTextBox,
+            TextBlock linkTextBlock,
             TextInput input,
-            SlimTextRenderTextureProducer slimTextProducer,
-            WorldSpaceTextBox worldTextBox,
-            WorldSpaceSlimText worldSlimText,
+            TextLabelRenderTextureProducer textLabelProducer,
+            WorldSpaceTextBlock worldTextBlock,
+            WorldSpaceTextLabel worldTextLabel,
             ScreenSpaceHiDpiPhysicalPointerAudit physicalPointerAudit,
             TextAsset manifest,
             string sourceHead,
@@ -84,11 +84,11 @@ namespace Milestro.Tests.ScreenSpaceHiDpiIntegration
         {
             targetCanvas = canvas;
             targetCamera = worldCamera;
-            textBox = linkTextBox;
+            textBlock = linkTextBlock;
             textInput = input;
-            slimText = slimTextProducer;
-            worldSpaceTextBox = worldTextBox;
-            worldSpaceSlimText = worldSlimText;
+            textLabel = textLabelProducer;
+            worldSpaceTextBlock = worldTextBlock;
+            worldSpaceTextLabel = worldTextLabel;
             pointerAudit = physicalPointerAudit;
             packageManifest = manifest;
             exactHead = sourceHead;
@@ -185,9 +185,9 @@ namespace Milestro.Tests.ScreenSpaceHiDpiIntegration
                 packageManifest!);
             originalRenderSurfaceConfiguration = MilestroConfiguration.Configuration.RenderSurface;
             originalTargetDisplay = targetCanvas!.targetDisplay;
-            textBoxOriginalSize = textBox!.rectTransform.sizeDelta;
+            textBlockOriginalSize = textBlock!.rectTransform.sizeDelta;
             runtimeStateCaptured = true;
-            textBox.onLinkClicked.AddListener(HandleLinkClicked);
+            textBlock.onLinkClicked.AddListener(HandleLinkClicked);
             linkListenerAttached = true;
             try
             {
@@ -207,12 +207,12 @@ namespace Milestro.Tests.ScreenSpaceHiDpiIntegration
                 yield return WaitForResolution(1920, 1080, 300, "1080p baseline");
                 yield return WaitForOutputs(180);
                 var baselineInput = CaptureInputState();
-                var baselineTextBox = CaptureAndWriteSurface("baseline", "TextBox", SurfaceForTextBox());
+                var baselineTextBlock = CaptureAndWriteSurface("baseline", "TextBlock", SurfaceForTextBlock());
                 var baselineTextInput = CaptureAndWriteSurface("baseline", "TextInput", SurfaceForTextInput());
-                var baselineSlimText = CaptureAndWriteSurface("baseline", "SlimText", SurfaceForSlimText());
-                initialDeviceEpoch = baselineTextBox.DeviceEpoch;
+                var baselineTextLabel = CaptureAndWriteSurface("baseline", "TextLabel", SurfaceForTextLabel());
+                initialDeviceEpoch = baselineTextBlock.DeviceEpoch;
                 Require(initialDeviceEpoch != 0 && baselineTextInput.DeviceEpoch == initialDeviceEpoch &&
-                        baselineSlimText.DeviceEpoch == initialDeviceEpoch,
+                        baselineTextLabel.DeviceEpoch == initialDeviceEpoch,
                     "Screen-space surfaces did not share a nonzero device epoch.");
                 yield return CaptureScreenshot("baseline");
 
@@ -226,9 +226,9 @@ namespace Milestro.Tests.ScreenSpaceHiDpiIntegration
                 currentPhase = "stable-120-frames";
                 instructions = "Hands off: measuring allocation/resize churn for 120 stable frames.";
                 var stableBefore = CaptureSurfaceSet();
-                var stableTextBoxBefore = SurfaceForTextBox().Sample();
+                var stableTextBlockBefore = SurfaceForTextBlock().Sample();
                 var stableTextInputBefore = SurfaceForTextInput().Sample();
-                var stableSlimTextBefore = SurfaceForSlimText().Sample();
+                var stableTextLabelBefore = SurfaceForTextLabel().Sample();
                 for (var frame = 0; frame < StableFrameCount; ++frame)
                 {
                     yield return null;
@@ -236,17 +236,17 @@ namespace Milestro.Tests.ScreenSpaceHiDpiIntegration
                 var stableAfter = CaptureSurfaceSet();
                 AssertStable(stableBefore, stableAfter);
                 CaptureAndWriteSurface("stable-120",
-                    "TextBox",
-                    SurfaceForTextBox(),
-                    stableTextBoxBefore);
+                    "TextBlock",
+                    SurfaceForTextBlock(),
+                    stableTextBlockBefore);
                 CaptureAndWriteSurface("stable-120",
                     "TextInput",
                     SurfaceForTextInput(),
                     stableTextInputBefore);
                 CaptureAndWriteSurface("stable-120",
-                    "SlimText",
-                    SurfaceForSlimText(),
-                    stableSlimTextBefore);
+                    "TextLabel",
+                    SurfaceForTextLabel(),
+                    stableTextLabelBefore);
 
                 yield return RunContinuousResizeCheck();
 
@@ -263,18 +263,18 @@ namespace Milestro.Tests.ScreenSpaceHiDpiIntegration
                 yield return WaitForResolution(highWidth, highHeight, 360, "4K/Retina framebuffer");
                 yield return WaitForOutputs(180);
                 var highInput = CaptureInputState();
-                var highTextBox = CaptureAndWriteSurface("high-dpi", "TextBox", SurfaceForTextBox());
+                var highTextBlock = CaptureAndWriteSurface("high-dpi", "TextBlock", SurfaceForTextBlock());
                 var highTextInput = CaptureAndWriteSurface("high-dpi", "TextInput", SurfaceForTextInput());
-                var highSlimText = CaptureAndWriteSurface("high-dpi", "SlimText", SurfaceForSlimText());
+                var highTextLabel = CaptureAndWriteSurface("high-dpi", "TextLabel", SurfaceForTextLabel());
                 logicalStateStable = baselineInput.Equivalent(highInput) &&
-                                     baselineTextBox.LogicalWidth == highTextBox.LogicalWidth &&
-                                     baselineTextBox.LogicalHeight == highTextBox.LogicalHeight &&
+                                     baselineTextBlock.LogicalWidth == highTextBlock.LogicalWidth &&
+                                     baselineTextBlock.LogicalHeight == highTextBlock.LogicalHeight &&
                                      baselineTextInput.LogicalWidth == highTextInput.LogicalWidth &&
                                      baselineTextInput.LogicalHeight == highTextInput.LogicalHeight &&
-                                     baselineSlimText.LogicalWidth == highSlimText.LogicalWidth &&
-                                     baselineSlimText.LogicalHeight == highSlimText.LogicalHeight;
+                                     baselineTextLabel.LogicalWidth == highTextLabel.LogicalWidth &&
+                                     baselineTextLabel.LogicalHeight == highTextLabel.LogicalHeight;
                 Require(logicalStateStable, "Logical layout/caret/selection/scroll state changed with framebuffer density.");
-                if (!highTextBox.IsHiDpi || !highTextInput.IsHiDpi || !highSlimText.IsHiDpi)
+                if (!highTextBlock.IsHiDpi || !highTextInput.IsHiDpi || !highTextLabel.IsHiDpi)
                 {
                     AddIncomplete("HIGH_DPI_SCALE_NOT_OBSERVED");
                 }
@@ -285,7 +285,7 @@ namespace Milestro.Tests.ScreenSpaceHiDpiIntegration
                 yield return RunCrossDisplayCheck();
 
                 currentPhase = "real-link-ime-visual";
-                instructions = "On the high-DPI output: click the link with real input, focus TextInput and enter 高清 through a real OS IME composition, inspect TextBox/TextInput/SlimText and WorldSpace clarity, then press F9.";
+                instructions = "On the high-DPI output: click the link with real input, focus TextInput and enter 高清 through a real OS IME composition, inspect TextBlock/TextInput/TextLabel and WorldSpace clarity, then press F9.";
                 highDpiInteractionPhase = true;
                 yield return WaitUntil(() => highDpiPhysicalLink &&
                                              imeCompositionObserved &&
@@ -294,7 +294,7 @@ namespace Milestro.Tests.ScreenSpaceHiDpiIntegration
                     ManualTimeoutSeconds,
                     "REAL_POINTER_IME_OR_VISUAL_PENDING");
 
-                finalDeviceEpoch = CaptureSurfaceSet().TextBox.DeviceEpoch;
+                finalDeviceEpoch = CaptureSurfaceSet().TextBlock.DeviceEpoch;
                 if (finalDeviceEpoch == initialDeviceEpoch)
                 {
                     AddIncomplete("DEVICE_EPOCH_NOT_EXERCISED");
@@ -335,9 +335,9 @@ namespace Milestro.Tests.ScreenSpaceHiDpiIntegration
                 Require(CaptureSurfaceSet().AllUsable,
                     "A screen-space surface became unusable during continuous resize.");
                 var phase = "resize-" + index;
-                CaptureAndWriteSurface(phase, "TextBox", SurfaceForTextBox());
+                CaptureAndWriteSurface(phase, "TextBlock", SurfaceForTextBlock());
                 CaptureAndWriteSurface(phase, "TextInput", SurfaceForTextInput());
-                CaptureAndWriteSurface(phase, "SlimText", SurfaceForSlimText());
+                CaptureAndWriteSurface(phase, "TextLabel", SurfaceForTextLabel());
             }
         }
 
@@ -345,7 +345,7 @@ namespace Milestro.Tests.ScreenSpaceHiDpiIntegration
         {
             currentPhase = "budget-failure-last-known-good";
             instructions = "Injecting a checked global/transition budget failure; the current texture must remain visible.";
-            var before = SurfaceForTextBox();
+            var before = SurfaceForTextBlock();
             var originalTexture = before.Texture;
             var originalWidth = before.Width;
             var originalHeight = before.Height;
@@ -355,55 +355,55 @@ namespace Milestro.Tests.ScreenSpaceHiDpiIntegration
             constrained.MaxGlobalBytes = 1;
             constrained.MaxTransitionBytes = 1;
             MilestroConfiguration.Configuration.RenderSurface = constrained;
-            textBox!.rectTransform.sizeDelta = textBoxOriginalSize + new Vector2(17f, 9f);
+            textBlock!.rectTransform.sizeDelta = textBlockOriginalSize + new Vector2(17f, 9f);
             yield return WaitFrames(30);
-            var failed = SurfaceForTextBox();
+            var failed = SurfaceForTextBlock();
             lastKnownGoodPreserved = failed.Texture == originalTexture &&
                                      failed.Width == originalWidth &&
                                      failed.Height == originalHeight &&
                                      failed.Counters.AtomicSwaps == originalCounters.AtomicSwaps &&
                                      failed.Counters.AllocationAttempts == originalCounters.AllocationAttempts;
             Require(lastKnownGoodPreserved, "Budget failure did not preserve the last-known-good texture without allocation churn.");
-            CaptureAndWriteSurface("budget-failure", "TextBox", failed, originalSample);
+            CaptureAndWriteSurface("budget-failure", "TextBlock", failed, originalSample);
 
             currentPhase = "budget-recovery";
             MilestroConfiguration.Configuration.RenderSurface = originalRenderSurfaceConfiguration!;
             yield return WaitUntil(() =>
                 {
-                    var probe = SurfaceForTextBox();
+                    var probe = SurfaceForTextBlock();
                     return probe.Texture != null && probe.Texture != originalTexture &&
                            probe.Counters.AtomicSwaps > originalCounters.AtomicSwaps;
                 }, 10f, "BUDGET_RECOVERY_TIMEOUT");
-            var recovered = SurfaceForTextBox();
+            var recovered = SurfaceForTextBlock();
             recoverySucceeded = recovered.Texture != null && recovered.Texture != originalTexture &&
                                 recovered.Counters.AtomicSwaps > originalCounters.AtomicSwaps;
             Require(recoverySucceeded, "Surface did not recover after restoring the configuration fingerprint.");
-            textBox.rectTransform.sizeDelta = textBoxOriginalSize;
+            textBlock.rectTransform.sizeDelta = textBlockOriginalSize;
             yield return WaitForOutputs(120);
-            CaptureAndWriteSurface("budget-recovery", "TextBox", SurfaceForTextBox());
+            CaptureAndWriteSurface("budget-recovery", "TextBlock", SurfaceForTextBlock());
         }
 
         private IEnumerator RunWorldSpaceCheck()
         {
             currentPhase = "world-space-exact";
-            instructions = "Verifying WorldSpaceTextBox and WorldSpaceSlimText retain exact textureSizePixels semantics.";
+            instructions = "Verifying WorldSpaceTextBlock and WorldSpaceTextLabel retain exact textureSizePixels semantics.";
             yield return WaitFrames(10);
-            var textProducer = worldSpaceTextBox!.GetComponent<TextBoxRenderTextureProducer>();
-            var slimProducer = worldSpaceSlimText!.GetComponent<SlimTextRenderTextureProducer>();
+            var textProducer = worldSpaceTextBlock!.GetComponent<TextBlockRenderTextureProducer>();
+            var slimProducer = worldSpaceTextLabel!.GetComponent<TextLabelRenderTextureProducer>();
             worldSpaceExact = textProducer != null && slimProducer != null &&
-                              textProducer.OutputWidth == worldSpaceTextBox.textureSizePixels.x &&
-                              textProducer.OutputHeight == worldSpaceTextBox.textureSizePixels.y &&
-                              slimProducer.OutputWidth == worldSpaceSlimText.textureSizePixels.x &&
-                              slimProducer.OutputHeight == worldSpaceSlimText.textureSizePixels.y;
+                              textProducer.OutputWidth == worldSpaceTextBlock.textureSizePixels.x &&
+                              textProducer.OutputHeight == worldSpaceTextBlock.textureSizePixels.y &&
+                              slimProducer.OutputWidth == worldSpaceTextLabel.textureSizePixels.x &&
+                              slimProducer.OutputHeight == worldSpaceTextLabel.textureSizePixels.y;
             Require(worldSpaceExact, "WorldSpace exact-size rendering changed under screen-space HiDPI.");
-            WriteWorldSpaceRecord("WorldSpaceTextBox",
+            WriteWorldSpaceRecord("WorldSpaceTextBlock",
                 textProducer!.OutputWidth,
                 textProducer.OutputHeight,
-                worldSpaceTextBox.textureSizePixels);
-            WriteWorldSpaceRecord("WorldSpaceSlimText",
+                worldSpaceTextBlock.textureSizePixels);
+            WriteWorldSpaceRecord("WorldSpaceTextLabel",
                 slimProducer!.OutputWidth,
                 slimProducer.OutputHeight,
-                worldSpaceSlimText.textureSizePixels);
+                worldSpaceTextLabel.textureSizePixels);
         }
 
         private IEnumerator RunCrossDisplayCheck()
@@ -423,13 +423,13 @@ namespace Milestro.Tests.ScreenSpaceHiDpiIntegration
             }
             instructions = "The canvas is on display 2. Move/inspect the real output and press F10 only after it is visible and sharp.";
             yield return WaitFrames(90);
-            var measurementOk = ScreenSpaceRasterMetrics.TryMeasure(textBox!.rectTransform,
+            var measurementOk = ScreenSpaceRasterMetrics.TryMeasure(textBlock!.rectTransform,
                 new Vector3[4], out var measurement) && measurement.TargetDisplay == 1;
             Require(measurementOk, "Canvas event-camera/target-display measurement did not follow display 2.");
             yield return WaitUntil(() => crossDisplayConfirmed, ManualTimeoutSeconds, "CROSS_DISPLAY_HUMAN_PENDING");
-            CaptureAndWriteSurface("cross-display", "TextBox", SurfaceForTextBox());
+            CaptureAndWriteSurface("cross-display", "TextBlock", SurfaceForTextBlock());
             CaptureAndWriteSurface("cross-display", "TextInput", SurfaceForTextInput());
-            CaptureAndWriteSurface("cross-display", "SlimText", SurfaceForSlimText());
+            CaptureAndWriteSurface("cross-display", "TextLabel", SurfaceForTextLabel());
             targetCanvas.targetDisplay = originalTargetDisplay;
             if (targetCamera != null)
             {
@@ -512,20 +512,20 @@ namespace Milestro.Tests.ScreenSpaceHiDpiIntegration
 
         private bool SurfacesReady()
         {
-            if (textBox == null || textInput == null || slimText == null ||
-                worldSpaceTextBox == null || worldSpaceSlimText == null)
+            if (textBlock == null || textInput == null || textLabel == null ||
+                worldSpaceTextBlock == null || worldSpaceTextLabel == null)
             {
                 return false;
             }
-            return textBox.Texture != null && textInput.Texture != null && slimText.HasOutput &&
-                   worldSpaceTextBox.GetComponent<TextBoxRenderTextureProducer>()?.HasOutput == true &&
-                   worldSpaceSlimText.GetComponent<SlimTextRenderTextureProducer>()?.HasOutput == true;
+            return textBlock.Texture != null && textInput.Texture != null && textLabel.HasOutput &&
+                   worldSpaceTextBlock.GetComponent<TextBlockRenderTextureProducer>()?.HasOutput == true &&
+                   worldSpaceTextLabel.GetComponent<TextLabelRenderTextureProducer>()?.HasOutput == true;
         }
 
-        private SurfaceProbe SurfaceForTextBox()
+        private SurfaceProbe SurfaceForTextBlock()
         {
-            var producer = textBox!.GetComponent<TextBoxRenderTextureProducer>();
-            return SurfaceProbe.FromProducer(producer, textBox.rectTransform);
+            var producer = textBlock!.GetComponent<TextBlockRenderTextureProducer>();
+            return SurfaceProbe.FromProducer(producer, textBlock.rectTransform);
         }
 
         private SurfaceProbe SurfaceForTextInput()
@@ -533,14 +533,14 @@ namespace Milestro.Tests.ScreenSpaceHiDpiIntegration
             return SurfaceProbe.FromTextInput(textInput!);
         }
 
-        private SurfaceProbe SurfaceForSlimText()
+        private SurfaceProbe SurfaceForTextLabel()
         {
-            return SurfaceProbe.FromProducer(slimText!, slimText!.GetComponent<RectTransform>());
+            return SurfaceProbe.FromProducer(textLabel!, textLabel!.GetComponent<RectTransform>());
         }
 
         private SurfaceSet CaptureSurfaceSet()
         {
-            return new SurfaceSet(SurfaceForTextBox(), SurfaceForTextInput(), SurfaceForSlimText());
+            return new SurfaceSet(SurfaceForTextBlock(), SurfaceForTextInput(), SurfaceForTextLabel());
         }
 
         private SurfaceSample CaptureAndWriteSurface(string phase,
@@ -611,18 +611,18 @@ namespace Milestro.Tests.ScreenSpaceHiDpiIntegration
 
         private InputStateSnapshot CaptureInputState()
         {
-            var inputBox = typeof(TextInput).GetField("inputBox", BindingFlags.Instance | BindingFlags.NonPublic)?
-                .GetValue(textInput) as InputBox;
-            if (inputBox == null)
+            var editableText = typeof(TextInput).GetField("editableText", BindingFlags.Instance | BindingFlags.NonPublic)?
+                .GetValue(textInput) as EditableText;
+            if (editableText == null)
             {
-                throw new InvalidOperationException("TextInput native InputBox is unavailable for logical-state sampling.");
+                throw new InvalidOperationException("TextInput native EditableText is unavailable for logical-state sampling.");
             }
-            inputBox.SetSelectionUtf8(0, Math.Min(7UL, inputBox.Utf16ToUtf8(7)));
-            return new InputStateSnapshot(inputBox.GetMetrics(),
-                inputBox.Cursor,
-                inputBox.Selection,
-                inputBox.GetCaretRect(),
-                textBox!.GetScrollPercent(),
+            editableText.SetSelectionUtf8(0, Math.Min(7UL, editableText.Utf16ToUtf8(7)));
+            return new InputStateSnapshot(editableText.GetMetrics(),
+                editableText.Cursor,
+                editableText.Selection,
+                editableText.GetCaretRect(),
+                textBlock!.GetScrollPercent(),
                 textInput!.GetScrollPercent());
         }
 
@@ -748,8 +748,8 @@ namespace Milestro.Tests.ScreenSpaceHiDpiIntegration
 
         private void RequireConfigured()
         {
-            Require(targetCanvas != null && targetCamera != null && textBox != null && textInput != null &&
-                    slimText != null && worldSpaceTextBox != null && worldSpaceSlimText != null &&
+            Require(targetCanvas != null && targetCamera != null && textBlock != null && textInput != null &&
+                    textLabel != null && worldSpaceTextBlock != null && worldSpaceTextLabel != null &&
                     pointerAudit != null && packageManifest != null,
                 "Screen Space HiDPI fixture references are incomplete.");
         }
@@ -764,9 +764,9 @@ namespace Milestro.Tests.ScreenSpaceHiDpiIntegration
 
         private void RestoreRuntimeState()
         {
-            if (linkListenerAttached && textBox != null)
+            if (linkListenerAttached && textBlock != null)
             {
-                textBox.onLinkClicked.RemoveListener(HandleLinkClicked);
+                textBlock.onLinkClicked.RemoveListener(HandleLinkClicked);
                 linkListenerAttached = false;
             }
             if (!runtimeStateCaptured)
@@ -785,9 +785,9 @@ namespace Milestro.Tests.ScreenSpaceHiDpiIntegration
             {
                 targetCamera.targetDisplay = originalTargetDisplay;
             }
-            if (textBox != null)
+            if (textBlock != null)
             {
-                textBox.rectTransform.sizeDelta = textBoxOriginalSize;
+                textBlock.rectTransform.sizeDelta = textBlockOriginalSize;
             }
             runtimeStateCaptured = false;
         }
@@ -833,25 +833,25 @@ namespace Milestro.Tests.ScreenSpaceHiDpiIntegration
 
         private readonly struct InputStateSnapshot
         {
-            private readonly InputBoxMetrics metrics;
-            private readonly InputBoxCaret caret;
-            private readonly InputBoxSelection selection;
+            private readonly EditableTextMetrics metrics;
+            private readonly EditableTextCaret caret;
+            private readonly EditableTextSelection selection;
             private readonly Rect caretRect;
-            private readonly Vector2 textBoxScroll;
+            private readonly Vector2 textBlockScroll;
             private readonly Vector2 textInputScroll;
 
-            internal InputStateSnapshot(InputBoxMetrics metrics,
-                InputBoxCaret caret,
-                InputBoxSelection selection,
+            internal InputStateSnapshot(EditableTextMetrics metrics,
+                EditableTextCaret caret,
+                EditableTextSelection selection,
                 Rect caretRect,
-                Vector2 textBoxScroll,
+                Vector2 textBlockScroll,
                 Vector2 textInputScroll)
             {
                 this.metrics = metrics;
                 this.caret = caret;
                 this.selection = selection;
                 this.caretRect = caretRect;
-                this.textBoxScroll = textBoxScroll;
+                this.textBlockScroll = textBlockScroll;
                 this.textInputScroll = textInputScroll;
             }
 
@@ -867,7 +867,7 @@ namespace Milestro.Tests.ScreenSpaceHiDpiIntegration
                        selection.FocusUtf8 == other.selection.FocusUtf8 &&
                        selection.HasSelection == other.selection.HasSelection &&
                        RectClose(caretRect, other.caretRect) &&
-                       VectorClose(textBoxScroll, other.textBoxScroll) &&
+                       VectorClose(textBlockScroll, other.textBlockScroll) &&
                        VectorClose(textInputScroll, other.textInputScroll);
             }
 
@@ -881,23 +881,23 @@ namespace Milestro.Tests.ScreenSpaceHiDpiIntegration
 
         private readonly struct SurfaceSet
         {
-            internal SurfaceSet(SurfaceProbe textBox, SurfaceProbe textInput, SurfaceProbe slimText)
+            internal SurfaceSet(SurfaceProbe textBlock, SurfaceProbe textInput, SurfaceProbe textLabel)
             {
-                TextBox = new StableSurfaceSnapshot(textBox);
+                TextBlock = new StableSurfaceSnapshot(textBlock);
                 TextInput = new StableSurfaceSnapshot(textInput);
-                SlimText = new StableSurfaceSnapshot(slimText);
+                TextLabel = new StableSurfaceSnapshot(textLabel);
             }
 
-            internal StableSurfaceSnapshot TextBox { get; }
+            internal StableSurfaceSnapshot TextBlock { get; }
             internal StableSurfaceSnapshot TextInput { get; }
-            internal StableSurfaceSnapshot SlimText { get; }
-            internal bool AllUsable => TextBox.Usable && TextInput.Usable && SlimText.Usable;
+            internal StableSurfaceSnapshot TextLabel { get; }
+            internal bool AllUsable => TextBlock.Usable && TextInput.Usable && TextLabel.Usable;
 
             internal bool Equivalent(SurfaceSet other)
             {
-                return TextBox.Equivalent(other.TextBox) &&
+                return TextBlock.Equivalent(other.TextBlock) &&
                        TextInput.Equivalent(other.TextInput) &&
-                       SlimText.Equivalent(other.SlimText);
+                       TextLabel.Equivalent(other.TextLabel);
             }
         }
 
@@ -935,13 +935,13 @@ namespace Milestro.Tests.ScreenSpaceHiDpiIntegration
         private readonly struct SurfaceProbe
         {
             private static readonly FieldInfo TextInputSurfaceField = RequireField(typeof(TextInput), "surface");
-            private static readonly FieldInfo ProducerTargetField = RequireField(typeof(TextBoxRenderTextureProducer),
+            private static readonly FieldInfo ProducerTargetField = RequireField(typeof(TextBlockRenderTextureProducer),
                 "renderTarget");
-            private static readonly FieldInfo SlimProducerTargetField = RequireField(typeof(SlimTextRenderTextureProducer),
+            private static readonly FieldInfo SlimProducerTargetField = RequireField(typeof(TextLabelRenderTextureProducer),
                 "renderTarget");
-            private static readonly FieldInfo TextTargetSurfaceField = RequireField(typeof(TextBoxRenderTarget),
+            private static readonly FieldInfo TextTargetSurfaceField = RequireField(typeof(TextBlockRenderTarget),
                 "surface");
-            private static readonly FieldInfo SlimTargetSurfaceField = RequireField(typeof(SlimTextRenderTarget),
+            private static readonly FieldInfo SlimTargetSurfaceField = RequireField(typeof(TextLabelRenderTarget),
                 "surface");
             private static readonly FieldInfo ManagedSurfaceField = RequireField(typeof(ManagedRenderTextureSurface),
                 "surface");
@@ -976,12 +976,12 @@ namespace Milestro.Tests.ScreenSpaceHiDpiIntegration
             {
                 object? target;
                 FieldInfo targetSurface;
-                if (producer is TextBoxRenderTextureProducer)
+                if (producer is TextBlockRenderTextureProducer)
                 {
                     target = ProducerTargetField.GetValue(producer);
                     targetSurface = TextTargetSurfaceField;
                 }
-                else if (producer is SlimTextRenderTextureProducer)
+                else if (producer is TextLabelRenderTextureProducer)
                 {
                     target = SlimProducerTargetField.GetValue(producer);
                     targetSurface = SlimTargetSurfaceField;
@@ -1148,12 +1148,12 @@ namespace Milestro.Tests.ScreenSpaceHiDpiIntegration
 
     [Preserve]
     [RequireComponent(typeof(CanvasRenderer))]
-    public sealed class ScreenSpaceHiDpiSlimTextGraphic : RenderTextureGraphic
+    public sealed class ScreenSpaceHiDpiTextLabelGraphic : RenderTextureGraphic
     {
-        [SerializeField] private SlimTextRenderTextureProducer? producer;
+        [SerializeField] private TextLabelRenderTextureProducer? producer;
         private long observedVersion = long.MinValue;
 
-        public void Configure(SlimTextRenderTextureProducer value)
+        public void Configure(TextLabelRenderTextureProducer value)
         {
             producer = value;
             Apply(force: true);

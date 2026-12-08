@@ -13,8 +13,8 @@
 enum class MilestroUnityDrawCommandKind : int32_t {
     Paragraph = 1,
     Image = 2,
-    InputBoxSnapshot = 3,
-    SlimText = 4,
+    EditableTextSnapshot = 3,
+    TextLine = 4,
     BeginRegion = 5,
     EndRegion = 6,
 };
@@ -22,7 +22,7 @@ enum class MilestroUnityDrawCommandKind : int32_t {
 enum class MilestroUnityDrawResourceOwnership : int32_t {
     None = 0,
     Paragraph = 1,
-    InputBoxSnapshot = 2,
+    EditableTextSnapshot = 2,
 };
 
 enum class MilestroUnityRenderSubmissionStatus : int32_t {
