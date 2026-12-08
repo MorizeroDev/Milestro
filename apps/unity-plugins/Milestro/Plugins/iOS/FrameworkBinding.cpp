@@ -419,6 +419,11 @@ int64_t FrameworkBindingMilestroSkiaGlyphLayoutSnapshotCreateFromText (milestro:
             return MilestroSkiaReusableTextDrawSnapshotCopyGlyphs(source, fontData, glyphData, capacityBytes, count);
         }
 
+        int64_t FrameworkBindingMilestroSkiaReusableTextDrawSnapshotCopyLayoutGlyphs (milestro::skia::SlimTextDrawSnapshot* source,
+[[milize::CSharpType("byte*")]] uint8_t* glyphData, uint64_t capacityBytes, uint64_t& count) {
+            return MilestroSkiaReusableTextDrawSnapshotCopyLayoutGlyphs(source, glyphData, capacityBytes, count);
+        }
+
         int64_t FrameworkBindingMilestroSkiaReusableTextDrawSnapshotGetRasterBounds (milestro::skia::SlimTextDrawSnapshot* source,
 uint64_t index, float scale, float phaseX, float phaseY,
 int32_t& left, int32_t& top, int32_t& width, int32_t& height) {

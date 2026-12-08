@@ -11,10 +11,12 @@ namespace Milestro.Skia
     internal sealed class GlyphLayoutSnapshot : IDisposable
     {
         private GlyphLayoutDescriptor[]? glyphs;
+        private GlyphLayoutDescriptor[]? viewDescriptors;
         private GlyphPlacement[]? placements;
         private ReusableTextDrawSnapshot? owner;
         private ulong ownerVersion;
         private GlyphFontDescriptor fontDescriptor;
+        private bool usingViewDescriptors;
         private bool disposed;
         private IntPtr ptr;
         private IntPtr NativePtr => ptr;
@@ -31,6 +33,7 @@ namespace Milestro.Skia
                 throw new InvalidOperationException("An owned snapshot cannot become an atlas view.");
             }
             owner = null;
+            usingViewDescriptors = false;
             GlyphCount = 0;
             if (!source.IsAlive) { return false; }
             if (placements == null || placements.Length < source.TextLength)
@@ -40,17 +43,47 @@ namespace Milestro.Skia
                 placements = nextPlacements;
             }
             GlyphFontDescriptor nextFont = default;
+            long status;
+            ulong count;
             fixed (GlyphPlacement* destination = placements)
             {
-                var status = BindingC.SkiaReusableTextDrawSnapshotCopyGlyphs(source.NativePtr,
-                    (byte*)&nextFont, (byte*)destination, (ulong)placements.Length * 12, out var count);
-                if (status < 0) { return false; }
-                GlyphCount = checked((int)count);
+                status = BindingC.SkiaReusableTextDrawSnapshotCopyGlyphs(source.NativePtr,
+                    (byte*)&nextFont, (byte*)destination, (ulong)placements.Length * 12, out count);
             }
-            fontDescriptor = nextFont;
+            if (status >= 0)
+            {
+                GlyphCount = checked((int)count);
+                fontDescriptor = nextFont;
+                ownerVersion = source.LayoutVersion;
+                owner = source;
+                IsWhiteSource = (fontDescriptor.PackedColor & 0x00ffffff) == 0x00ffffff;
+                return true;
+            }
+
+            var descriptorCapacity = Math.Max(1, source.TextLength);
+            if (viewDescriptors == null || viewDescriptors.Length < descriptorCapacity)
+            {
+                var nextDescriptors = ArrayPool<GlyphLayoutDescriptor>.Shared.Rent(descriptorCapacity);
+                if (viewDescriptors != null) { ArrayPool<GlyphLayoutDescriptor>.Shared.Return(viewDescriptors); }
+                viewDescriptors = nextDescriptors;
+            }
+            fixed (GlyphLayoutDescriptor* layoutDestination = viewDescriptors)
+            {
+                var layoutStatus = BindingC.SkiaReusableTextDrawSnapshotCopyLayoutGlyphs(source.NativePtr,
+                    (byte*)layoutDestination,
+                    (ulong)viewDescriptors.Length * (ulong)sizeof(GlyphLayoutDescriptor),
+                    out var layoutCount);
+                if (layoutStatus < 0) { return false; }
+                GlyphCount = checked((int)layoutCount);
+            }
+            usingViewDescriptors = true;
             ownerVersion = source.LayoutVersion;
             owner = source;
-            IsWhiteSource = (fontDescriptor.PackedColor & 0x00ffffff) == 0x00ffffff;
+            IsWhiteSource = true;
+            for (var index = 0; index < GlyphCount; ++index)
+            {
+                IsWhiteSource &= (viewDescriptors[index].PackedColor & 0x00ffffff) == 0x00ffffff;
+            }
             return true;
         }
 
@@ -100,7 +133,9 @@ namespace Milestro.Skia
         {
             ValidateIndex(index);
             return owner != null
-                ? new AtlasGlyphDescriptor(fontDescriptor, placements![index])
+                ? (usingViewDescriptors
+                    ? new AtlasGlyphDescriptor(viewDescriptors![index])
+                    : new AtlasGlyphDescriptor(fontDescriptor, placements![index]))
                 : new AtlasGlyphDescriptor(glyphs![index]);
         }
 
@@ -195,6 +230,12 @@ namespace Milestro.Skia
             if (disposed) { return; }
             disposed = true;
             owner = null;
+            usingViewDescriptors = false;
+            if (viewDescriptors != null)
+            {
+                ArrayPool<GlyphLayoutDescriptor>.Shared.Return(viewDescriptors);
+                viewDescriptors = null;
+            }
             if (placements != null)
             {
                 ArrayPool<GlyphPlacement>.Shared.Return(placements);

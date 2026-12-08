@@ -8,7 +8,7 @@ SlimText 是独立的轻量单行生产与渲染路径，适合名称、计数�
 | 能力 | TextBox | SlimText |
 | --- | --- | --- |
 | 多行与语义标记 | 支持 | 不支持 |
-| 字体 | 有序 family 列表 | 单个 `fontFamily` 加系统回退 |
+| 字体 | `fontFamilies` 列表与回退 | `fontFamily` 声明（支持逗号分隔列表）与回退 |
 | 自适应字号 | 支持 | 支持 |
 | 内容尺寸 | 通过 `TextBoxLayoutElement` | producer 直接实现 `ILayoutElement` |
 | UTF-8 低分配更新 | 无专用路径 | producer 与世界空间组件提供 |
@@ -46,7 +46,7 @@ producer.rectOffset = new RectOffset(8, 8, 2, 2);
 producer.fallbackToSystemFont = true;
 ```
 
-`fontFamily` 是单个 family 声明，不是段落的有序列表。Editor 新建组件的默认 family 随平台变化：
+`fontFamily` 支持单个字体族名或逗号分隔的有序候选列表（与富文本 `face` 共用关键字与引号精确匹配语法），缺字时按候选列表与 `FontCollection` 系统回退逐码点查找字形（复杂文字连字、ZWJ 组合 Emoji 与 RTL 双向重排仍需使用 `TextBox`）。Editor 新建组件的默认 family 随平台变化：
 Windows 为 `Microsoft YaHei UI`，macOS 为 `PingFang SC`，Linux 为 `Noto Sans CJK SC`；
 其他编译环境为 `system-ui`。已序列化的配置保持原值，实际字形取决于可用字体与回退。
 

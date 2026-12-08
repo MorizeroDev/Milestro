@@ -248,6 +248,8 @@ MILESTRO_API int64_t MilestroSkiaGlyphLayoutSnapshotCreateFromText(milestro::ski
 MILESTRO_API int64_t MilestroSkiaReusableTextDrawSnapshotCopyGlyphs(milestro::skia::SlimTextDrawSnapshot* source,
     [[milize::CSharpType("byte*")]] uint8_t* fontData,
     [[milize::CSharpType("byte*")]] uint8_t* glyphData, uint64_t capacityBytes, uint64_t& count);
+MILESTRO_API int64_t MilestroSkiaReusableTextDrawSnapshotCopyLayoutGlyphs(milestro::skia::SlimTextDrawSnapshot* source,
+    [[milize::CSharpType("byte*")]] uint8_t* glyphData, uint64_t capacityBytes, uint64_t& count);
 MILESTRO_API int64_t MilestroSkiaReusableTextDrawSnapshotGetRasterBounds(milestro::skia::SlimTextDrawSnapshot* source,
     uint64_t index, float scale, float phaseX, float phaseY,
     int32_t& left, int32_t& top, int32_t& width, int32_t& height);

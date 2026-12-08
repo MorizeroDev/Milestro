@@ -4,11 +4,13 @@
 #include "Milestro/common/milestro_export_macros.h"
 #include "Milestro/util/milestro_class.h"
 #include <include/core/SkCanvas.h>
+#include <include/core/SkFont.h>
 #include <include/core/SkRect.h>
 #include <cstddef>
 
 namespace milestro::skia {
 
+struct FontFallbackContext;
 class GlyphLayoutSnapshot;
 
 class MILESTRO_API SlimTextDrawSnapshot {
@@ -20,6 +22,10 @@ public:
     virtual void paintText(SkCanvas* canvas, SkScalar x, SkScalar baselineY) const = 0;
 
     virtual const GlyphLayoutSnapshot* glyphLayout() const { return nullptr; }
+
+    virtual const SkFont* simpleFont() const { return nullptr; }
+
+    virtual const FontFallbackContext* fontFallbackContext() const { return nullptr; }
 
     virtual bool updateText(const char* source, size_t size) {
         (void) source;

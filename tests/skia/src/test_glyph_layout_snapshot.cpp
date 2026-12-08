@@ -442,4 +442,208 @@ TEST_F(GlyphLayoutSnapshotTest, ColorFontKeepsTextureRenderingAndRejectsAlphaAtl
     EXPECT_EQ(snapshot, nullptr);
 }
 
+TEST_F(GlyphLayoutSnapshotTest, SlimTextResolvesCandidateFallbackChainAndMatchesMeasurement) {
+    auto* registry = milestro::skia::GetFontRegistry();
+    auto* collection = textlayout::GetFontCollection();
+    ASSERT_NE(registry->RegisterFontFromFile(MILESTRO_TEST_FALLBACK_FONT_PATH),
+              milestro::skia::MilestroRegisteredFontMgr::RegisterResult::Failed);
+    collection->clearCaches();
+
+    const std::vector<milestro::skia::FontFamilyToken> tokens = {
+            milestro::skia::FontFamilyToken::Bare("Liberation Sans"),
+            milestro::skia::FontFamilyToken::Bare("Source Han Sans VF"),
+    };
+    auto font = collection->ResolveFont(tokens, SkFontStyle::kNormal_Weight, 28.0f, false);
+    ASSERT_NE(font, nullptr);
+
+    const auto typefaces = collection->ResolveTypefaces(tokens, SkFontStyle::kNormal_Weight, false);
+    ASSERT_EQ(typefaces.size(), 2u);
+    const SkTypefaceID latinId = typefaces[0]->uniqueID();
+    const SkTypefaceID cjkId = typefaces[1]->uniqueID();
+    ASSERT_NE(latinId, cjkId);
+
+    milestro::skia::ReusableTextDrawSnapshot snapshot(*font, 128, SK_ColorWHITE);
+
+    // Pure CJK falls back to a single CJK run so compact single-run export still succeeds.
+    const std::string pureCjk = "\xE5\xA4\xA9\xE5\x9C\xB0";
+    ASSERT_TRUE(snapshot.updateText(pureCjk.data(), pureCjk.size()));
+    uint8_t fontHeader[24]{};
+    uint8_t compactPlacements[64]{};
+    uint64_t compactCount = 0;
+    EXPECT_EQ(MilestroSkiaReusableTextDrawSnapshotCopyGlyphs(
+                      &snapshot, fontHeader, compactPlacements, sizeof(compactPlacements), compactCount),
+              0);
+    EXPECT_EQ(compactCount, 2u);
+    for (const auto& glyph : Descriptors(*snapshot.glyphLayout())) {
+        EXPECT_NE(glyph.glyphId, 0u);
+        EXPECT_EQ(glyph.typefaceId, cjkId);
+    }
+
+    // Mixed Latin + CJK + Latin builds contiguous multi-font runs without tofu.
+    const std::string mixed = "AV 01 \xE5\xA4\xA9 12";
+    ASSERT_TRUE(snapshot.updateText(mixed.data(), mixed.size()));
+    const auto mixedDescriptors = Descriptors(*snapshot.glyphLayout());
+    ASSERT_EQ(mixedDescriptors.size(), 10u);
+    for (size_t i = 0; i < mixedDescriptors.size(); ++i) {
+        EXPECT_NE(mixedDescriptors[i].glyphId, 0u) << "index=" << i;
+        if (i == 6) {
+            EXPECT_EQ(mixedDescriptors[i].typefaceId, cjkId);
+        } else {
+            EXPECT_EQ(mixedDescriptors[i].typefaceId, latinId);
+        }
+    }
+
+    SkRect fontBounds = SkRect::MakeEmpty();
+    SkRect snapshotBounds = SkRect::MakeEmpty();
+    const float fontAdvance = font->measureText(mixed.data(), mixed.size(), &fontBounds);
+    const float fontAdvanceNoBounds = font->measureText(mixed.data(), mixed.size(), nullptr);
+    const float snapshotAdvance = snapshot.measureText(&snapshotBounds);
+    EXPECT_NEAR(fontAdvance, snapshotAdvance, 0.001f);
+    EXPECT_NEAR(fontAdvanceNoBounds, snapshotAdvance, 0.001f);
+    EXPECT_NEAR(fontBounds.left(), snapshotBounds.left(), 0.001f);
+    EXPECT_NEAR(fontBounds.top(), snapshotBounds.top(), 0.001f);
+    EXPECT_NEAR(fontBounds.right(), snapshotBounds.right(), 0.001f);
+    EXPECT_NEAR(fontBounds.bottom(), snapshotBounds.bottom(), 0.001f);
+
+    // Verify stack measurement (<=128 glyphs), heap fallback (>128 glyphs), and alternating run reuse.
+    std::string longMixed;
+    for (int i = 0; i < 40; ++i) {
+        longMixed += "12\xE5\xA4\xA9" "3";
+    }
+    milestro::skia::ReusableTextDrawSnapshot largeSnapshot(*font, 512, SK_ColorWHITE);
+    for (const std::string& sample : {std::string(""), std::string("0123456789"), pureCjk, mixed, longMixed, std::string("42"), mixed}) {
+        ASSERT_TRUE(largeSnapshot.updateText(sample.data(), sample.size()));
+        SkRect expectedSampleBounds = SkRect::MakeEmpty();
+        SkRect actualSampleBounds = SkRect::MakeEmpty();
+        const float expectedSampleAdvance = largeSnapshot.measureText(&expectedSampleBounds);
+        const float actualSampleAdvance = font->measureText(sample.data(), sample.size(), &actualSampleBounds);
+        EXPECT_NEAR(actualSampleAdvance, expectedSampleAdvance, 0.001f);
+        EXPECT_NEAR(font->measureText(sample.data(), sample.size(), nullptr), expectedSampleAdvance, 0.001f);
+        EXPECT_NEAR(actualSampleBounds.left(), expectedSampleBounds.left(), 0.001f);
+        EXPECT_NEAR(actualSampleBounds.top(), expectedSampleBounds.top(), 0.001f);
+        EXPECT_NEAR(actualSampleBounds.right(), expectedSampleBounds.right(), 0.001f);
+        EXPECT_NEAR(actualSampleBounds.bottom(), expectedSampleBounds.bottom(), 0.001f);
+    }
+
+    // Multi-run outline fallback rejects compact single-font export but succeeds via layout export.
+    EXPECT_LT(MilestroSkiaReusableTextDrawSnapshotCopyGlyphs(
+                      &snapshot, fontHeader, compactPlacements, sizeof(compactPlacements), compactCount),
+              0);
+    std::vector<GlyphLayoutDescriptor> exported(mixedDescriptors.size());
+    uint64_t exportedCount = 0;
+    EXPECT_EQ(MilestroSkiaReusableTextDrawSnapshotCopyLayoutGlyphs(
+                      &snapshot,
+                      reinterpret_cast<uint8_t*>(exported.data()),
+                      exported.size() * sizeof(GlyphLayoutDescriptor),
+                      exportedCount),
+              0);
+    ASSERT_EQ(exportedCount, mixedDescriptors.size());
+    EXPECT_EQ(std::memcmp(exported.data(),
+                          mixedDescriptors.data(),
+                          exported.size() * sizeof(GlyphLayoutDescriptor)),
+              0);
+
+    ExpectAtlasCompositionMatchesPaint(*snapshot.glyphLayout(), 1.25f, SkPoint::Make(20.35f, 60.65f));
+
+    // Recoloring copy preserves all multi-font runs.
+    milestro::skia::ReusableTextDrawSnapshot recolored(*font, 128, SK_ColorBLUE);
+    ASSERT_TRUE(recolored.copyTextFrom(snapshot));
+    const auto recoloredDescriptors = Descriptors(*recolored.glyphLayout());
+    ASSERT_EQ(recoloredDescriptors.size(), mixedDescriptors.size());
+    for (size_t i = 0; i < recoloredDescriptors.size(); ++i) {
+        EXPECT_EQ(recoloredDescriptors[i].glyphId, mixedDescriptors[i].glyphId);
+        EXPECT_EQ(recoloredDescriptors[i].typefaceId, mixedDescriptors[i].typefaceId);
+        EXPECT_EQ(recoloredDescriptors[i].color, SK_ColorBLUE);
+    }
+
+    // Missing default-ignorable and control codepoints (e.g. VS16 U+FE0F, LF) do not emit .notdef tofu.
+    ASSERT_EQ(typefaces[0]->unicharToGlyph(0xFE0F), 0u);
+    ASSERT_EQ(typefaces[1]->unicharToGlyph(0xFE0F), 0u);
+    const std::string withIgnorables = "A\xEF\xB8\x8F\n\xE5\xA4\xA9";
+    ASSERT_TRUE(snapshot.updateText(withIgnorables.data(), withIgnorables.size()));
+    const auto ignorableDescriptors = Descriptors(*snapshot.glyphLayout());
+    ASSERT_EQ(ignorableDescriptors.size(), 2u);
+    EXPECT_NE(ignorableDescriptors[0].glyphId, 0u);
+    EXPECT_EQ(ignorableDescriptors[0].typefaceId, latinId);
+    EXPECT_NE(ignorableDescriptors[1].glyphId, 0u);
+    EXPECT_EQ(ignorableDescriptors[1].typefaceId, cjkId);
+}
+
+TEST_F(GlyphLayoutSnapshotTest, SlimTextSystemFallbackAndColorEmojiRespectCollectionPolicy) {
+    auto* registry = milestro::skia::GetFontRegistry();
+    auto* collection = textlayout::GetFontCollection();
+    ASSERT_NE(registry->RegisterFontFromFile(MILESTRO_TEST_FALLBACK_FONT_PATH),
+              milestro::skia::MilestroRegisteredFontMgr::RegisterResult::Failed);
+    ASSERT_NE(registry->RegisterFontFromFile(MILESTRO_TEST_EMOJI_FONT_PATH),
+              milestro::skia::MilestroRegisteredFontMgr::RegisterResult::Failed);
+    collection->clearCaches();
+
+    // Mixed outline + color emoji fallback rejects Alpha8 atlas export and renders via Skia paint.
+    auto emojiChainFont = collection->ResolveFont(
+            {
+                    milestro::skia::FontFamilyToken::Bare("Liberation Sans"),
+                    milestro::skia::FontFamilyToken::Exact("Noto Color Emoji"),
+            },
+            SkFontStyle::kNormal_Weight,
+            30.0f,
+            false);
+    ASSERT_NE(emojiChainFont, nullptr);
+    milestro::skia::ReusableTextDrawSnapshot emojiSnapshot(*emojiChainFont, 64, SK_ColorWHITE);
+    const std::string mixedEmoji = "Hi \xF0\x9F\x98\x80";
+    ASSERT_TRUE(emojiSnapshot.updateText(mixedEmoji.data(), mixedEmoji.size()));
+    EXPECT_FALSE(emojiSnapshot.glyphLayout()->supportsAtlas());
+    uint64_t count = 0;
+    std::vector<GlyphLayoutDescriptor> buffer(8);
+    EXPECT_LT(MilestroSkiaReusableTextDrawSnapshotCopyLayoutGlyphs(
+                      &emojiSnapshot,
+                      reinterpret_cast<uint8_t*>(buffer.data()),
+                      buffer.size() * sizeof(GlyphLayoutDescriptor),
+                      count),
+              0);
+    auto painted = Bitmap();
+    SkCanvas canvas(painted);
+    emojiSnapshot.paintText(&canvas, 16.0f, 64.0f);
+    const auto* pixels = static_cast<const uint8_t*>(painted.getPixels());
+    EXPECT_TRUE(std::any_of(pixels, pixels + painted.computeByteSize(), [](uint8_t byte) { return byte != 0; }));
+
+    if (!registry->IsSystemFontMgrAvailable()) {
+        return;
+    }
+
+    const SkFontStyle defaultStyle;
+    auto systemCjk = collection->unwrap()->defaultFallback(
+            0x5929, {SkString("Liberation Sans")}, defaultStyle, SkString(), std::nullopt);
+    if (systemCjk == nullptr || systemCjk->unicharToGlyph(0x5929) == 0) {
+        return;
+    }
+
+    auto latinWithSystemFallback = collection->ResolveFont(
+            {milestro::skia::FontFamilyToken::Bare("Liberation Sans")},
+            SkFontStyle::kNormal_Weight,
+            28.0f,
+            true);
+    milestro::skia::ReusableTextDrawSnapshot systemSnapshot(*latinWithSystemFallback, 64, SK_ColorWHITE);
+    const std::string latinAndCjk = "A\xE5\xA4\xA9";
+    ASSERT_TRUE(systemSnapshot.updateText(latinAndCjk.data(), latinAndCjk.size()));
+    const auto resolvedDescriptors = Descriptors(*systemSnapshot.glyphLayout());
+    ASSERT_EQ(resolvedDescriptors.size(), 2u);
+    EXPECT_NE(resolvedDescriptors[0].glyphId, 0u);
+    EXPECT_NE(resolvedDescriptors[1].glyphId, 0u);
+    EXPECT_NE(resolvedDescriptors[0].typefaceId, resolvedDescriptors[1].typefaceId);
+
+    // Global FontCollection fallback disable also disables SlimText character fallback, matching TextBox.
+    struct FallbackRestoreGuard {
+        textlayout::FontCollection* target;
+        bool previous;
+        ~FallbackRestoreGuard() { target->setFontFallbackEnabled(previous); }
+    } guard{collection, collection->fontFallbackEnabled()};
+
+    collection->setFontFallbackEnabled(false);
+    ASSERT_TRUE(systemSnapshot.updateText(latinAndCjk.data(), latinAndCjk.size()));
+    const auto disabledDescriptors = Descriptors(*systemSnapshot.glyphLayout());
+    ASSERT_EQ(disabledDescriptors.size(), 2u);
+    EXPECT_NE(disabledDescriptors[0].glyphId, 0u);
+    EXPECT_EQ(disabledDescriptors[1].glyphId, 0u);
+}
+
 }

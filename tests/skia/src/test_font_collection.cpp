@@ -256,6 +256,21 @@ TEST_F(SkiaFontCollectionTest, SystemDefaultCandidatePrecedesLaterRegisteredFami
             true);
     ASSERT_NE(directFace, nullptr);
     EXPECT_EQ(directFace->uniqueID(), paragraphFaces.front()->uniqueID());
+
+    const auto directFaces = collection.ResolveTypefaces(
+            tokens,
+            SkFontStyle::kNormal_Weight,
+            true);
+    ASSERT_EQ(directFaces.size(), 2u);
+    EXPECT_EQ(directFaces.front()->uniqueID(), systemDefault->uniqueID());
+    EXPECT_EQ(directFaces.back()->uniqueID(), registeredLater->uniqueID());
+
+    const auto registeredOnlyFaces = collection.ResolveTypefaces(
+            tokens,
+            SkFontStyle::kNormal_Weight,
+            false);
+    ASSERT_EQ(registeredOnlyFaces.size(), 1u);
+    EXPECT_EQ(registeredOnlyFaces.front()->uniqueID(), registeredLater->uniqueID());
 }
 
 TEST(SkiaFontFamilyKeywordMapTest, ClearReportsOnlyRemovedUserMappings) {

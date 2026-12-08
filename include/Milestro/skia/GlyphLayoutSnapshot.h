@@ -10,6 +10,7 @@
 #include <vector>
 
 namespace milestro::skia {
+struct FontFallbackContext;
 namespace textlayout { class Paragraph; }
 
 class MILESTRO_API GlyphLayoutSnapshot {
@@ -23,7 +24,18 @@ public:
     };
 
     void updateSimpleText(const SkFont& font, const char* text, size_t size, SkColor color);
+    void updateSimpleText(const SkFont& font,
+                          const FontFallbackContext* fallback,
+                          const char* text,
+                          size_t size,
+                          SkColor color);
+    static SkScalar MeasureSimpleText(const SkFont& font,
+                                      const FontFallbackContext* fallback,
+                                      const char* text,
+                                      size_t size,
+                                      SkRect* bounds);
     bool copySimpleText(const GlyphLayoutSnapshot& source, const SkFont& font, SkColor color);
+    bool copyWithColor(const GlyphLayoutSnapshot& source, SkColor color);
     void paint(SkCanvas* canvas, SkScalar originX, SkScalar baselineY) const;
     SkScalar measure(SkRect* bounds) const;
     bool supportsAtlas() const;
@@ -39,8 +51,12 @@ public:
     void appendRun(Run run);
 
 private:
+    void recycleRunsToSingle(const SkFont& font, SkColor color);
+    void recycleAllRuns();
     const Run* findGlyph(size_t& index) const;
     std::vector<Run> runs;
+    std::vector<Run> spareRuns;
+    std::vector<SkGlyphID> primaryGlyphScratch;
     std::vector<SkScalar> simpleAdvances;
     SkRect inkBounds = SkRect::MakeEmpty();
     SkScalar advance = 0;

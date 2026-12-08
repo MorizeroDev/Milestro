@@ -9,18 +9,26 @@
 #include <include/core/SkFontMetrics.h>
 #include <include/core/SkRect.h>
 #include <cstddef>
+#include <memory>
 #include <utility>
 
 namespace milestro::skia {
 
+struct FontFallbackContext;
+
 class MILESTRO_API Font {
 public:
-    explicit Font(SkFont font) : font(std::move(font)) {}
+    explicit Font(SkFont font, std::shared_ptr<const FontFallbackContext> fallback = nullptr)
+        : font(std::move(font)), fallback(std::move(fallback)) {}
 
     MILESTRO_DECLARE_NON_COPYABLE(Font)
 
     SkFont unwrap() const {
         return font;
+    }
+
+    const std::shared_ptr<const FontFallbackContext>& fallbackContext() const {
+        return fallback;
     }
 
     Path* getPath(SkGlyphID glyphID) {
@@ -34,19 +42,11 @@ public:
         return metrics;
     }
 
-    SkScalar measureText(const char* text, size_t size, SkRect* bounds) const {
-        if (text == nullptr || size == 0) {
-            if (bounds != nullptr) {
-                bounds->setEmpty();
-            }
-            return 0.0f;
-        }
-
-        return font.measureText(text, size, SkTextEncoding::kUTF8, bounds);
-    }
+    SkScalar measureText(const char* text, size_t size, SkRect* bounds) const;
 
 private:
     SkFont font;
+    std::shared_ptr<const FontFallbackContext> fallback;
 };
 
 }

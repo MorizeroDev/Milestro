@@ -15,7 +15,7 @@ parameter set:
 | Rich-text parsing | Yes | No |
 | Links and Ruby | Yes | No |
 | Paragraph alignment/direction | Yes | Horizontal and vertical alignment only |
-| Font family list | Yes | One `fontFamily` string |
+| Font family list | `fontFamilies` list | Comma-separated `fontFamily` declaration |
 | Auto font size | Yes | Yes |
 | Intrinsic layout sizing | `TextBoxLayoutElement` | Implements `ILayoutElement` directly |
 | Cheap UTF-8 update path | No | Yes, on `WorldSpaceSlimText` and the producer |
@@ -79,9 +79,11 @@ Consecutive text and color changes are processed together after UI layout.
 Ordinary updates need no manual refresh. For the optional glyph mesh path, see
 the [rendering reference](../reference/rendering.md#experimental-glyph-meshes).
 
-`SlimTextRenderTextureProducer.fallbackToSystemFont` controls system fallback
-for a missing family. `fontFamily` is a single family declaration, not the
-ordered list used by `TextStyleSettings.fontFamilies`.
+`fontFamily` accepts a single family name or a comma-separated family list using
+the same bare-keyword and quoted-exact syntax as rich-text `face`. Missing
+codepoints fall back across the candidate list and, when
+`SlimTextRenderTextureProducer.fallbackToSystemFont` is enabled, through
+`FontCollection` system fallback.
 
 New components default to `Microsoft YaHei UI` in the Windows Editor,
 `PingFang SC` in the macOS Editor, and `Noto Sans CJK SC` in the Linux Editor;
@@ -193,6 +195,6 @@ formatter such as `Utf8Formatter`.
 - It does not parse `<b>`, `<a>`, Ruby, or other rich-text tags.
 - It does not wrap or scroll.
 - It does not expose paragraph direction or `TextAlign.Justify`.
-- It does not use a family list; use one family plus system fallback.
+- It uses codepoint-level font fallback without HarfBuzz complex-script shaping, ZWJ emoji sequences, or RTL bidi reordering.
 
 If you need any of those features, switch to `TextBox`.

@@ -1,3 +1,4 @@
+using System.IO;
 using System.Reflection;
 using Milestro.Components;
 using Milestro.Components.Internal;
@@ -604,6 +605,120 @@ namespace Milestro.Tests
                 image.material = null;
                 Object.DestroyImmediate(customMaterial);
             }
+        }
+
+        [Test]
+        public void MixedFontFallbackResolvesFamilyListInGlyphMeshMeasurementAndEmojiFallback()
+        {
+            RegisterTestFont("LiberationSans-Bold.ttf.bytes");
+            RegisterTestFont("SourceHanSans-VF.otf.woff2.bytes");
+            RegisterTestFont("NotoColorEmoji.ttf.bytes");
+
+            using var latinOnly = FontRegistry.ResolveFont("\"Liberation Sans\"", fallbackToSystem: false);
+            using var fallbackChain = FontRegistry.ResolveFont(
+                "\"Liberation Sans\", \"Source Han Sans VF\"",
+                fallbackToSystem: false);
+            Assert.That(fallbackChain.MeasureText("12 天 34").AdvanceX,
+                Is.Not.EqualTo(latinOnly.MeasureText("12 天 34").AdvanceX));
+
+            using (var intrinsicNoFallback = new SlimTextIntrinsicMeasurement(
+                       "天", "\"Liberation Sans\"", FontWeight.Normal, false))
+            using (var intrinsicWithFallback = new SlimTextIntrinsicMeasurement(
+                       "天", "\"Liberation Sans\", \"Source Han Sans VF\"", FontWeight.Normal, false))
+            {
+                var tofuMetrics = intrinsicNoFallback.Measure(20f, 240f);
+                var resolvedMetrics = intrinsicWithFallback.Measure(20f, 240f);
+                Assert.That(resolvedMetrics.MaxContentWidth, Is.GreaterThan(0f));
+                Assert.That(resolvedMetrics.MaxContentWidth, Is.Not.EqualTo(tofuMetrics.MaxContentWidth));
+            }
+
+            using var target = new SlimTextRenderTarget();
+            var outlineSettings = new SlimTextRenderTargetSettings(
+                "12 天 34",
+                "\"Liberation Sans\", \"Source Han Sans VF\"",
+                FontWeight.Normal,
+                20f,
+                Color.white,
+                new RectOffset(),
+                SlimTextHorizontalAlign.Left,
+                SlimTextVerticalAlign.Top,
+                false);
+            Assert.That(target.Rebuild(new Vector2Int(240, 60), ColorSpace.Gamma,
+                outlineSettings, false, 1f, null, allowGlyphMesh: true), Is.True);
+            Assert.That(target.GlyphMeshOutput, Is.Not.Null);
+            Assert.That(target.GlyphMeshOutput.IsValid, Is.True);
+
+            var layoutField = typeof(SlimTextRenderTarget).GetField("glyphLayout",
+                BindingFlags.Instance | BindingFlags.NonPublic);
+            Assert.That(layoutField, Is.Not.Null);
+            var view = (GlyphLayoutSnapshot)layoutField.GetValue(target);
+            Assert.That(view, Is.Not.Null);
+            Assert.That(view.GlyphCount, Is.EqualTo(7));
+            var latinTypefaceId = view.GetAtlasGlyph(0).TypefaceId;
+            var cjkTypefaceId = view.GetAtlasGlyph(3).TypefaceId;
+            Assert.That(cjkTypefaceId, Is.Not.EqualTo(latinTypefaceId));
+            for (var index = 0; index < view.GlyphCount; ++index)
+            {
+                Assert.That(view.GetAtlasGlyph(index).GlyphId, Is.Not.Zero);
+            }
+
+            // Switching between single-run and multi-run layouts reuses the same atlas view instance.
+            target.MarkPaintChanged();
+            var singleRunSettings = new SlimTextRenderTargetSettings(
+                "1234",
+                "\"Liberation Sans\", \"Source Han Sans VF\"",
+                FontWeight.Normal,
+                20f,
+                Color.white,
+                new RectOffset(),
+                SlimTextHorizontalAlign.Left,
+                SlimTextVerticalAlign.Top,
+                false);
+            Assert.That(target.Rebuild(new Vector2Int(240, 60), ColorSpace.Gamma,
+                singleRunSettings, false, 1f, null, allowGlyphMesh: true), Is.True);
+            Assert.That(layoutField.GetValue(target), Is.SameAs(view));
+            Assert.That(view.GlyphCount, Is.EqualTo(4));
+
+            target.MarkPaintChanged();
+            Assert.That(target.Rebuild(new Vector2Int(240, 60), ColorSpace.Gamma,
+                outlineSettings, false, 1f, null, allowGlyphMesh: true), Is.True);
+            Assert.That(layoutField.GetValue(target), Is.SameAs(view));
+            Assert.That(view.GlyphCount, Is.EqualTo(7));
+
+            // Color emoji fallback run automatically switches presentation to Skia RenderTexture.
+            target.MarkPropertiesChanged();
+            var emojiSettings = new SlimTextRenderTargetSettings(
+                "Hi \uD83D\uDE00",
+                "\"Liberation Sans\", \"Noto Color Emoji\"",
+                FontWeight.Normal,
+                20f,
+                Color.white,
+                new RectOffset(),
+                SlimTextHorizontalAlign.Left,
+                SlimTextVerticalAlign.Top,
+                false);
+            Assert.That(target.Rebuild(new Vector2Int(240, 60), ColorSpace.Gamma,
+                emojiSettings, false, 1f, null, allowGlyphMesh: true), Is.True);
+            Assert.That(target.GlyphMeshOutput, Is.Null);
+            Assert.That(target.OutputTexture, Is.TypeOf<RenderTexture>());
+        }
+
+        private static void RegisterTestFont(string fileName)
+        {
+            for (var directory = new DirectoryInfo(Application.dataPath); directory != null;
+                 directory = directory.Parent)
+            {
+                var path = System.IO.Path.Combine(directory.FullName, "tests", "data", "font", fileName);
+                if (!File.Exists(path))
+                {
+                    continue;
+                }
+
+                FontRegistry.RegisterFontFromPath(path);
+                return;
+            }
+
+            Assert.Fail($"The text fixture requires tests/data/font/{fileName}.");
         }
 
         private CanvasSlimText CreateComponent()

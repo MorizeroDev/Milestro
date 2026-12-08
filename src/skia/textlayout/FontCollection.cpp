@@ -6,6 +6,7 @@
 #include "Milestro/skia/textlayout/FontCollection.h"
 #include "Milestro/common/milestro_result.h"
 #include "Milestro/log/log.h"
+#include "Milestro/skia/FontFallbackContext.h"
 #include "Milestro/skia/FontRegistry.h"
 #include "include/core/SkData.h"
 #include "include/core/SkFontStyle.h"
@@ -264,45 +265,108 @@ std::vector<std::string> FontCollection::ResolveFontFamilyNames(
     return names;
 }
 
-sk_sp<SkTypeface> FontCollection::ResolveTypeface(const std::vector<FontFamilyToken> &tokens,
-                                                  int32_t weight,
-                                                  bool fallbackToSystem) const {
+std::vector<sk_sp<SkTypeface>> FontCollection::ResolveTypefaces(const std::vector<FontFamilyToken> &tokens,
+                                                                int32_t weight,
+                                                                bool fallbackToSystem) const {
     const SkFontStyle style(NormalizeFontWeight(weight),
                             SkFontStyle::kNormal_Width,
                             SkFontStyle::kUpright_Slant);
 
+    std::vector<sk_sp<SkTypeface>> result;
+    auto appendUnique = [&result](sk_sp<SkTypeface> typeface) {
+        if (typeface == nullptr) {
+            return;
+        }
+        const SkTypefaceID id = typeface->uniqueID();
+        const bool exists = std::any_of(result.begin(), result.end(), [id](const auto &item) {
+            return item->uniqueID() == id;
+        });
+        if (!exists) {
+            result.push_back(std::move(typeface));
+        }
+    };
+
+    if (fallbackToSystem) {
+        const auto families = ToSkiaFamilies(ResolveFontFamilyNames(tokens));
+        for (auto &typeface: fontCollection->findTypefaces(families, style)) {
+            appendUnique(std::move(typeface));
+        }
+        if (result.empty()) {
+            if (auto defaultFace = MatchDefaultTypeface(systemFontMgr.get(), style)) {
+                appendUnique(std::move(defaultFace));
+            }
+        }
+        return result;
+    }
+
     for (const auto &candidate: ResolveFontFamilyCandidates(tokens)) {
         if (candidate.kind == FontFamilyCandidateKind::SystemDefault) {
-            if (fallbackToSystem) {
-                auto typeface = MatchDefaultTypeface(systemFontMgr.get(), style);
-                if (typeface != nullptr) {
-                    return typeface;
-                }
-            }
             continue;
         }
 
-        auto typeface = MatchExactTypeface(registeredFontMgr.get(), candidate.value, style);
-        if (typeface != nullptr) {
-            return typeface;
+        if (auto typeface = MatchExactTypeface(registeredFontMgr.get(), candidate.value, style)) {
+            appendUnique(std::move(typeface));
         }
+    }
 
-        if (fallbackToSystem) {
-            typeface = MatchExactTypeface(systemFontMgr.get(), candidate.value, style);
-            if (typeface != nullptr) {
-                return typeface;
+    return result;
+}
+
+sk_sp<SkTypeface> FontCollection::ResolveTypeface(const std::vector<FontFamilyToken> &tokens,
+                                                  int32_t weight,
+                                                  bool fallbackToSystem) const {
+    auto typefaces = ResolveTypefaces(tokens, weight, fallbackToSystem);
+    return typefaces.empty() ? SkTypeface::MakeEmpty() : typefaces.front();
+}
+
+std::unique_ptr<milestro::skia::Font> FontCollection::ResolveFont(const std::vector<FontFamilyToken> &tokens,
+                                                                  int32_t weight,
+                                                                  float size,
+                                                                  bool fallbackToSystem) const {
+    const SkFontStyle style(NormalizeFontWeight(weight),
+                            SkFontStyle::kNormal_Width,
+                            SkFontStyle::kUpright_Slant);
+
+    std::vector<SkString> resolvedFamilies;
+    std::vector<sk_sp<SkTypeface>> candidateTypefaces;
+    if (fallbackToSystem) {
+        resolvedFamilies = ToSkiaFamilies(ResolveFontFamilyNames(tokens));
+        for (auto &typeface : fontCollection->findTypefaces(resolvedFamilies, style)) {
+            if (typeface == nullptr) {
+                continue;
+            }
+            const SkTypefaceID id = typeface->uniqueID();
+            const bool exists = std::any_of(candidateTypefaces.begin(), candidateTypefaces.end(), [id](const auto &item) {
+                return item->uniqueID() == id;
+            });
+            if (!exists) {
+                candidateTypefaces.push_back(std::move(typeface));
             }
         }
-    }
-
-    if (fallbackToSystem) {
-        auto typeface = MatchDefaultTypeface(systemFontMgr.get(), style);
-        if (typeface != nullptr) {
-            return typeface;
+        if (candidateTypefaces.empty()) {
+            if (auto defaultFace = MatchDefaultTypeface(systemFontMgr.get(), style)) {
+                candidateTypefaces.push_back(std::move(defaultFace));
+            }
         }
+    } else {
+        candidateTypefaces = ResolveTypefaces(tokens, weight, false);
     }
 
-    return SkTypeface::MakeEmpty();
+    sk_sp<SkTypeface> primaryTypeface = candidateTypefaces.empty()
+            ? SkTypeface::MakeEmpty()
+            : candidateTypefaces.front();
+
+    SkFont skFont(std::move(primaryTypeface), std::max(0.0f, size));
+    skFont.setEdging(SkFont::Edging::kAntiAlias);
+
+    auto context = std::make_shared<FontFallbackContext>(FontFallbackContext{
+            fontCollection,
+            std::move(candidateTypefaces),
+            std::move(resolvedFamilies),
+            style,
+            fallbackToSystem,
+    });
+    return std::make_unique<milestro::skia::Font>(std::move(skFont), std::move(context));
 }
 
 std::shared_ptr<const ::skia::textlayout::TextStyle> FontCollection::ResolveTextStyle(const TextStyle &style) const {

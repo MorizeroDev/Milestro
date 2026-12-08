@@ -2,6 +2,7 @@
 #define MILESTRO_SKIA_TEXTLAYOUT_FONTCOLLECTION
 
 #include "Milestro/common/milestro_export_macros.h"
+#include "Milestro/skia/Font.h"
 #include "Milestro/skia/FontFamilyKeywordMap.h"
 #include "Milestro/util/milestro_class.h"
 #include "ParagraphStyle.h"
@@ -44,9 +45,16 @@ public:
     std::vector<FontFamilyCandidate> ResolveFontFamilyCandidates(
             const std::vector<FontFamilyToken> &tokens) const;
     std::vector<std::string> ResolveFontFamilyNames(const std::vector<FontFamilyToken> &tokens) const;
+    std::vector<sk_sp<SkTypeface>> ResolveTypefaces(const std::vector<FontFamilyToken> &tokens,
+                                                    int32_t weight,
+                                                    bool fallbackToSystem) const;
     sk_sp<SkTypeface> ResolveTypeface(const std::vector<FontFamilyToken> &tokens,
                                       int32_t weight,
                                       bool fallbackToSystem) const;
+    std::unique_ptr<milestro::skia::Font> ResolveFont(const std::vector<FontFamilyToken> &tokens,
+                                                      int32_t weight,
+                                                      float size,
+                                                      bool fallbackToSystem) const;
 
     std::shared_ptr<const ::skia::textlayout::TextStyle> ResolveTextStyle(const TextStyle &style) const;
     ::skia::textlayout::StrutStyle ResolveStrutStyle(const StrutStyle &style) const;

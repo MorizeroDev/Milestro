@@ -15,7 +15,7 @@ namespace milestro::skia {
 class MILESTRO_API ReusableTextDrawSnapshot final : public SlimTextDrawSnapshot {
 public:
     ReusableTextDrawSnapshot(const Font& sourceFont, size_t capacity, SkColor color)
-        : font(sourceFont.unwrap()), capacity(capacity),
+        : font(sourceFont.unwrap()), fallback(sourceFont.fallbackContext()), capacity(capacity),
           text(capacity > 0 ? std::make_unique<char[]>(capacity) : nullptr) {
         paint.setColor(color);
     }
@@ -31,7 +31,7 @@ public:
             std::memcpy(text.get(), source, size);
         }
         textLength = size;
-        layout.updateSimpleText(font, text.get(), textLength, paint.getColor());
+        layout.updateSimpleText(font, fallback.get(), text.get(), textLength, paint.getColor());
         return true;
     }
 
@@ -40,7 +40,9 @@ public:
         const size_t size = source.textSize();
         if (size > capacity || (source.textData() == nullptr && size > 0)) { return false; }
         const auto* sourceLayout = source.glyphLayout();
-        if (sourceLayout == nullptr || !layout.copySimpleText(*sourceLayout, font, paint.getColor())) {
+        const bool sameFont = source.simpleFont() != nullptr && *source.simpleFont() == font &&
+                              source.fontFallbackContext() == fallback.get();
+        if (!sameFont || sourceLayout == nullptr || !layout.copyWithColor(*sourceLayout, paint.getColor())) {
             return updateText(source.textData(), size);
         }
         if (size > 0) { std::memcpy(text.get(), source.textData(), size); }
@@ -58,6 +60,10 @@ public:
 
     const GlyphLayoutSnapshot* glyphLayout() const override { return &layout; }
 
+    const SkFont* simpleFont() const override { return &font; }
+
+    const FontFallbackContext* fontFallbackContext() const override { return fallback.get(); }
+
     const char* textData() const override {
         return text.get();
     }
@@ -69,6 +75,7 @@ public:
 private:
     GlyphLayoutSnapshot layout;
     SkFont font;
+    std::shared_ptr<const FontFallbackContext> fallback;
     SkPaint paint;
     size_t capacity = 0;
     std::unique_ptr<char[]> text;

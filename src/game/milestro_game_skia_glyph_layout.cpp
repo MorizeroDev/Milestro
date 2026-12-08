@@ -20,6 +20,21 @@ int64_t MilestroSkiaReusableTextDrawSnapshotCopyGlyphs(milestro::skia::SlimTextD
     return copied ? MILESTRO_API_RET_OK : MILESTRO_API_RET_FAILED;
 } catch (...) { return MILESTRO_API_RET_FAILED; }
 
+int64_t MilestroSkiaReusableTextDrawSnapshotCopyLayoutGlyphs(milestro::skia::SlimTextDrawSnapshot* source,
+    uint8_t* glyphData, uint64_t capacityBytes, uint64_t& count) try {
+    count = 0;
+    const auto* layout = source ? source->glyphLayout() : nullptr;
+    if (!layout || !layout->supportsAtlas() || capacityBytes > std::numeric_limits<size_t>::max()) {
+        return MILESTRO_API_RET_FAILED;
+    }
+    const size_t actualCount = layout->glyphCount();
+    if (!layout->copyGlyphs(glyphData, static_cast<size_t>(capacityBytes))) {
+        return MILESTRO_API_RET_FAILED;
+    }
+    count = actualCount;
+    return MILESTRO_API_RET_OK;
+} catch (...) { return MILESTRO_API_RET_FAILED; }
+
 int64_t MilestroSkiaReusableTextDrawSnapshotGetRasterBounds(milestro::skia::SlimTextDrawSnapshot* source,
     uint64_t index, float scale, float phaseX, float phaseY,
     int32_t& left, int32_t& top, int32_t& width, int32_t& height) try {

@@ -1,14 +1,21 @@
 #include "Milestro/skia/GlyphLayoutSnapshot.h"
+#include "Milestro/skia/FontFallbackContext.h"
 #include "Milestro/skia/GlyphFontDescriptor.h"
 #include "Milestro/skia/GlyphPlacement.h"
 #include "Milestro/skia/textlayout/Paragraph.h"
+#include "Milestro/skia/unicode/Unicode.h"
 #include "include/core/SkBitmap.h"
 #include "include/core/SkTypeface.h"
 #include "modules/skparagraph/include/ParagraphPainter.h"
+#include "modules/skunicode/src/SkUnicode_hardcoded.h"
 #include "src/core/SkTextBlobPriv.h"
+#include "src/core/SkUTF.h"
 #include <cmath>
 #include <cstring>
+#include <iterator>
 #include <limits>
+#include <optional>
+#include <utility>
 
 namespace milestro::skia {
 namespace {
@@ -31,6 +38,170 @@ bool SupportsFont(const SkFont& font) {
            face->getTableSize(SkSetFourByteTag('s', 'b', 'i', 'x')) == 0 &&
            face->getTableSize(SkSetFourByteTag('S', 'V', 'G', ' ')) == 0;
 }
+
+bool IsFallbackIgnorable(SkUnichar unichar) {
+    return unichar < 0x20 || (unichar >= 0x7f && unichar <= 0x9f) ||
+           SkUnicodeHardCodedCharProperties::IsDefaultIgnorable(unichar);
+}
+
+SkUnichar PeekEmojiSequenceStart(SkUnicode* unicode, const char* begin, const char* end) {
+    if (unicode == nullptr || begin >= end) {
+        return -1;
+    }
+
+    const char* next = begin;
+    const SkUnichar codepoint1 = SkUTF::NextUTF8WithReplacement(&next, end);
+    if (!unicode->isEmoji(codepoint1)) {
+        return -1;
+    }
+    if (!unicode->isEmojiComponent(codepoint1)) {
+        return codepoint1;
+    }
+    if (next >= end) {
+        return -1;
+    }
+
+    const char* last = next;
+    const SkUnichar codepoint2 = SkUTF::NextUTF8WithReplacement(&last, end);
+    if (unicode->isRegionalIndicator(codepoint1) && unicode->isRegionalIndicator(codepoint2)) {
+        return codepoint1;
+    }
+    if (codepoint2 == 0xFE0F && last < end) {
+        const SkUnichar codepoint3 = SkUTF::NextUTF8WithReplacement(&last, end);
+        if (codepoint3 == 0x20E3) {
+            return codepoint1;
+        }
+    }
+    return -1;
+}
+
+bool AllowSystemFallback(const FontFallbackContext* fallback) {
+    return fallback != nullptr &&
+           fallback->fallbackToSystem &&
+           fallback->fontCollection != nullptr &&
+           fallback->fontCollection->fontFallbackEnabled();
+}
+
+bool CanFallback(const FontFallbackContext* fallback, bool allowSystemFallback) {
+    return fallback != nullptr &&
+           (fallback->candidateTypefaces.size() > 1 || allowSystemFallback);
+}
+
+struct FallbackCodepointResolver {
+    const FontFallbackContext* fallback;
+    bool allowSystemFallback;
+    sk_sp<SkTypeface> primaryTypeface;
+    sk_sp<SkTypeface> inlineDiscovered[8];
+    size_t inlineDiscoveredCount = 0;
+    std::vector<sk_sp<SkTypeface>> overflowDiscovered;
+    SkUnicode* unicode = nullptr;
+    bool unicodeQueried = false;
+
+    FallbackCodepointResolver(const SkFont& primaryFont,
+                              const FontFallbackContext* fallback,
+                              bool allowSystemFallback)
+        : fallback(fallback),
+          allowSystemFallback(allowSystemFallback),
+          primaryTypeface(primaryFont.refTypeface()) {
+        if (primaryTypeface == nullptr) {
+            primaryTypeface = SkTypeface::MakeEmpty();
+        }
+    }
+
+    void recordDiscovered(const sk_sp<SkTypeface>& face) {
+        const SkTypefaceID id = face->uniqueID();
+        for (size_t i = 0; i < inlineDiscoveredCount; ++i) {
+            if (inlineDiscovered[i]->uniqueID() == id) {
+                return;
+            }
+        }
+        for (const auto& item : overflowDiscovered) {
+            if (item->uniqueID() == id) {
+                return;
+            }
+        }
+        if (inlineDiscoveredCount < std::size(inlineDiscovered)) {
+            inlineDiscovered[inlineDiscoveredCount++] = face;
+        } else {
+            overflowDiscovered.push_back(face);
+        }
+    }
+
+    bool resolveMissing(SkUnichar unichar,
+                        const char* codepointStart,
+                        const char* textEnd,
+                        sk_sp<SkTypeface>& outTypeface,
+                        SkGlyphID& outGlyph) {
+        for (size_t i = 1; i < fallback->candidateTypefaces.size(); ++i) {
+            const auto& candidate = fallback->candidateTypefaces[i];
+            if (candidate != nullptr) {
+                const SkGlyphID glyph = candidate->unicharToGlyph(unichar);
+                if (glyph != 0) {
+                    outTypeface = candidate;
+                    outGlyph = glyph;
+                    return true;
+                }
+            }
+        }
+
+        if (!allowSystemFallback) {
+            return false;
+        }
+
+        if (!unicodeQueried) {
+            unicodeQueried = true;
+            if (auto* provider = GetUnicodeProvider()) {
+                unicode = provider->unwrap().get();
+            }
+        }
+
+        const SkUnichar emojiStart = PeekEmojiSequenceStart(unicode, codepointStart, textEnd);
+        if (emojiStart != -1) {
+            auto emojiFace = fallback->fontCollection->defaultEmojiFallback(
+                    emojiStart, fallback->fontStyle, SkString());
+            if (emojiFace != nullptr) {
+                const SkGlyphID glyph = emojiFace->unicharToGlyph(unichar);
+                if (glyph != 0) {
+                    recordDiscovered(emojiFace);
+                    outTypeface = std::move(emojiFace);
+                    outGlyph = glyph;
+                    return true;
+                }
+            }
+        }
+
+        for (size_t i = 0; i < inlineDiscoveredCount; ++i) {
+            const SkGlyphID glyph = inlineDiscovered[i]->unicharToGlyph(unichar);
+            if (glyph != 0) {
+                outTypeface = inlineDiscovered[i];
+                outGlyph = glyph;
+                return true;
+            }
+        }
+        for (const auto& item : overflowDiscovered) {
+            const SkGlyphID glyph = item->unicharToGlyph(unichar);
+            if (glyph != 0) {
+                outTypeface = item;
+                outGlyph = glyph;
+                return true;
+            }
+        }
+
+        auto systemFace = fallback->fontCollection->defaultFallback(
+                unichar, fallback->resolvedFamilies, fallback->fontStyle, SkString(), std::nullopt);
+        if (systemFace != nullptr) {
+            const SkGlyphID glyph = systemFace->unicharToGlyph(unichar);
+            if (glyph != 0) {
+                recordDiscovered(systemFace);
+                outTypeface = std::move(systemFace);
+                outGlyph = glyph;
+                return true;
+            }
+        }
+
+        return false;
+    }
+};
 
 class GlyphCapturePainter final : public ::skia::textlayout::ParagraphPainter {
 public:
@@ -101,33 +272,336 @@ private:
 
 }
 
+void GlyphLayoutSnapshot::recycleRunsToSingle(const SkFont& font, SkColor color) {
+    while (runs.size() > 1) {
+        auto& tail = runs.back();
+        tail.glyphs.clear();
+        tail.positions.clear();
+        tail.bounds.clear();
+        spareRuns.push_back(std::move(tail));
+        runs.pop_back();
+    }
+    if (runs.empty()) {
+        if (!spareRuns.empty()) {
+            runs.push_back(std::move(spareRuns.back()));
+            spareRuns.pop_back();
+        } else {
+            runs.emplace_back();
+        }
+    }
+    auto& firstRun = runs.front();
+    firstRun.font = font;
+    firstRun.color = color;
+    firstRun.glyphs.clear();
+    firstRun.positions.clear();
+    firstRun.bounds.clear();
+}
+
+void GlyphLayoutSnapshot::recycleAllRuns() {
+    while (!runs.empty()) {
+        auto& tail = runs.back();
+        tail.glyphs.clear();
+        tail.positions.clear();
+        tail.bounds.clear();
+        spareRuns.push_back(std::move(tail));
+        runs.pop_back();
+    }
+}
+
 void GlyphLayoutSnapshot::updateSimpleText(const SkFont& font, const char* text, size_t size, SkColor color) {
+    updateSimpleText(font, nullptr, text, size, color);
+}
+
+void GlyphLayoutSnapshot::updateSimpleText(const SkFont& font,
+                                           const FontFallbackContext* fallback,
+                                           const char* text,
+                                           size_t size,
+                                           SkColor color) {
     inkBounds.setEmpty();
     advance = 0;
-    runs.resize(1);
-    auto& run = runs.front();
-    run.font = font;
-    run.color = color;
-    const int count = size == 0 ? 0 : font.countText(text, size, SkTextEncoding::kUTF8);
-    run.glyphs.resize(count);
-    run.bounds.resize(count);
-    run.positions.resize(count);
-    if (count == 0) { return; }
-    font.textToGlyphs(text, size, SkTextEncoding::kUTF8, run.glyphs);
-    simpleAdvances.resize(count);
-    font.getWidthsBounds(run.glyphs, simpleAdvances, run.bounds, nullptr);
-    for (size_t index = 0; index < run.glyphs.size(); ++index) {
-        run.positions[index] = SkPoint::Make(advance, 0);
-        inkBounds.join(run.bounds[index].makeOffset(run.positions[index]));
-        advance += simpleAdvances[index];
+    recycleRunsToSingle(font, color);
+    auto& firstRun = runs.front();
+    const int count = (text == nullptr || size == 0) ? 0 : font.countText(text, size, SkTextEncoding::kUTF8);
+    if (count <= 0) { return; }
+    firstRun.glyphs.resize(count);
+    firstRun.bounds.resize(count);
+    firstRun.positions.resize(count);
+    font.textToGlyphs(text, size, SkTextEncoding::kUTF8, firstRun.glyphs);
+
+    const bool allowSystemFallback = AllowSystemFallback(fallback);
+    const bool canFallback = CanFallback(fallback, allowSystemFallback);
+    bool hasMissingGlyph = false;
+    if (canFallback) {
+        for (const SkGlyphID glyph : firstRun.glyphs) {
+            if (glyph == 0) {
+                hasMissingGlyph = true;
+                break;
+            }
+        }
     }
+
+    if (!hasMissingGlyph) {
+        simpleAdvances.resize(count);
+        font.getWidthsBounds(firstRun.glyphs, simpleAdvances, firstRun.bounds, nullptr);
+        for (size_t index = 0; index < firstRun.glyphs.size(); ++index) {
+            firstRun.positions[index] = SkPoint::Make(advance, 0);
+            inkBounds.join(firstRun.bounds[index].makeOffset(firstRun.positions[index]));
+            advance += simpleAdvances[index];
+        }
+        return;
+    }
+
+    std::swap(primaryGlyphScratch, firstRun.glyphs);
+    recycleAllRuns();
+
+    FallbackCodepointResolver resolver(font, fallback, allowSystemFallback);
+
+    auto appendGlyphToRuns = [&](const sk_sp<SkTypeface>& typeface, SkGlyphID glyph) {
+        const SkTypefaceID targetId = typeface->uniqueID();
+        if (runs.empty() || runs.back().font.getTypeface() == nullptr ||
+            runs.back().font.getTypeface()->uniqueID() != targetId) {
+            SkFont runFont = font;
+            if (font.getTypeface() == nullptr || font.getTypeface()->uniqueID() != targetId) {
+                runFont.setTypeface(typeface);
+            }
+            Run nextRun;
+            if (!spareRuns.empty()) {
+                nextRun = std::move(spareRuns.back());
+                spareRuns.pop_back();
+            }
+            nextRun.font = std::move(runFont);
+            nextRun.color = color;
+            nextRun.glyphs.clear();
+            nextRun.positions.clear();
+            nextRun.bounds.clear();
+            runs.push_back(std::move(nextRun));
+        }
+        runs.back().glyphs.push_back(glyph);
+    };
+
+    const char* cursor = text;
+    const char* const end = text + size;
+    size_t codepointIndex = 0;
+    while (cursor < end && codepointIndex < primaryGlyphScratch.size()) {
+        const char* const codepointStart = cursor;
+        const SkUnichar unichar = SkUTF::NextUTF8(&cursor, end);
+        if (unichar < 0) {
+            break;
+        }
+
+        const SkGlyphID primaryGlyph = primaryGlyphScratch[codepointIndex++];
+        if (primaryGlyph != 0) {
+            appendGlyphToRuns(resolver.primaryTypeface, primaryGlyph);
+            continue;
+        }
+
+        if (IsFallbackIgnorable(unichar)) {
+            continue;
+        }
+
+        sk_sp<SkTypeface> matchedTypeface;
+        SkGlyphID matchedGlyph = 0;
+        if (resolver.resolveMissing(unichar, codepointStart, end, matchedTypeface, matchedGlyph)) {
+            appendGlyphToRuns(matchedTypeface, matchedGlyph);
+        } else {
+            appendGlyphToRuns(resolver.primaryTypeface, 0);
+        }
+    }
+
+    if (runs.empty()) {
+        recycleRunsToSingle(font, color);
+        return;
+    }
+
+    for (auto& run : runs) {
+        const size_t runCount = run.glyphs.size();
+        run.bounds.resize(runCount);
+        run.positions.resize(runCount);
+        simpleAdvances.resize(runCount);
+        run.font.getWidthsBounds(run.glyphs, simpleAdvances, run.bounds, nullptr);
+        for (size_t index = 0; index < runCount; ++index) {
+            run.positions[index] = SkPoint::Make(advance, 0);
+            inkBounds.join(run.bounds[index].makeOffset(run.positions[index]));
+            advance += simpleAdvances[index];
+        }
+    }
+}
+
+SkScalar GlyphLayoutSnapshot::MeasureSimpleText(const SkFont& font,
+                                                const FontFallbackContext* fallback,
+                                                const char* text,
+                                                size_t size,
+                                                SkRect* bounds) {
+    if (text == nullptr || size == 0) {
+        if (bounds != nullptr) {
+            bounds->setEmpty();
+        }
+        return 0.0f;
+    }
+
+    const bool allowSystemFallback = AllowSystemFallback(fallback);
+    const bool canFallback = CanFallback(fallback, allowSystemFallback);
+    if (!canFallback) {
+        return font.measureText(text, size, SkTextEncoding::kUTF8, bounds);
+    }
+
+    const int count = font.countText(text, size, SkTextEncoding::kUTF8);
+    if (count <= 0) {
+        if (bounds != nullptr) {
+            bounds->setEmpty();
+        }
+        return 0.0f;
+    }
+
+    constexpr int kStackGlyphCapacity = 128;
+    if (count > kStackGlyphCapacity) {
+        GlyphLayoutSnapshot snapshot;
+        snapshot.updateSimpleText(font, fallback, text, size, SK_ColorWHITE);
+        return snapshot.measure(bounds);
+    }
+
+    SkGlyphID primaryGlyphs[kStackGlyphCapacity];
+    SkScalar widths[kStackGlyphCapacity];
+    SkRect glyphBounds[kStackGlyphCapacity];
+    const size_t glyphTotal = static_cast<size_t>(count);
+    font.textToGlyphs(text, size, SkTextEncoding::kUTF8, {primaryGlyphs, glyphTotal});
+
+    bool hasMissingGlyph = false;
+    for (size_t i = 0; i < glyphTotal; ++i) {
+        if (primaryGlyphs[i] == 0) {
+            hasMissingGlyph = true;
+            break;
+        }
+    }
+
+    if (!hasMissingGlyph) {
+        SkScalar totalAdvance = 0;
+        if (bounds == nullptr) {
+            font.getWidths({primaryGlyphs, glyphTotal}, {widths, glyphTotal});
+            for (size_t i = 0; i < glyphTotal; ++i) {
+                totalAdvance += widths[i];
+            }
+            return totalAdvance;
+        }
+        font.getWidthsBounds({primaryGlyphs, glyphTotal},
+                             {widths, glyphTotal},
+                             {glyphBounds, glyphTotal},
+                             nullptr);
+        bounds->setEmpty();
+        for (size_t i = 0; i < glyphTotal; ++i) {
+            bounds->join(glyphBounds[i].makeOffset(totalAdvance, 0));
+            totalAdvance += widths[i];
+        }
+        return totalAdvance;
+    }
+
+    if (bounds != nullptr) {
+        bounds->setEmpty();
+    }
+    SkScalar totalAdvance = 0;
+    FallbackCodepointResolver resolver(font, fallback, allowSystemFallback);
+    sk_sp<SkTypeface> currentRunFace;
+    SkGlyphID runGlyphs[kStackGlyphCapacity];
+    size_t runLength = 0;
+
+    auto flushRun = [&]() {
+        if (runLength == 0 || currentRunFace == nullptr) {
+            return;
+        }
+        SkFont runFont = font;
+        if (font.getTypeface() == nullptr || font.getTypeface()->uniqueID() != currentRunFace->uniqueID()) {
+            runFont.setTypeface(currentRunFace);
+        }
+        if (bounds == nullptr) {
+            runFont.getWidths({runGlyphs, runLength}, {widths, runLength});
+            for (size_t i = 0; i < runLength; ++i) {
+                totalAdvance += widths[i];
+            }
+        } else {
+            runFont.getWidthsBounds({runGlyphs, runLength},
+                                    {widths, runLength},
+                                    {glyphBounds, runLength},
+                                    nullptr);
+            for (size_t i = 0; i < runLength; ++i) {
+                bounds->join(glyphBounds[i].makeOffset(totalAdvance, 0));
+                totalAdvance += widths[i];
+            }
+        }
+        runLength = 0;
+    };
+
+    auto appendGlyph = [&](const sk_sp<SkTypeface>& typeface, SkGlyphID glyph) {
+        if (currentRunFace == nullptr || currentRunFace->uniqueID() != typeface->uniqueID()) {
+            flushRun();
+            currentRunFace = typeface;
+        }
+        runGlyphs[runLength++] = glyph;
+    };
+
+    const char* cursor = text;
+    const char* const end = text + size;
+    size_t codepointIndex = 0;
+    while (cursor < end && codepointIndex < glyphTotal) {
+        const char* const codepointStart = cursor;
+        const SkUnichar unichar = SkUTF::NextUTF8(&cursor, end);
+        if (unichar < 0) {
+            break;
+        }
+
+        const SkGlyphID primaryGlyph = primaryGlyphs[codepointIndex++];
+        if (primaryGlyph != 0) {
+            appendGlyph(resolver.primaryTypeface, primaryGlyph);
+            continue;
+        }
+        if (IsFallbackIgnorable(unichar)) {
+            continue;
+        }
+
+        sk_sp<SkTypeface> matchedTypeface;
+        SkGlyphID matchedGlyph = 0;
+        if (resolver.resolveMissing(unichar, codepointStart, end, matchedTypeface, matchedGlyph)) {
+            appendGlyph(matchedTypeface, matchedGlyph);
+        } else {
+            appendGlyph(resolver.primaryTypeface, 0);
+        }
+    }
+
+    flushRun();
+    return totalAdvance;
 }
 
 bool GlyphLayoutSnapshot::copySimpleText(const GlyphLayoutSnapshot& source, const SkFont& font, SkColor color) {
     if (source.runs.size() != 1 || source.runs.front().font != font) { return false; }
-    runs.resize(1);
-    runs.front() = source.runs.front();
-    runs.front().color = color;
+    return copyWithColor(source, color);
+}
+
+bool GlyphLayoutSnapshot::copyWithColor(const GlyphLayoutSnapshot& source, SkColor color) {
+    if (source.runs.empty()) { return false; }
+    while (runs.size() > source.runs.size()) {
+        auto& tail = runs.back();
+        tail.glyphs.clear();
+        tail.positions.clear();
+        tail.bounds.clear();
+        spareRuns.push_back(std::move(tail));
+        runs.pop_back();
+    }
+    while (runs.size() < source.runs.size()) {
+        if (!spareRuns.empty()) {
+            runs.push_back(std::move(spareRuns.back()));
+            spareRuns.pop_back();
+        } else {
+            runs.emplace_back();
+        }
+    }
+    for (size_t index = 0; index < source.runs.size(); ++index) {
+        auto& dst = runs[index];
+        const auto& src = source.runs[index];
+        dst.font = src.font;
+        dst.color = color;
+        dst.glyphs = src.glyphs;
+        dst.positions = src.positions;
+        dst.bounds = src.bounds;
+    }
     advance = source.advance;
     inkBounds = source.inkBounds;
     return true;

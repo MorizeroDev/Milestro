@@ -508,6 +508,14 @@ out ulong count);
 
 
 
+        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaReusableTextDrawSnapshotCopyLayoutGlyphs")]
+        internal static extern unsafe long SkiaReusableTextDrawSnapshotCopyLayoutGlyphs(IntPtr source,
+byte* glyphData,
+ulong capacityBytes,
+out ulong count);
+
+
+
         [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaReusableTextDrawSnapshotGetRasterBounds")]
         internal static extern unsafe long SkiaReusableTextDrawSnapshotGetRasterBounds(IntPtr source,
 ulong index,

@@ -19,7 +19,8 @@ namespace Milestro.Skia
                                               float size = 16f,
                                               bool fallbackToSystem = true)
         {
-            return ResolveFontFromFamilies(new[] { familyName ?? "" }, weight, size, fallbackToSystem);
+            FontFamilyParser.TryParseFontFamilyList(familyName ?? "", out var familyTokens);
+            return ResolveFontFamilyTokens(familyTokens, weight, size, fallbackToSystem);
         }
 
         public static Font ResolveFontFromFamilies(IEnumerable<string> familyNames,

@@ -31,10 +31,7 @@ int64_t MilestroSkiaFontRegistryResolveTypeface(milestro::skia::Font *&ret,
     }
 
     auto fontCollection = milestro::skia::textlayout::GetFontCollection();
-    auto typeface = fontCollection->ResolveTypeface(families, weight, fallbackToSystem != 0);
-    SkFont font(typeface, std::max(0.0f, size));
-    font.setEdging(SkFont::Edging::kAntiAlias);
-    ret = new milestro::skia::Font(std::move(font));
+    ret = fontCollection->ResolveFont(families, weight, size, fallbackToSystem != 0).release();
     return MILESTRO_API_RET_OK;
 } catch (...) {
     return MILESTRO_API_RET_FAILED;
@@ -47,12 +44,10 @@ int64_t MilestroSkiaFontRegistryResolveTypefaceFromFamilies(milestro::skia::Font
                                                             float size,
                                                             int32_t fallbackToSystem) try {
     auto fontCollection = milestro::skia::textlayout::GetFontCollection();
-    auto typeface = fontCollection->ResolveTypeface(ReadBareFamilyTokens(families, familyCount),
-                                                    weight,
-                                                    fallbackToSystem != 0);
-    SkFont font(typeface, std::max(0.0f, size));
-    font.setEdging(SkFont::Edging::kAntiAlias);
-    ret = new milestro::skia::Font(std::move(font));
+    ret = fontCollection->ResolveFont(ReadBareFamilyTokens(families, familyCount),
+                                      weight,
+                                      size,
+                                      fallbackToSystem != 0).release();
     return MILESTRO_API_RET_OK;
 } catch (...) {
     return MILESTRO_API_RET_FAILED;
@@ -66,12 +61,10 @@ int64_t MilestroSkiaFontRegistryResolveTypefaceFromFamilyTokens(milestro::skia::
                                                                 float size,
                                                                 int32_t fallbackToSystem) try {
     auto fontCollection = milestro::skia::textlayout::GetFontCollection();
-    auto typeface = fontCollection->ResolveTypeface(ReadFamilyTokens(families, familyKinds, familyCount),
-                                                    weight,
-                                                    fallbackToSystem != 0);
-    SkFont font(typeface, std::max(0.0f, size));
-    font.setEdging(SkFont::Edging::kAntiAlias);
-    ret = new milestro::skia::Font(std::move(font));
+    ret = fontCollection->ResolveFont(ReadFamilyTokens(families, familyKinds, familyCount),
+                                      weight,
+                                      size,
+                                      fallbackToSystem != 0).release();
     return MILESTRO_API_RET_OK;
 } catch (...) {
     return MILESTRO_API_RET_FAILED;
