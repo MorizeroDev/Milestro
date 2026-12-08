@@ -37,7 +37,7 @@ struct FontCollection::FaceCache {
         }
 
         struct Hasher {
-            size_t operator()(const FamilyKey& key) const {
+            uint32_t operator()(const FamilyKey& key) const {
                 size_t hash = 0;
                 for (const SkString& family : key.fFamilyNames) {
                     hash ^= std::hash<std::string>()(family.c_str());
@@ -51,8 +51,10 @@ struct FontCollection::FaceCache {
     };
     // Synchronize fTypefaces inside the pimpl struct to preserve FontCollection's ABI layout
     mutable SkMutex fMutex;
-    skia_private::THashMap<FamilyKey, std::vector<sk_sp<SkTypeface>>, FamilyKey::Hasher> fTypefaces
-            SK_GUARDED_BY(fMutex);
+    // Bounded LRU: animated variation axes would otherwise grow this without limit.
+    static constexpr int kMaxEntries = 256;
+    SkLRUCache<FamilyKey, std::vector<sk_sp<SkTypeface>>, FamilyKey::Hasher> fTypefaces
+            SK_GUARDED_BY(fMutex){kMaxEntries};
 };
 
 struct FontCollection::VariationCache {
@@ -71,7 +73,7 @@ struct FontCollection::VariationCache {
         }
 
         struct Hasher {
-            size_t operator()(const Key& key) const {
+            uint32_t operator()(const Key& key) const {
                 return std::hash<SkTypefaceID>()(key.fTypefaceID) ^
                        std::hash<FontArguments>()(key.fFontArguments);
             }
@@ -79,7 +81,9 @@ struct FontCollection::VariationCache {
     };
     // Synchronize fTypefaces inside the pimpl struct to preserve FontCollection's ABI layout
     mutable SkMutex fMutex;
-    skia_private::THashMap<Key, sk_sp<SkTypeface>, Key::Hasher> fTypefaces SK_GUARDED_BY(fMutex);
+    // Bounded LRU: animated variation axes would otherwise grow this without limit.
+    static constexpr int kMaxEntries = 256;
+    SkLRUCache<Key, sk_sp<SkTypeface>, Key::Hasher> fTypefaces SK_GUARDED_BY(fMutex){kMaxEntries};
 };
 
 // System fallback results for a codepoint (or an emoji start), shared by all paragraphs.
@@ -292,7 +296,7 @@ std::vector<sk_sp<SkTypeface>> FontCollection::findTypefaces(const std::vector<S
     if (auto* found = fFaceCache->fTypefaces.find(familyKey)) {
         return *found;
     }
-    fFaceCache->fTypefaces.set(familyKey, typefaces);
+    fFaceCache->fTypefaces.insert(familyKey, typefaces);
     return typefaces;
 }
 
@@ -438,7 +442,7 @@ sk_sp<SkTypeface> FontCollection::cloneTypeface(const sk_sp<SkTypeface>& typefac
     if (auto* found = fVariationCache->fTypefaces.find(variationKey)) {
         return *found;
     }
-    fVariationCache->fTypefaces.set(variationKey, clone);
+    fVariationCache->fTypefaces.insert(variationKey, clone);
     return clone;
 }
 

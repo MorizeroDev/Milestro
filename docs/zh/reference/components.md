@@ -112,7 +112,7 @@ TouchScreenKeyboardEvent 是 UnityEvent&lt;TouchScreenKeyboard.Status&gt;。
 | UnityAutoRenderTextureSurface | Milestro.Skia | 自动后端选择 |
 
 Paragraph 的主要接口为 Height、LongestLine、MinIntrinsicWidth、MaxIntrinsicWidth、Layout、Paint、
-SplitGlypl、ToPath、ToSDF。EditableText 包含 Text、Cursor、Selection、SetViewport、SetSoftWrap、
+SplitGlyph、ToPath、ToSDF。EditableText 包含 Text、Cursor、Selection、SetViewport、SetSoftWrap、
 MaskInput、Focused、SetTextOverflow、InsertText、组合与提交、撤销重做、选择移动、HitTest、
 EnsureCaretVisible、GetCaretRect、GetCompositionRect、GetMetrics、GetLineCount、GetLineMetrics。
 原生内存使用示例见 [底层段落 API](layout-engine.md#low-level-paragraph-api)。

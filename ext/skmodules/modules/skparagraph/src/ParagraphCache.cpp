@@ -230,6 +230,7 @@ uint32_t ParagraphCacheKey::computeHash() const {
     hash = mix(hash, SkGoodHash()(fParagraphStyle.getReplaceTabCharacters() ? 1 : 0));
     hash = mix(hash, SkGoodHash()(fParagraphStyle.fakeMissingFontStyles() ? 1 : 0));
     hash = mix(hash, SkGoodHash()(fParagraphStyle.getLetterSpacingByCSSSpec() ? 1 : 0));
+    hash = mix(hash, SkGoodHash()(static_cast<int>(fParagraphStyle.getTextAutospace())));
 
     auto& strutStyle = fParagraphStyle.getStrutStyle();
     if (strutStyle.getStrutEnabled()) {
@@ -321,6 +322,11 @@ bool ParagraphCacheKey::operator==(const ParagraphCacheKey& other) const {
 
     // Letter spacing is applied to the cached runs
     if (fParagraphStyle.getLetterSpacingByCSSSpec() != other.fParagraphStyle.getLetterSpacingByCSSSpec()) {
+        return false;
+    }
+
+    // Autospace is applied to the cached runs
+    if (fParagraphStyle.getTextAutospace() != other.fParagraphStyle.getTextAutospace()) {
         return false;
     }
 

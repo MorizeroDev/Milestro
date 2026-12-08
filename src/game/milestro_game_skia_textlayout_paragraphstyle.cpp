@@ -227,4 +227,31 @@ int64_t MilestroSkiaTextlayoutParagraphStyleSetApplyRoundingHack(milestro::skia:
     return MILESTRO_API_RET_OK;
 }
 
+int64_t MilestroSkiaTextlayoutParagraphStyleGetRenderSoftHyphens(milestro::skia::textlayout::ParagraphStyle *s,
+                                                                 int32_t &v) {
+    v = s->getRenderSoftHyphens() ? 1 : 0;
+    return MILESTRO_API_RET_OK;
+}
+
+int64_t MilestroSkiaTextlayoutParagraphStyleSetRenderSoftHyphens(milestro::skia::textlayout::ParagraphStyle *s,
+                                                                 int32_t v) {
+    s->setRenderSoftHyphens(v != 0);
+    return MILESTRO_API_RET_OK;
+}
+
+int64_t MilestroSkiaTextlayoutParagraphStyleGetTextAutospace(milestro::skia::textlayout::ParagraphStyle *s,
+                                                             int32_t &v) {
+    v = static_cast<int32_t>(s->getTextAutospace());
+    return MILESTRO_API_RET_OK;
+}
+
+int64_t MilestroSkiaTextlayoutParagraphStyleSetTextAutospace(milestro::skia::textlayout::ParagraphStyle *s,
+                                                             int32_t v) {
+    if (v < 0 || v > 3) {
+        return MILESTRO_API_RET_FAILED;
+    }
+    s->setTextAutospace(static_cast<::skia::textlayout::TextAutospace>(v));
+    return MILESTRO_API_RET_OK;
+}
+
 }

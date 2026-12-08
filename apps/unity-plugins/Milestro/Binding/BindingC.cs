@@ -162,6 +162,14 @@ ulong pathSize);
 
 
 
+        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaFontRegistryRegisterFontFromMemory")]
+        internal static extern unsafe long SkiaFontRegistryRegisterFontFromMemory(byte* data,
+ulong dataSize,
+byte* alias,
+ulong aliasSize);
+
+
+
         [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaFontRegistryGetRegisteredFontFamilyList")]
         internal static extern unsafe long SkiaFontRegistryGetRegisteredFontFamilyList(out IntPtr ret);
 
@@ -897,6 +905,96 @@ MilestroCTypes.SkiaTextlayoutParagraphRectCallback callback);
 
 
 
+        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutParagraphForEachTextBoxInRange")]
+        internal static extern unsafe long SkiaTextlayoutParagraphForEachTextBoxInRange(IntPtr p,
+ulong startUtf16,
+ulong endUtf16,
+int heightStyle,
+int widthStyle,
+IntPtr context,
+MilestroCTypes.SkiaTextlayoutParagraphTextBoxCallback callback);
+
+
+
+        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutParagraphGetGlyphInfoAtUtf16")]
+        internal static extern unsafe long SkiaTextlayoutParagraphGetGlyphInfoAtUtf16(IntPtr p,
+ulong utf16,
+out float left,
+out float top,
+out float right,
+out float bottom,
+out ulong clusterStartUtf16,
+out ulong clusterEndUtf16,
+out int direction,
+out int isEllipsis,
+out int found);
+
+
+
+        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutParagraphGetClosestGlyphInfoAt")]
+        internal static extern unsafe long SkiaTextlayoutParagraphGetClosestGlyphInfoAt(IntPtr p,
+float x,
+float y,
+out float left,
+out float top,
+out float right,
+out float bottom,
+out ulong clusterStartUtf16,
+out ulong clusterEndUtf16,
+out int direction,
+out int isEllipsis,
+out int exact,
+out int found);
+
+
+
+        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutParagraphGetGlyphPositionAtCoordinate")]
+        internal static extern unsafe long SkiaTextlayoutParagraphGetGlyphPositionAtCoordinate(IntPtr p,
+float x,
+float y,
+out int position,
+out int affinity);
+
+
+
+        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutParagraphGetWordBoundary")]
+        internal static extern unsafe long SkiaTextlayoutParagraphGetWordBoundary(IntPtr p,
+ulong utf16,
+out ulong startUtf16,
+out ulong endUtf16);
+
+
+
+        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutParagraphGetLineCount")]
+        internal static extern unsafe long SkiaTextlayoutParagraphGetLineCount(IntPtr p,
+out ulong count);
+
+
+
+        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutParagraphGetLineMetricsAt")]
+        internal static extern unsafe long SkiaTextlayoutParagraphGetLineMetricsAt(IntPtr p,
+ulong lineIndex,
+out ulong startUtf16,
+out ulong endUtf16,
+out ulong endExcludingWhitespaceUtf16,
+out ulong endIncludingNewlineUtf16,
+out int hardBreak,
+out float left,
+out float baseline,
+out float ascent,
+out float descent,
+out float width,
+out float height);
+
+
+
+        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutParagraphGetLineNumberAtUtf16")]
+        internal static extern unsafe long SkiaTextlayoutParagraphGetLineNumberAtUtf16(IntPtr p,
+ulong utf16,
+out int lineNumber);
+
+
+
         [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutResolveNoWrapProbeLayoutWidth")]
         internal static extern unsafe long SkiaTextlayoutResolveNoWrapProbeLayoutWidth(ulong textSize,
 float fontSize,
@@ -1312,6 +1410,69 @@ out int changed);
 
 
 
+        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutEditableTextDeleteWordBackward")]
+        internal static extern unsafe long SkiaTextlayoutEditableTextDeleteWordBackward(IntPtr editableText,
+out int changed);
+
+
+
+        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutEditableTextDeleteWordForward")]
+        internal static extern unsafe long SkiaTextlayoutEditableTextDeleteWordForward(IntPtr editableText,
+out int changed);
+
+
+
+        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutEditableTextMovePreviousWordExtendingSelection")]
+        internal static extern unsafe long SkiaTextlayoutEditableTextMovePreviousWordExtendingSelection(IntPtr editableText,
+int extendSelection,
+out int changed);
+
+
+
+        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutEditableTextMoveNextWordExtendingSelection")]
+        internal static extern unsafe long SkiaTextlayoutEditableTextMoveNextWordExtendingSelection(IntPtr editableText,
+int extendSelection,
+int stopAtWordEnd,
+out int changed);
+
+
+
+        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutEditableTextMovePageUpExtendingSelection")]
+        internal static extern unsafe long SkiaTextlayoutEditableTextMovePageUpExtendingSelection(IntPtr editableText,
+int extendSelection,
+out int changed);
+
+
+
+        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutEditableTextMovePageDownExtendingSelection")]
+        internal static extern unsafe long SkiaTextlayoutEditableTextMovePageDownExtendingSelection(IntPtr editableText,
+int extendSelection,
+out int changed);
+
+
+
+        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutEditableTextSelectWordAt")]
+        internal static extern unsafe long SkiaTextlayoutEditableTextSelectWordAt(IntPtr editableText,
+float x,
+float y,
+out int changed);
+
+
+
+        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutEditableTextSelectParagraphAt")]
+        internal static extern unsafe long SkiaTextlayoutEditableTextSelectParagraphAt(IntPtr editableText,
+float x,
+float y,
+out int changed);
+
+
+
+        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutEditableTextSetParagraphDirection")]
+        internal static extern unsafe long SkiaTextlayoutEditableTextSetParagraphDirection(IntPtr editableText,
+int direction);
+
+
+
         [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutEditableTextSelectAll")]
         internal static extern unsafe long SkiaTextlayoutEditableTextSelectAll(IntPtr editableText,
 out int changed);
@@ -1666,6 +1827,30 @@ out int v);
 
         [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutParagraphStyleSetApplyRoundingHack")]
         internal static extern unsafe long SkiaTextlayoutParagraphStyleSetApplyRoundingHack(IntPtr s,
+int v);
+
+
+
+        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutParagraphStyleGetRenderSoftHyphens")]
+        internal static extern unsafe long SkiaTextlayoutParagraphStyleGetRenderSoftHyphens(IntPtr s,
+out int v);
+
+
+
+        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutParagraphStyleSetRenderSoftHyphens")]
+        internal static extern unsafe long SkiaTextlayoutParagraphStyleSetRenderSoftHyphens(IntPtr s,
+int v);
+
+
+
+        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutParagraphStyleGetTextAutospace")]
+        internal static extern unsafe long SkiaTextlayoutParagraphStyleGetTextAutospace(IntPtr s,
+out int v);
+
+
+
+        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutParagraphStyleSetTextAutospace")]
+        internal static extern unsafe long SkiaTextlayoutParagraphStyleSetTextAutospace(IntPtr s,
 int v);
 
 
@@ -2125,6 +2310,69 @@ out int textBaseline);
         [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutTextStyleIsPlaceholder")]
         internal static extern unsafe long SkiaTextlayoutTextStyleIsPlaceholder(IntPtr s,
 out int isPlaceholder);
+
+
+
+        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutTextStyleSetOutline")]
+        internal static extern unsafe long SkiaTextlayoutTextStyleSetOutline(IntPtr s,
+int colorR,
+int colorG,
+int colorB,
+int colorA,
+float width);
+
+
+
+        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutTextStyleGetOutline")]
+        internal static extern unsafe long SkiaTextlayoutTextStyleGetOutline(IntPtr s,
+out int colorR,
+out int colorG,
+out int colorB,
+out int colorA,
+out float width);
+
+
+
+        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutTextStyleClearOutline")]
+        internal static extern unsafe long SkiaTextlayoutTextStyleClearOutline(IntPtr s);
+
+
+
+        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutTextStyleGetFontVariationNumber")]
+        internal static extern unsafe long SkiaTextlayoutTextStyleGetFontVariationNumber(IntPtr s,
+out ulong num);
+
+
+
+        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutTextStyleGetFontVariationAt")]
+        internal static extern unsafe long SkiaTextlayoutTextStyleGetFontVariationAt(IntPtr s,
+ulong index,
+out uint tag,
+out float value);
+
+
+
+        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutTextStyleSetFontVariation")]
+        internal static extern unsafe long SkiaTextlayoutTextStyleSetFontVariation(IntPtr s,
+uint tag,
+float value);
+
+
+
+        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutTextStyleRemoveFontVariation")]
+        internal static extern unsafe long SkiaTextlayoutTextStyleRemoveFontVariation(IntPtr s,
+uint tag);
+
+
+
+        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutTextStyleResetFontVariations")]
+        internal static extern unsafe long SkiaTextlayoutTextStyleResetFontVariations(IntPtr s);
+
+
+
+        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutTextStyleCopyFontVariationsFrom")]
+        internal static extern unsafe long SkiaTextlayoutTextStyleCopyFontVariationsFrom(IntPtr s,
+IntPtr other);
 
 
 

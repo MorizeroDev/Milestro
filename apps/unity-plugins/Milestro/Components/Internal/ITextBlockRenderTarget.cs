@@ -32,6 +32,12 @@ namespace Milestro.Components.Internal
         bool TryGetContentSnapshot(out TextBlockContentSnapshot snapshot);
         bool TryGetLinkGeometrySnapshot(out TextBlockLinkGeometrySnapshot snapshot, out long generation);
         bool TryGetInlineImageGeometrySnapshot(out TextBlockLinkGeometrySnapshot snapshot);
+
+        bool TryGetTextQuerySnapshot(out TextBlockTextQuerySnapshot snapshot)
+        {
+            snapshot = default;
+            return false;
+        }
         bool Rebuild(TextBlockRenderViewport viewport,
             ColorSpace colorSpace,
             TextBlockRenderTargetSettings settings,

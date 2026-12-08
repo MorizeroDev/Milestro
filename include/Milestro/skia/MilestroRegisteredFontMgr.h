@@ -35,6 +35,8 @@ public:
     sk_sp<SkTypeface> createTypeface(int index) override;
     sk_sp<SkTypeface> matchStyle(const SkFontStyle &pattern) override;
     SkString getFamilyName();
+    /** Number of resolved variable-font instances currently cached (bounded LRU). */
+    size_t variationCacheSize();
 
 private:
     using VariationAxis = SkFontParameters::Variation::Axis;
@@ -67,7 +69,16 @@ private:
                                       std::vector<VariationCoordinate> position);
 
     std::vector<RegisteredTypeface> fStyles;
-    std::map<VariationCacheKey, sk_sp<SkTypeface>, VariationCacheKeyLess> fVariationCache;
+    struct VariationCacheEntry {
+        sk_sp<SkTypeface> typeface;
+        uint64_t lastUse;
+    };
+
+    // Bounded LRU so animated weight/width axes cannot grow the cache without limit.
+    static constexpr size_t kMaxVariationCacheEntries = 128;
+
+    std::map<VariationCacheKey, VariationCacheEntry, VariationCacheKeyLess> fVariationCache;
+    uint64_t fVariationCacheTick = 0;
     std::mutex fVariationCacheMutex;
     SkString fFamilyName;
 
@@ -87,7 +98,11 @@ public:
 
     explicit MilestroRegisteredFontMgr();
 
-    MilestroRegisteredFontMgr::RegisterResult registerFont(std::unique_ptr<SkStreamAsset> stream, const SkString &filename);
+    // When memoryData is set, typefaces are backed by that buffer instead of re-opening `filename`
+    // (which is then only a unique registration key).
+    MilestroRegisteredFontMgr::RegisterResult registerFont(std::unique_ptr<SkStreamAsset> stream,
+                                                           const SkString &filename,
+                                                           sk_sp<SkData> memoryData = nullptr);
     std::vector<MilestroFontFaceInfo> getFontFaces() const;
 
 protected:

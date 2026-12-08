@@ -95,6 +95,8 @@ namespace Milestro.Components.Internal
 
             ResolveHorizontalPaintGeometry(settings, viewport, layoutSizePixels, outputSizePixels,
                 out var paintPosition, out var clipRect);
+            CapturePaintGeometry(paintPosition, clipRect, outputSizePixels,
+                viewport.VisualScrollOffset.x, viewport.SliceOutput ? scrollOffset.y : float.NaN);
             glyphMeshRuns.Clear();
             for (var index = 0; index < glyphLayouts.Count; ++index)
             {

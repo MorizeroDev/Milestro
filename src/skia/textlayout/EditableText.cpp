@@ -356,6 +356,77 @@ std::string FirstDisplayClusterOrDefault(std::string text, const std::string& fa
     return value.substr(start, end - start);
 }
 
+uint32_t DecodeCodepointAt(const std::string& text, size_t i) {
+    if (i >= text.size()) {
+        return 0;
+    }
+    const auto c0 = static_cast<unsigned char>(text[i]);
+    auto cont = [&](size_t k) -> uint32_t {
+        return i + k < text.size() ? static_cast<uint32_t>(static_cast<unsigned char>(text[i + k]) & 0x3F) : 0u;
+    };
+    if (c0 < 0x80) {
+        return c0;
+    }
+    if ((c0 & 0xE0) == 0xC0) {
+        return ((c0 & 0x1Fu) << 6) | cont(1);
+    }
+    if ((c0 & 0xF0) == 0xE0) {
+        return ((c0 & 0x0Fu) << 12) | (cont(1) << 6) | cont(2);
+    }
+    return ((c0 & 0x07u) << 18) | (cont(1) << 12) | (cont(2) << 6) | cont(3);
+}
+
+bool IsLineBreakCodepoint(uint32_t cp) {
+    return cp == '\n' || cp == '\r' || cp == 0x2028 || cp == 0x2029;
+}
+
+bool IsHorizontalSpaceCodepoint(uint32_t cp) {
+    return cp == ' ' || cp == '\t' || cp == 0xA0 || cp == 0x3000 || (cp >= 0x2000 && cp <= 0x200A) || cp == 0x202F;
+}
+
+// 0 = word, 1 = horizontal whitespace, 2 = line break, 3 = punctuation (fallback segmentation only)
+int FallbackWordClass(uint32_t cp) {
+    if (IsLineBreakCodepoint(cp)) {
+        return 2;
+    }
+    if (IsHorizontalSpaceCodepoint(cp)) {
+        return 1;
+    }
+    if (cp < 0x80 && !((cp >= '0' && cp <= '9') || (cp >= 'A' && cp <= 'Z') || (cp >= 'a' && cp <= 'z') || cp == '_')) {
+        return 3;
+    }
+    return 0;
+}
+
+bool IsStrongRtlCodepoint(uint32_t cp) {
+    return (cp >= 0x0590 && cp <= 0x08FF) || (cp >= 0xFB1D && cp <= 0xFDFF) || (cp >= 0xFE70 && cp <= 0xFEFF) ||
+           (cp >= 0x10800 && cp <= 0x10FFF) || (cp >= 0x1E800 && cp <= 0x1EFFF);
+}
+
+bool IsStrongLtrCodepoint(uint32_t cp) {
+    if (cp < 0x80) {
+        return (cp >= 'A' && cp <= 'Z') || (cp >= 'a' && cp <= 'z');
+    }
+    return cp >= 0xC0 && !IsStrongRtlCodepoint(cp) && !(cp >= 0x2000 && cp <= 0x2BFF) &&
+           !(cp >= 0x3000 && cp <= 0x303F) && !(cp >= 0xFF00 && cp <= 0xFF0F);
+}
+
+::skia::textlayout::TextDirection ResolveAutoTextDirection(const std::string& text) {
+    for (size_t i = 0; i < text.size(); ++i) {
+        if (!IsUtf8CodepointStart(text, i)) {
+            continue;
+        }
+        const auto cp = DecodeCodepointAt(text, i);
+        if (IsStrongRtlCodepoint(cp)) {
+            return ::skia::textlayout::TextDirection::kRtl;
+        }
+        if (IsStrongLtrCodepoint(cp)) {
+            return ::skia::textlayout::TextDirection::kLtr;
+        }
+    }
+    return ::skia::textlayout::TextDirection::kLtr;
+}
+
 } // namespace
 
 TextBoundaryMap::TextBoundaryMap() {
@@ -505,9 +576,88 @@ void TextBoundaryMap::rebuildUtfMapping() {
     }
 }
 
+bool TextBoundaryMap::isSkippableSegment(size_t start, size_t end) const {
+    if (start >= end) {
+        return false;
+    }
+    return IsHorizontalSpaceCodepoint(DecodeCodepointAt(text_, start));
+}
+
+size_t TextBoundaryMap::previousWordStart(size_t utf8Offset) const {
+    const auto& wb = wordBoundariesUtf8_;
+    const auto pos = std::min(utf8Offset, text_.size());
+    if (pos == 0 || wb.size() < 2) {
+        return 0;
+    }
+    auto idx = static_cast<size_t>(std::lower_bound(wb.begin(), wb.end(), pos) - wb.begin());
+    size_t i = idx == 0 ? 0 : idx - 1;
+    while (i > 0 && isSkippableSegment(wb[i], wb[i + 1])) {
+        --i;
+    }
+    return wb[i];
+}
+
+size_t TextBoundaryMap::nextWordStart(size_t utf8Offset) const {
+    const auto& wb = wordBoundariesUtf8_;
+    const auto pos = std::min(utf8Offset, text_.size());
+    if (wb.size() < 2 || pos >= text_.size()) {
+        return text_.size();
+    }
+    size_t j = static_cast<size_t>(std::upper_bound(wb.begin(), wb.end(), pos) - wb.begin());
+    while (j + 1 < wb.size() && isSkippableSegment(wb[j], wb[j + 1])) {
+        ++j;
+    }
+    return j >= wb.size() ? text_.size() : wb[j];
+}
+
+size_t TextBoundaryMap::nextWordEnd(size_t utf8Offset) const {
+    const auto& wb = wordBoundariesUtf8_;
+    const auto pos = std::min(utf8Offset, text_.size());
+    if (wb.size() < 2 || pos >= text_.size()) {
+        return text_.size();
+    }
+    size_t k = static_cast<size_t>(std::upper_bound(wb.begin(), wb.end(), pos) - wb.begin()) - 1;
+    while (k + 1 < wb.size() && isSkippableSegment(wb[k], wb[k + 1])) {
+        ++k;
+    }
+    return k + 1 < wb.size() ? wb[k + 1] : text_.size();
+}
+
+bool TextBoundaryMap::wordRangeAt(size_t utf8Offset, size_t& start, size_t& end) const {
+    const auto& wb = wordBoundariesUtf8_;
+    if (text_.empty() || wb.size() < 2) {
+        start = end = 0;
+        return false;
+    }
+    auto pos = std::min(utf8Offset, text_.size());
+    if (pos >= text_.size()) {
+        pos = previousBoundary(text_.size());
+    }
+    const auto k = static_cast<size_t>(std::upper_bound(wb.begin(), wb.end(), pos) - wb.begin()) - 1;
+    start = wb[k];
+    end = k + 1 < wb.size() ? wb[k + 1] : text_.size();
+    return end > start;
+}
+
+void TextBoundaryMap::paragraphRangeAt(size_t utf8Offset, size_t& start, size_t& end) const {
+    const auto pos = std::min(utf8Offset, text_.size());
+    start = 0;
+    if (pos > 0) {
+        const auto prev = text_.rfind('\n', pos - 1);
+        start = prev == std::string::npos ? 0 : prev + 1;
+    }
+    const auto next = text_.find('\n', pos);
+    end = next == std::string::npos ? text_.size() : next;
+    if (end > start && text_[end - 1] == '\r') {
+        --end;
+    }
+}
+
 void TextBoundaryMap::rebuildBoundaries() {
     boundariesUtf8_.clear();
     boundariesUtf8_.push_back(0);
+    wordBoundariesUtf8_.clear();
+    wordBoundariesUtf8_.push_back(0);
 
     if (text_.empty()) {
         return;
@@ -536,6 +686,9 @@ void TextBoundaryMap::rebuildBoundaries() {
                 continue;
             }
 
+            if ((flags[static_cast<int>(i)] & SkUnicode::CodeUnitFlags::kWordBreak) != 0) {
+                wordBoundariesUtf8_.push_back(i);
+            }
             const bool graphemeStart = SkUnicode::hasGraphemeStartFlag(flags[static_cast<int>(i)]);
             const bool glyphClusterStart = HasGlyphClusterStart(flags[static_cast<int>(i)]);
             const bool validStart = sawGlyphClusterFlag ? graphemeStart && glyphClusterStart : graphemeStart;
@@ -554,6 +707,26 @@ void TextBoundaryMap::rebuildBoundaries() {
     boundariesUtf8_.push_back(text_.size());
     std::sort(boundariesUtf8_.begin(), boundariesUtf8_.end());
     boundariesUtf8_.erase(std::unique(boundariesUtf8_.begin(), boundariesUtf8_.end()), boundariesUtf8_.end());
+
+    // Whitespace/line-break/punctuation runs are always word separators regardless of the
+    // unicode provider, so word navigation behaves consistently even when kWordBreak is missing.
+    if (wordBoundariesUtf8_.size() < 2) {
+        int previousClass = -1;
+        for (size_t i = 0; i < text_.size(); ++i) {
+            if (!IsUtf8CodepointStart(text_, i)) {
+                continue;
+            }
+            const auto cls = FallbackWordClass(DecodeCodepointAt(text_, i));
+            if (i != 0 && (cls != previousClass || cls == 2 || cls == 3)) {
+                wordBoundariesUtf8_.push_back(i);
+            }
+            previousClass = cls;
+        }
+    }
+    wordBoundariesUtf8_.push_back(text_.size());
+    std::sort(wordBoundariesUtf8_.begin(), wordBoundariesUtf8_.end());
+    wordBoundariesUtf8_.erase(std::unique(wordBoundariesUtf8_.begin(), wordBoundariesUtf8_.end()),
+                              wordBoundariesUtf8_.end());
 }
 
 EditableText::EditableText() {
@@ -620,6 +793,19 @@ void EditableText::setSoftWrap(bool softWrap) {
     if (softWrap_) {
         scrollX_ = 0.0f;
     }
+    ensureCaretVisible();
+}
+
+void EditableText::setParagraphDirection(int direction) {
+    const int mode = direction == 1 ? 1 : (direction == 2 ? 2 : 0);
+    if (paragraphDirectionMode_ == mode) {
+        return;
+    }
+
+    paragraphDirectionMode_ = mode;
+    paragraphStyle_.setTextDirection(mode == 1 ? ::skia::textlayout::TextDirection::kRtl
+                                               : ::skia::textlayout::TextDirection::kLtr);
+    markLayoutDirty();
     ensureCaretVisible();
 }
 
@@ -903,6 +1089,148 @@ bool EditableText::deleteForward() {
     replaceText(std::move(next), cursor);
     recordEdit(before, EditKind::DeleteForward);
     return true;
+}
+
+bool EditableText::deleteRangeUtf8(size_t start, size_t end) {
+    auto next = boundaryMap_.text();
+    next.erase(start, end - start);
+    replaceText(std::move(next), start);
+    return true;
+}
+
+bool EditableText::deleteWordBackward() {
+    const auto before = captureEditState();
+    const bool clearedComposition = clearComposition();
+    if (deleteSelection()) {
+        recordEdit(before, EditKind::DeleteSelection);
+        return true;
+    }
+
+    const auto cursor = boundaryMap_.snapUtf8(cursorUtf8_, TextBoundarySnapMode::Nearest);
+    const auto start = boundaryMap_.previousWordStart(cursor);
+    if (start >= cursor) {
+        return clearedComposition;
+    }
+    deleteRangeUtf8(start, cursor);
+    recordEdit(before, EditKind::DeleteSelection);
+    return true;
+}
+
+bool EditableText::deleteWordForward() {
+    const auto before = captureEditState();
+    const bool clearedComposition = clearComposition();
+    if (deleteSelection()) {
+        recordEdit(before, EditKind::DeleteSelection);
+        return true;
+    }
+
+    const auto cursor = boundaryMap_.snapUtf8(cursorUtf8_, TextBoundarySnapMode::Nearest);
+    const auto end = boundaryMap_.nextWordStart(cursor);
+    if (end <= cursor) {
+        return clearedComposition;
+    }
+    deleteRangeUtf8(cursor, end);
+    recordEdit(before, EditKind::DeleteSelection);
+    return true;
+}
+
+bool EditableText::movePreviousWord(bool extendSelection) {
+    resetPreferredCaretX();
+    const bool clearedComposition = clearComposition();
+    const auto cursor = boundaryMap_.snapUtf8(cursorUtf8_, TextBoundarySnapMode::Nearest);
+    const bool moved = moveToUtf8(boundaryMap_.previousWordStart(cursor),
+                                  ::skia::textlayout::Affinity::kDownstream,
+                                  extendSelection,
+                                  true);
+    if (clearedComposition && !moved) {
+        breakUndoGroup();
+    }
+    return clearedComposition || moved;
+}
+
+bool EditableText::moveNextWord(bool extendSelection, bool stopAtWordEnd) {
+    resetPreferredCaretX();
+    const bool clearedComposition = clearComposition();
+    const auto cursor = boundaryMap_.snapUtf8(cursorUtf8_, TextBoundarySnapMode::Nearest);
+    const auto target = stopAtWordEnd ? boundaryMap_.nextWordEnd(cursor) : boundaryMap_.nextWordStart(cursor);
+    const bool moved = moveToUtf8(target, ::skia::textlayout::Affinity::kDownstream, extendSelection, true);
+    if (clearedComposition && !moved) {
+        breakUndoGroup();
+    }
+    return clearedComposition || moved;
+}
+
+bool EditableText::movePage(int direction, bool extendSelection) {
+    ensureLineCache();
+    if (paragraph_ == nullptr || lineCache_.empty()) {
+        return false;
+    }
+    const auto lineCount = static_cast<int>(lineCache_.size());
+    const auto paragraphHeight = paragraph_->getHeight();
+    const auto lineHeight = paragraphHeight > 0.0f ? paragraphHeight / static_cast<SkScalar>(lineCount) : 0.0f;
+    int linesPerPage = 1;
+    if (lineHeight > 0.0f && std::isfinite(viewportHeight_) && viewportHeight_ > 0.0f) {
+        linesPerPage = std::max(1, static_cast<int>(std::floor(viewportHeight_ / lineHeight)) - 1);
+    }
+    if (moveVertical(direction * linesPerPage, extendSelection, true)) {
+        return true;
+    }
+    // Already on the first/last line: jump to the document boundary like desktop editors do.
+    return direction < 0 ? moveDocumentStart(extendSelection) : moveDocumentEnd(extendSelection);
+}
+
+bool EditableText::movePageUp(bool extendSelection) {
+    return movePage(-1, extendSelection);
+}
+
+bool EditableText::movePageDown(bool extendSelection) {
+    return movePage(1, extendSelection);
+}
+
+size_t EditableText::committedUtf8AtPoint(SkScalar x, SkScalar y, ::skia::textlayout::Affinity& affinity) {
+    rebuildParagraphIfNeeded();
+    affinity = ::skia::textlayout::Affinity::kDownstream;
+    if (paragraph_ == nullptr) {
+        return 0;
+    }
+    const auto hit =
+            paragraph_->getGlyphPositionAtCoordinate(x + scrollX_ - visualOffsetX(), y + scrollY_ - visualOffsetY());
+    affinity = hit.affinity;
+    const auto& displayMap = activeDisplayBoundaryMap();
+    const auto displayUtf8 = displayMap.utf16ToUtf8(hit.position < 0 ? 0 : static_cast<size_t>(hit.position));
+    return boundaryMap_.snapUtf8(committedUtf8FromDisplay(displayUtf8), TextBoundarySnapMode::Nearest);
+}
+
+bool EditableText::selectWordAt(SkScalar x, SkScalar y) {
+    resetPreferredCaretX();
+    ::skia::textlayout::Affinity hitAffinity = ::skia::textlayout::Affinity::kDownstream;
+    const auto utf8 = committedUtf8AtPoint(x, y, hitAffinity);
+    const bool clearedComposition = clearComposition();
+    size_t start = 0;
+    size_t end = 0;
+    if (!boundaryMap_.wordRangeAt(utf8, start, end)) {
+        return clearedComposition;
+    }
+    const bool changed = setSelectionUtf8(start,
+                                          end,
+                                          ::skia::textlayout::Affinity::kDownstream,
+                                          ::skia::textlayout::Affinity::kUpstream);
+    return clearedComposition || changed;
+}
+
+bool EditableText::selectParagraphAt(SkScalar x, SkScalar y) {
+    resetPreferredCaretX();
+    ::skia::textlayout::Affinity hitAffinity = ::skia::textlayout::Affinity::kDownstream;
+    const auto utf8 = committedUtf8AtPoint(x, y, hitAffinity);
+    const bool clearedComposition = clearComposition();
+    size_t start = 0;
+    size_t end = 0;
+    boundaryMap_.paragraphRangeAt(utf8, start, end);
+    const bool changed = setSelectionUtf8(start,
+                                          end,
+                                          ::skia::textlayout::Affinity::kDownstream,
+                                          ::skia::textlayout::Affinity::kUpstream);
+    return clearedComposition || changed;
 }
 
 bool EditableText::movePrevious(bool extendSelection) {
@@ -1621,6 +1949,9 @@ EditableText::buildParagraphForText(const std::string& text, size_t utf16Length,
     auto fontCollection = GetFontCollection();
     auto unicodeProvider = GetUnicodeProvider();
     auto paragraphStyle = paragraphStyle_;
+    if (paragraphDirectionMode_ == 2) {
+        paragraphStyle.setTextDirection(ResolveAutoTextDirection(text));
+    }
     if (ellipsize) {
         paragraphStyle.setMaxLines(1);
         paragraphStyle.setEllipsis(SkString(ellipsisText_.c_str()));
@@ -2179,7 +2510,7 @@ bool EditableText::moveToUtf8(size_t targetUtf8,
     return changed;
 }
 
-bool EditableText::moveVertical(int lineDelta, bool extendSelection) {
+bool EditableText::moveVertical(int lineDelta, bool extendSelection, bool clampToDocument) {
     const bool clearedComposition = clearComposition();
     ensureLineCache();
     if (paragraph_ == nullptr || lineCache_.empty() || lineDelta == 0) {
@@ -2201,8 +2532,9 @@ bool EditableText::moveVertical(int lineDelta, bool extendSelection) {
     }
 
     const auto lineCount = static_cast<int>(lineCache_.size());
-    const auto targetLine = currentLine + lineDelta;
-    if (targetLine < 0 || targetLine >= lineCount) {
+    const auto targetLine = clampToDocument ? std::clamp(currentLine + lineDelta, 0, lineCount - 1)
+                                            : currentLine + lineDelta;
+    if (targetLine < 0 || targetLine >= lineCount || (clampToDocument && targetLine == currentLine)) {
         if (clearedComposition) {
             breakUndoGroup();
         }

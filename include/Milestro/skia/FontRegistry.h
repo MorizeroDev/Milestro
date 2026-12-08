@@ -28,6 +28,13 @@ public:
 
     MilestroRegisteredFontMgr::RegisterResult RegisterFontFromFile(const char *path);
 
+    // Copies `size` bytes; the caller's buffer may be released after the call returns.
+    // `alias` is the unique registration key; when empty, a content hash is used so registering
+    // identical bytes twice reports Duplicated.
+    MilestroRegisteredFontMgr::RegisterResult RegisterFontFromMemory(const uint8_t *data,
+                                                                     size_t size,
+                                                                     const char *alias);
+
     std::vector<std::string> GetRegisteredFontFamilyNames() const {
         std::vector<std::string> ret;
         for (int i = 0; i < registeredFontMgr->countFamilies(); i++) {

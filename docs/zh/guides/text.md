@@ -57,6 +57,12 @@ producer.textOverflow = TextOverflow.Clip;
 using Milestro.Skia;
 
 FontRegistry.RegisterFontFromPath(fontPath);
+
+// 内存中的字节（Android StreamingAssets、Addressables、加密 AssetBundle）无需落盘，
+// 字节会被复制。
+FontRegistry.RegisterFontFromMemory(fontBytes, "my-font");        // byte[] / ReadOnlySpan<byte>
+FontRegistry.RegisterFontFromMemory(nativeArray);                 // NativeArray<byte>
+FontRegistry.RegisterFont(fontTextAsset);                         // 重命名为 .bytes 的字体
 producer.textStyle.fontFamilies = new[] { "My Font", "sans-serif" };
 ```
 
@@ -267,6 +273,35 @@ ID 不存在或尚无可用布局几何时返回 `false`。
 
 `id` 用于位置查询，`<placeholder>` 的 `key` 用于应用识别占位内容，两者可同时使用。
 ID 不自动触发跳转；滚动示例见[按元素 ID 定位](scrolling.md#jump-to-an-element-id)。
+
+#### 文字几何查询
+
+`Paragraph` 与 `TextBlock` 提供只读几何查询，可用于阅读器划词词典、荧光笔批注、
+语音同步高亮等。所有偏移均为纯文本（已去除标记，见 `TextBlock.TryGetPlainText`）的
+UTF-16 下标。`TextBlock` 的结果与 `TryGetElementGeometryById` 的 `CanvasRect` 处于同一
+局部坐标系；尚无布局时返回 `false`。
+
+```csharp
+// 混合 LTR/RTL 区间或跨行区间会得到多个可能不相邻的矩形。
+var boxes = new List<TextBlockTextBox>();
+textBlock.TryGetTextBoxes(start, end, boxes);   // 每个矩形带有文字方向
+
+// 两阶段命中测试：最近的字素簇、点是否落在其内部、最近的插入点偏移。
+if (textBlock.TryHitTestPoint(localPoint, out var hit))
+{
+    Debug.Log($"{hit.Cluster.StartUtf16}-{hit.Cluster.EndUtf16} exact={hit.IsExactHit} caret={hit.CaretOffsetUtf16}");
+}
+
+textBlock.TryGetWordRange(hit.CaretOffsetUtf16, out var wordStart, out var wordEnd);
+var lines = new List<TextBlockLineInfo>();
+textBlock.TryGetLines(lines);
+```
+
+`Paragraph` 以段落局部坐标提供同类查询：`GetTextBoxesForRange`、`TryGetGraphemeClusterAt`、
+`GetGraphemeClusters`、`TryHitTestPoint`、`TryGetWordBoundary`、`GetLineMetrics`（横排行或
+`vertical-rl` 列）与 `GetLineNumberAtUtf16`。字素簇会把代理对、组合记号与 emoji 序列视为整体。
+`Paragraph.SplitGlyph` 是原拼写错误方法的正确名称。
+
 
 #### XML 解析注意事项
 

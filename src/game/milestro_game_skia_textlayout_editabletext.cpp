@@ -532,6 +532,87 @@ int64_t MilestroSkiaTextlayoutEditableTextClearSelection(milestro::skia::textlay
     return MILESTRO_API_RET_FAILED;
 }
 
+int64_t MilestroSkiaTextlayoutEditableTextDeleteWordBackward(milestro::skia::textlayout::EditableText* editableText,
+                                                          int32_t& changed) try {
+    changed = editableText->deleteWordBackward() ? 1 : 0;
+    return MILESTRO_API_RET_OK;
+} catch (...) {
+    return MILESTRO_API_RET_FAILED;
+}
+
+int64_t MilestroSkiaTextlayoutEditableTextDeleteWordForward(milestro::skia::textlayout::EditableText* editableText,
+                                                         int32_t& changed) try {
+    changed = editableText->deleteWordForward() ? 1 : 0;
+    return MILESTRO_API_RET_OK;
+} catch (...) {
+    return MILESTRO_API_RET_FAILED;
+}
+
+int64_t MilestroSkiaTextlayoutEditableTextMovePreviousWordExtendingSelection(milestro::skia::textlayout::EditableText* editableText,
+                                                                          int32_t extendSelection,
+                                                                          int32_t& changed) try {
+    changed = editableText->movePreviousWord(extendSelection != 0) ? 1 : 0;
+    return MILESTRO_API_RET_OK;
+} catch (...) {
+    return MILESTRO_API_RET_FAILED;
+}
+
+int64_t MilestroSkiaTextlayoutEditableTextMoveNextWordExtendingSelection(milestro::skia::textlayout::EditableText* editableText,
+                                                                      int32_t extendSelection,
+                                                                      int32_t stopAtWordEnd,
+                                                                      int32_t& changed) try {
+    changed = editableText->moveNextWord(extendSelection != 0, stopAtWordEnd != 0) ? 1 : 0;
+    return MILESTRO_API_RET_OK;
+} catch (...) {
+    return MILESTRO_API_RET_FAILED;
+}
+
+int64_t MilestroSkiaTextlayoutEditableTextMovePageUpExtendingSelection(milestro::skia::textlayout::EditableText* editableText,
+                                                                    int32_t extendSelection,
+                                                                    int32_t& changed) try {
+    changed = editableText->movePageUp(extendSelection != 0) ? 1 : 0;
+    return MILESTRO_API_RET_OK;
+} catch (...) {
+    return MILESTRO_API_RET_FAILED;
+}
+
+int64_t MilestroSkiaTextlayoutEditableTextMovePageDownExtendingSelection(milestro::skia::textlayout::EditableText* editableText,
+                                                                      int32_t extendSelection,
+                                                                      int32_t& changed) try {
+    changed = editableText->movePageDown(extendSelection != 0) ? 1 : 0;
+    return MILESTRO_API_RET_OK;
+} catch (...) {
+    return MILESTRO_API_RET_FAILED;
+}
+
+int64_t MilestroSkiaTextlayoutEditableTextSelectWordAt(milestro::skia::textlayout::EditableText* editableText,
+                                                    float x,
+                                                    float y,
+                                                    int32_t& changed) try {
+    changed = editableText->selectWordAt(x, y) ? 1 : 0;
+    return MILESTRO_API_RET_OK;
+} catch (...) {
+    return MILESTRO_API_RET_FAILED;
+}
+
+int64_t MilestroSkiaTextlayoutEditableTextSelectParagraphAt(milestro::skia::textlayout::EditableText* editableText,
+                                                         float x,
+                                                         float y,
+                                                         int32_t& changed) try {
+    changed = editableText->selectParagraphAt(x, y) ? 1 : 0;
+    return MILESTRO_API_RET_OK;
+} catch (...) {
+    return MILESTRO_API_RET_FAILED;
+}
+
+int64_t MilestroSkiaTextlayoutEditableTextSetParagraphDirection(milestro::skia::textlayout::EditableText* editableText,
+                                                             int32_t direction) try {
+    editableText->setParagraphDirection(direction);
+    return MILESTRO_API_RET_OK;
+} catch (...) {
+    return MILESTRO_API_RET_FAILED;
+}
+
 int64_t MilestroSkiaTextlayoutEditableTextSelectAll(milestro::skia::textlayout::EditableText* editableText, int32_t& changed) try {
     changed = editableText->selectAll() ? 1 : 0;
     return MILESTRO_API_RET_OK;

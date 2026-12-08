@@ -108,11 +108,24 @@ public:
     }
     size_t boundaryAt(size_t index) const;
 
+    // Word navigation. Offsets are UTF-8 byte offsets on grapheme boundaries.
+    // Whitespace runs (other than line breaks) are skipped by word navigation.
+    size_t previousWordStart(size_t utf8Offset) const;
+    size_t nextWordStart(size_t utf8Offset) const;
+    size_t nextWordEnd(size_t utf8Offset) const;
+    // Range of the word (or whitespace/punctuation run) containing the offset.
+    bool wordRangeAt(size_t utf8Offset, size_t& start, size_t& end) const;
+    // Range of the hard-line-break delimited paragraph containing the offset (line break excluded).
+    void paragraphRangeAt(size_t utf8Offset, size_t& start, size_t& end) const;
+
 private:
     std::string text_;
     std::vector<size_t> utf16ForUtf8_;
     std::vector<size_t> utf8ForUtf16_;
     std::vector<size_t> boundariesUtf8_;
+    std::vector<size_t> wordBoundariesUtf8_;
+
+    bool isSkippableSegment(size_t start, size_t end) const;
 
     void rebuildUtfMapping();
     void rebuildBoundaries();
@@ -131,6 +144,11 @@ public:
 
     void setViewport(SkScalar width, SkScalar height);
     void setSoftWrap(bool softWrap);
+    // 0 = LTR, 1 = RTL, 2 = auto (first strong character of the text decides, LTR when none).
+    void setParagraphDirection(int direction);
+    int getParagraphDirection() const {
+        return paragraphDirectionMode_;
+    }
     bool getSoftWrap() const {
         return softWrap_;
     }
@@ -216,6 +234,15 @@ public:
     bool selectAll();
     bool deleteBackward();
     bool deleteForward();
+    bool deleteWordBackward();
+    bool deleteWordForward();
+    bool movePreviousWord(bool extendSelection = false);
+    // stopAtWordEnd: macOS style (Alt+Right) moves to the end of the word instead of the next word start.
+    bool moveNextWord(bool extendSelection = false, bool stopAtWordEnd = false);
+    bool movePageUp(bool extendSelection = false);
+    bool movePageDown(bool extendSelection = false);
+    bool selectWordAt(SkScalar x, SkScalar y);
+    bool selectParagraphAt(SkScalar x, SkScalar y);
     bool movePrevious(bool extendSelection = false);
     bool moveNext(bool extendSelection = false);
     bool moveUp(bool extendSelection = false);
@@ -260,6 +287,7 @@ private:
     SkColor selectionColor_ = SkColorSetARGB(0x66, 0x33, 0x7D, 0xFF);
     bool caretVisible_ = true;
     bool softWrap_ = true;
+    int paragraphDirectionMode_ = 0;
     bool focused_ = true;
     bool singleLineInput_ = true;
     bool maskInput_ = false;
@@ -428,7 +456,10 @@ private:
                     ::skia::textlayout::Affinity targetAffinity,
                     bool extendSelection,
                     bool resetPreferredCaretX);
-    bool moveVertical(int lineDelta, bool extendSelection);
+    bool moveVertical(int lineDelta, bool extendSelection, bool clampToDocument = false);
+    size_t committedUtf8AtPoint(SkScalar x, SkScalar y, ::skia::textlayout::Affinity& affinity);
+    bool movePage(int direction, bool extendSelection);
+    bool deleteRangeUtf8(size_t start, size_t end);
     size_t selectionStartUtf8() const;
     size_t selectionEndUtf8() const;
     SkScalar visualOffsetX();

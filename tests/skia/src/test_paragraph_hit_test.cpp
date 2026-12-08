@@ -12,6 +12,9 @@
 #include "modules/skunicode/include/SkUnicode.h"
 
 #include <gtest/gtest.h>
+#include <algorithm>
+#include <fstream>
+#include <iterator>
 #include <limits>
 #include <memory>
 #include <string>
@@ -212,6 +215,219 @@ TEST_F(SkiaParagraphHitTest, RejectsInvalidRangesCoordinatesAndNullCAbiParagraph
     EXPECT_EQ(MilestroSkiaTextlayoutParagraphHitTestRange(paragraph.get(), 0, 4, center.x(), center.y(), hit),
               MILESTRO_API_RET_OK);
     EXPECT_EQ(hit, 1);
+}
+
+// Grapheme, word, line and bidi queries need real ICU segmentation data.
+class SkiaParagraphGeometry : public SkiaParagraphHitTest {
+protected:
+    static void SetUpTestSuite() {
+        std::ifstream icudtl(MILESTRO_TEST_ICUDTL_PATH, std::ios::binary);
+        ASSERT_TRUE(icudtl.is_open()) << MILESTRO_TEST_ICUDTL_PATH;
+        std::vector<uint8_t> data((std::istreambuf_iterator<char>(icudtl)), std::istreambuf_iterator<char>());
+        ASSERT_FALSE(data.empty());
+        ASSERT_EQ(MilestroCopyAndLoadICU(data.data(), data.size(), nullptr), MILESTRO_API_RET_OK);
+    }
+};
+
+TEST_F(SkiaParagraphGeometry, ReportsLineMetricsWithUtf16OffsetsAndLineNumbers) {
+    const std::string text = "\xF0\x9F\x98\x80 first line words\nsecond line words that wrap further";
+    auto paragraph = BuildParagraph(text, 160);
+    const auto utf16Length = Utf16Length(text);
+
+    uint64_t lineCount = 0;
+    ASSERT_EQ(MilestroSkiaTextlayoutParagraphGetLineCount(paragraph.get(), lineCount), MILESTRO_API_RET_OK);
+    ASSERT_GE(lineCount, 3u);
+
+    uint64_t previousEnd = 0;
+    bool sawHardBreak = false;
+    for (uint64_t index = 0; index < lineCount; ++index) {
+        uint64_t start = 0, end = 0, endWs = 0, endNl = 0;
+        int32_t hardBreak = 0;
+        float left = 0, baseline = 0, ascent = 0, descent = 0, width = 0, height = 0;
+        ASSERT_EQ(MilestroSkiaTextlayoutParagraphGetLineMetricsAt(paragraph.get(), index, start, end, endWs, endNl,
+                                                                  hardBreak, left, baseline, ascent, descent, width,
+                                                                  height),
+                  MILESTRO_API_RET_OK);
+        EXPECT_EQ(start, previousEnd) << "line " << index;
+        EXPECT_LE(start, end);
+        EXPECT_LE(end, endNl);
+        EXPECT_LE(endNl, utf16Length);
+        EXPECT_GT(height, 0.0f);
+        EXPECT_GT(ascent, 0.0f);
+        sawHardBreak = sawHardBreak || hardBreak != 0;
+        previousEnd = endNl;
+
+        int32_t lineNumber = -2;
+        const uint64_t probe = end > start ? start + (end - start) / 2 : start;
+        ASSERT_EQ(MilestroSkiaTextlayoutParagraphGetLineNumberAtUtf16(paragraph.get(), probe, lineNumber),
+                  MILESTRO_API_RET_OK);
+        EXPECT_EQ(lineNumber, static_cast<int32_t>(index)) << "probe " << probe << " start " << start << " end " << end;
+    }
+    EXPECT_EQ(previousEnd, utf16Length);
+    EXPECT_TRUE(sawHardBreak);
+
+    uint64_t start = 0, end = 0, endWs = 0, endNl = 0;
+    int32_t hardBreak = 0;
+    float left = 0, baseline = 0, ascent = 0, descent = 0, width = 0, height = 0;
+    EXPECT_EQ(MilestroSkiaTextlayoutParagraphGetLineMetricsAt(paragraph.get(), lineCount, start, end, endWs, endNl,
+                                                              hardBreak, left, baseline, ascent, descent, width,
+                                                              height),
+              MILESTRO_API_RET_FAILED);
+    EXPECT_EQ(MilestroSkiaTextlayoutParagraphGetLineCount(nullptr, lineCount), MILESTRO_API_RET_FAILED);
+}
+
+TEST_F(SkiaParagraphGeometry, ResolvesGraphemeClustersHitTestsAndWordBoundaries) {
+    // U+1F600 is a surrogate pair; "e" + U+0301 is one grapheme cluster of two UTF-16 units.
+    const std::string text = "\xF0\x9F\x98\x80" "e\xCC\x81 hello world";
+    auto paragraph = BuildParagraph(text, 400);
+
+    const auto query = [&](uint64_t utf16, float& l, float& t, float& r, float& b, uint64_t& cs, uint64_t& ce,
+                           int32_t& direction, int32_t& ellipsis) {
+        int32_t found = 0;
+        EXPECT_EQ(MilestroSkiaTextlayoutParagraphGetGlyphInfoAtUtf16(paragraph.get(), utf16, l, t, r, b, cs, ce,
+                                                                     direction, ellipsis, found),
+                  MILESTRO_API_RET_OK);
+        return found != 0;
+    };
+
+    float l = 0, t = 0, r = 0, b = 0;
+    uint64_t cs = 99, ce = 99;
+    int32_t direction = -1, ellipsis = -1;
+    ASSERT_TRUE(query(0, l, t, r, b, cs, ce, direction, ellipsis));
+    EXPECT_EQ(cs, 0u);
+    EXPECT_EQ(ce, 2u) << "surrogate pair must be one cluster";
+    EXPECT_EQ(direction, 1);
+    EXPECT_EQ(ellipsis, 0);
+    EXPECT_GT(r, l);
+
+    ASSERT_TRUE(query(2, l, t, r, b, cs, ce, direction, ellipsis));
+    EXPECT_EQ(cs, 2u);
+    EXPECT_EQ(ce, 4u) << "base letter plus combining mark must be one cluster";
+    const float clusterCenterX = (l + r) / 2;
+    const float clusterCenterY = (t + b) / 2;
+
+    int32_t found = -1;
+    EXPECT_EQ(MilestroSkiaTextlayoutParagraphGetGlyphInfoAtUtf16(paragraph.get(), 100000, l, t, r, b, cs, ce,
+                                                                 direction, ellipsis, found),
+              MILESTRO_API_RET_OK);
+    EXPECT_EQ(found, 0);
+
+    int32_t exact = 0;
+    float hl = 0, ht = 0, hr = 0, hb = 0;
+    uint64_t hs = 0, he = 0;
+    int32_t hd = 0, he2 = 0;
+    ASSERT_EQ(MilestroSkiaTextlayoutParagraphGetClosestGlyphInfoAt(paragraph.get(), clusterCenterX, clusterCenterY,
+                                                                   hl, ht, hr, hb, hs, he, hd, he2, exact, found),
+              MILESTRO_API_RET_OK);
+    ASSERT_EQ(found, 1);
+    EXPECT_EQ(exact, 1);
+    EXPECT_EQ(hs, 2u);
+    EXPECT_EQ(he, 4u);
+
+    // Far below the text: nearest cluster is still reported, but not as an exact hit.
+    ASSERT_EQ(MilestroSkiaTextlayoutParagraphGetClosestGlyphInfoAt(paragraph.get(), clusterCenterX, 5000,
+                                                                   hl, ht, hr, hb, hs, he, hd, he2, exact, found),
+              MILESTRO_API_RET_OK);
+    EXPECT_EQ(found, 1);
+    EXPECT_EQ(exact, 0);
+
+    int32_t position = -1, affinity = -1;
+    ASSERT_EQ(MilestroSkiaTextlayoutParagraphGetGlyphPositionAtCoordinate(paragraph.get(), 0.5f, clusterCenterY,
+                                                                          position, affinity),
+              MILESTRO_API_RET_OK);
+    EXPECT_EQ(position, 0);
+
+    // "hello world" starts at UTF-16 offset 5 (after the cluster pair and a space).
+    uint64_t wordStart = 0, wordEnd = 0;
+    ASSERT_EQ(MilestroSkiaTextlayoutParagraphGetWordBoundary(paragraph.get(), 7, wordStart, wordEnd),
+              MILESTRO_API_RET_OK);
+    EXPECT_EQ(wordStart, 5u);
+    EXPECT_EQ(wordEnd, 10u);
+
+    // The final cluster must end at the paragraph's UTF-16 length (16).
+    ASSERT_TRUE(query(15, l, t, r, b, cs, ce, direction, ellipsis));
+    EXPECT_EQ(cs, 15u);
+    EXPECT_EQ(ce, 16u);
+    EXPECT_EQ(MilestroSkiaTextlayoutParagraphGetWordBoundary(nullptr, 0, wordStart, wordEnd), MILESTRO_API_RET_FAILED);
+}
+
+TEST_F(SkiaParagraphGeometry, SplitsMixedDirectionRangeIntoDirectionalTextBoxes) {
+    // Latin, Hebrew, Latin: one logical range, three physical runs in an LTR paragraph.
+    const std::string text = "abc \xD7\xA9\xD7\x9C\xD7\x95\xD7\x9D def";
+    auto paragraph = BuildParagraph(text, 400);
+
+    struct Collected {
+        std::vector<SkRect> rects;
+        std::vector<int32_t> directions;
+    } collected;
+    const auto result = MilestroSkiaTextlayoutParagraphForEachTextBoxInRange(
+            paragraph.get(), 0, Utf16Length(text), 0, 0, &collected,
+            [](const void* context, float left, float top, float right, float bottom, int32_t direction) -> uint64_t {
+                auto* output = static_cast<Collected*>(const_cast<void*>(context));
+                output->rects.push_back(SkRect::MakeLTRB(left, top, right, bottom));
+                output->directions.push_back(direction);
+                return 0;
+            });
+    ASSERT_EQ(result, 0);
+    ASSERT_GE(collected.rects.size(), 2u);
+    EXPECT_NE(std::find(collected.directions.begin(), collected.directions.end(), 0), collected.directions.end());
+    EXPECT_NE(std::find(collected.directions.begin(), collected.directions.end(), 1), collected.directions.end());
+
+    // Invalid styles and null callbacks are rejected.
+    EXPECT_NE(MilestroSkiaTextlayoutParagraphForEachTextBoxInRange(paragraph.get(), 0, 4, 99, 0, &collected,
+                                                                   [](const void*, float, float, float, float,
+                                                                      int32_t) -> uint64_t { return 0; }),
+              0);
+    EXPECT_EQ(MilestroSkiaTextlayoutParagraphForEachTextBoxInRange(paragraph.get(), 0, 4, 0, 0, &collected, nullptr),
+              MILESTRO_API_RET_FAILED);
+}
+
+TEST(SkiaFontRegistryMemory, RegistersFontBytesWithoutBackingFile) {
+    std::ifstream file(MILESTRO_TEST_FALLBACK_FONT_PATH, std::ios::binary);
+    ASSERT_TRUE(file.good());
+    std::vector<uint8_t> bytes((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+    ASSERT_FALSE(bytes.empty());
+
+    const std::string alias = "unit-test-memory-font";
+    auto* aliasPtr = reinterpret_cast<uint8_t*>(const_cast<char*>(alias.data()));
+    EXPECT_EQ(MilestroSkiaFontRegistryRegisterFontFromMemory(nullptr, 0, nullptr, 0),
+              static_cast<int64_t>(milestro::skia::MilestroRegisteredFontMgr::RegisterResult::Failed));
+    std::vector<uint8_t> garbage(256, 0x41);
+    EXPECT_EQ(MilestroSkiaFontRegistryRegisterFontFromMemory(garbage.data(), garbage.size(), nullptr, 0),
+              static_cast<int64_t>(milestro::skia::MilestroRegisteredFontMgr::RegisterResult::Failed));
+
+    ASSERT_EQ(MilestroSkiaFontRegistryRegisterFontFromMemory(bytes.data(), bytes.size(), aliasPtr, alias.size()),
+              static_cast<int64_t>(milestro::skia::MilestroRegisteredFontMgr::RegisterResult::Succeed));
+    EXPECT_EQ(MilestroSkiaFontRegistryRegisterFontFromMemory(bytes.data(), bytes.size(), aliasPtr, alias.size()),
+              static_cast<int64_t>(milestro::skia::MilestroRegisteredFontMgr::RegisterResult::Duplicated));
+
+    // The registry must have copied the data: scribble over and release the caller's buffer.
+    std::fill(bytes.begin(), bytes.end(), 0);
+    bytes.clear();
+    bytes.shrink_to_fit();
+
+    std::string family;
+    for (const auto& face: milestro::skia::GetFontRegistry()->GetRegisteredFontFaces()) {
+        if (face.sourcePath == "memory:" + alias) {
+            family = face.familyName;
+        }
+    }
+    ASSERT_FALSE(family.empty());
+
+    auto typeface = milestro::skia::GetFontRegistry()->GetRegisteredFontMgr()->matchFamilyStyle(
+            family.c_str(), SkFontStyle());
+    ASSERT_NE(typeface, nullptr);
+    EXPECT_GT(typeface->countGlyphs(), 0);
+    SkGlyphID glyph = typeface->unicharToGlyph('A');
+    EXPECT_NE(glyph, 0);
+
+    // Alias-less registration deduplicates by content hash.
+    std::ifstream again(MILESTRO_TEST_FALLBACK_FONT_PATH, std::ios::binary);
+    std::vector<uint8_t> second((std::istreambuf_iterator<char>(again)), std::istreambuf_iterator<char>());
+    const auto first = MilestroSkiaFontRegistryRegisterFontFromMemory(second.data(), second.size(), nullptr, 0);
+    EXPECT_EQ(first, static_cast<int64_t>(milestro::skia::MilestroRegisteredFontMgr::RegisterResult::Succeed));
+    EXPECT_EQ(MilestroSkiaFontRegistryRegisterFontFromMemory(second.data(), second.size(), nullptr, 0),
+              static_cast<int64_t>(milestro::skia::MilestroRegisteredFontMgr::RegisterResult::Duplicated));
 }
 
 TEST_F(SkiaParagraphHitTest, RubyCAbiBuildsNativeParagraphAndReportsInvalidInput) {

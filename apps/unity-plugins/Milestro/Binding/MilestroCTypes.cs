@@ -11,5 +11,8 @@ namespace Milestro.Binding
 
         public delegate ulong SkiaTextlayoutParagraphRectCallback(IntPtr context,
             float left, float top, float right, float bottom);
+
+        public delegate ulong SkiaTextlayoutParagraphTextBoxCallback(IntPtr context,
+            float left, float top, float right, float bottom, int direction);
     }
 }

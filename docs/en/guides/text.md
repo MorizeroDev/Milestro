@@ -107,6 +107,12 @@ using Milestro.Skia;
 
 // fontPath must be a file path readable by the current platform.
 FontRegistry.RegisterFontFromPath(fontPath);
+
+// Bytes that are already in memory (Android StreamingAssets, Addressables, an
+// encrypted AssetBundle) need no temporary file. The bytes are copied.
+FontRegistry.RegisterFontFromMemory(fontBytes, "my-font");        // byte[] / ReadOnlySpan<byte>
+FontRegistry.RegisterFontFromMemory(nativeArray);                 // NativeArray<byte>
+FontRegistry.RegisterFont(fontTextAsset);                         // font renamed to .bytes
 ```
 
 Then request the family name exposed by that font file:
@@ -224,6 +230,18 @@ with a small CSS subset:
 - `font-kerning: auto | normal | none`
 - `font-feature-settings: normal` or comma-separated settings such as
   `'liga' 0`, `'tnum' on`, and `'kern' 1`
+- `font-variation-settings: normal` or comma-separated `'wght' 650` style axis
+  settings; any four-character OpenType axis tag (`wdth`, `opsz`, `slnt`,
+  `GRAD`, custom axes) is accepted and axes a font lacks are ignored
+- `text-decoration-line`, `text-decoration-style` (`solid`, `double`,
+  `dotted`, `dashed`, `wavy`), `text-decoration-color`,
+  `text-decoration-thickness` (a multiplier of the font's own thickness), and the
+  `text-decoration` shorthand
+- `text-shadow: <x> <y> [<blur>] [<color>]` lists, or `none`; the blur radius
+  maps to a Gaussian sigma of half its value
+- `-webkit-text-stroke: <width> [<color>]` (also `--milestro-text-stroke`): a
+  round-joined outline drawn behind the glyph fill; the width is the visible
+  outward extent
 - `white-space: normal | nowrap`
 - `text-transform: none | lowercase | uppercase | smallcaps`
 - `background-color: <color>` with basic CSS color names, `transparent`,
@@ -251,6 +269,10 @@ untransformed text.
 breaks inside the inline range, matching the purpose of TMPro's `<nobr>` tag;
 explicit `<br>` elements and newline characters still force breaks. Content
 that exceeds the available inline size overflows instead of shrinking.
+
+Block elements (`<p>`) also accept `text-autospace: normal | ideograph-alpha |
+ ideograph-numeric | no-autospace` and `hyphens: manual | auto | none`. Soft
+ hyphens (U+00AD) draw a hyphen only where a line actually breaks.
 
 The vertical-only properties (`text-combine-upright`, `text-orientation`, and
 `--milestro-text-combine-upright-sizing`) are documented in
@@ -318,6 +340,22 @@ This is applied between adjacent blocks. Rich-text `<p>` elements can add their
 own block-start and block-end margins (`top`/`bottom` horizontally and
 `right`/`left` in `vertical-rl`); adjacent margins collapse, and the producer
 spacing is added as the default gap.
+
+#### Outline, glow, and autospacing
+
+`producer.textStyle` exposes `outlineColor`/`outlineWidth` (a stroke drawn behind the
+fill), `glowColor`/`glowRadius` (a zero-offset blurred shadow), `fontVariations`, and the
+decoration fields (`decoration`, `decorationStyle`, `decorationColor`,
+`decorationThickness`). `producer.paragraphStyle` exposes `renderSoftHyphens` (default
+on), `textAutospace` (default `NoAutospace`), and `strutStyle` for a minimum line box
+that locks the line-height grid when fonts or sizes are mixed.
+
+`textAutospace` adds 1/8 em between ideographs and Latin letters or digits that touch
+without whitespace. The text buffer is not modified, so selection, caret positions, and
+copied text are unchanged. It applies to horizontal layout only.
+
+Outlines, glows, and shadows are painted outside the glyph boxes. Keep a margin or
+line-height headroom around the text so they are not clipped by the render area.
 
 #### Ruby
 
@@ -445,6 +483,38 @@ An `id` identifies geometry, while a `<placeholder>`'s `key` identifies placehol
 content for the application; both can be used together. IDs do not trigger
 navigation automatically. See [Jump to an element id](scrolling.md#jump-to-an-element-id)
 for scrolling code.
+
+#### Text geometry queries
+
+`Paragraph` and `TextBlock` expose read-only geometry for reader features such as
+dictionary lookup, highlighters, and speech highlighting. All offsets are UTF-16
+indices into the plain text (markup stripped; `TextBlock.TryGetPlainText`).
+`TextBlock` results are in the same local space as `TryGetElementGeometryById`'s
+`CanvasRect` and return `false` while no layout exists.
+
+```csharp
+// Mixed LTR/RTL ranges and line breaks yield several, possibly non-adjacent boxes.
+var boxes = new List<TextBlockTextBox>();
+textBlock.TryGetTextBoxes(start, end, boxes);   // each box carries its text direction
+
+// Two-stage hit test: nearest grapheme cluster, whether the point is inside it, caret offset.
+if (textBlock.TryHitTestPoint(localPoint, out var hit))
+{
+    Debug.Log($"{hit.Cluster.StartUtf16}-{hit.Cluster.EndUtf16} exact={hit.IsExactHit} caret={hit.CaretOffsetUtf16}");
+}
+
+textBlock.TryGetWordRange(hit.CaretOffsetUtf16, out var wordStart, out var wordEnd);
+var lines = new List<TextBlockLineInfo>();
+textBlock.TryGetLines(lines);
+```
+
+`Paragraph` offers the same queries in paragraph-local coordinates:
+`GetTextBoxesForRange`, `TryGetGraphemeClusterAt`, `GetGraphemeClusters`,
+`TryHitTestPoint`, `TryGetWordBoundary`, `GetLineMetrics` (horizontal lines or
+`vertical-rl` columns), and `GetLineNumberAtUtf16`. Grapheme clusters keep
+surrogate pairs, combining marks, and emoji sequences together.
+`Paragraph.SplitGlyph` is the corrected name of the former misspelled method.
+
 
 #### XML parser behavior to remember
 

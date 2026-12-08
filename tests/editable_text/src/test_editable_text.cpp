@@ -1814,3 +1814,169 @@ TEST_F(EditableTextTest, MaskedMultilineCursorAndCompositionInvalidationStayCons
     EXPECT_NEAR(caretAfterClear.left, caretLine2.left, 0.001f);
     EXPECT_NEAR(caretAfterClear.top, caretLine2.top, 0.001f);
 }
+
+TEST_F(EditableTextTest, WordNavigationSkipsWhitespaceAndStopsAtPunctuation) {
+    const std::string text = "foo bar,  baz";
+    auto editableText = MakeEditableText();
+    editableText->setText(text.c_str(), text.size());
+    editableText->setCursorUtf8(0, skia::textlayout::Affinity::kDownstream);
+
+    ASSERT_TRUE(editableText->moveNextWord());
+    EXPECT_EQ(editableText->getCursorUtf8(), 4U);  // start of "bar"
+    ASSERT_TRUE(editableText->moveNextWord());
+    EXPECT_EQ(editableText->getCursorUtf8(), 7U);  // ","
+    ASSERT_TRUE(editableText->moveNextWord());
+    EXPECT_EQ(editableText->getCursorUtf8(), 10U);  // start of "baz"
+    ASSERT_TRUE(editableText->moveNextWord());
+    EXPECT_EQ(editableText->getCursorUtf8(), text.size());
+    EXPECT_FALSE(editableText->moveNextWord());
+
+    ASSERT_TRUE(editableText->movePreviousWord());
+    EXPECT_EQ(editableText->getCursorUtf8(), 10U);
+    ASSERT_TRUE(editableText->movePreviousWord());
+    EXPECT_EQ(editableText->getCursorUtf8(), 7U);
+    ASSERT_TRUE(editableText->movePreviousWord());
+    EXPECT_EQ(editableText->getCursorUtf8(), 4U);
+    ASSERT_TRUE(editableText->movePreviousWord());
+    EXPECT_EQ(editableText->getCursorUtf8(), 0U);
+    EXPECT_FALSE(editableText->movePreviousWord());
+
+    // macOS style: stop at the end of the word.
+    editableText->setCursorUtf8(0, skia::textlayout::Affinity::kDownstream);
+    ASSERT_TRUE(editableText->moveNextWord(false, true));
+    EXPECT_EQ(editableText->getCursorUtf8(), 3U);
+    ASSERT_TRUE(editableText->moveNextWord(false, true));
+    EXPECT_EQ(editableText->getCursorUtf8(), 7U);
+}
+
+TEST_F(EditableTextTest, WordNavigationExtendsSelectionAndTreatsCjkRunsAsWords) {
+    const std::string text = "ab cd";
+    auto editableText = MakeEditableText();
+    editableText->setText(text.c_str(), text.size());
+    editableText->setCursorUtf8(0, skia::textlayout::Affinity::kDownstream);
+    ASSERT_TRUE(editableText->moveNextWord(true));
+    ASSERT_TRUE(editableText->moveNextWord(true));
+    const auto selection = editableText->getSelection();
+    EXPECT_TRUE(selection.hasSelection);
+    EXPECT_EQ(selection.startUtf8, 0U);
+    EXPECT_EQ(selection.endUtf8, text.size());
+
+    const std::string cjk = "\xE6\x97\xA5\xE6\x9C\xAC\xE8\xAA\x9E abc";
+    editableText->setText(cjk.c_str(), cjk.size());
+    editableText->setCursorUtf8(cjk.size(), skia::textlayout::Affinity::kDownstream);
+    ASSERT_TRUE(editableText->movePreviousWord());
+    EXPECT_EQ(editableText->getCursorUtf8(), cjk.find("abc"));
+    ASSERT_TRUE(editableText->movePreviousWord());
+    EXPECT_EQ(editableText->getCursorUtf8(), 0U);
+}
+
+TEST_F(EditableTextTest, DeleteWordBackwardAndForwardRemoveWholeWordsAndUndoAsUnit) {
+    const std::string text = "foo bar baz";
+    auto editableText = MakeEditableText();
+    editableText->setText(text.c_str(), text.size());
+    editableText->setCursorUtf8(text.size(), skia::textlayout::Affinity::kDownstream);
+
+    ASSERT_TRUE(editableText->deleteWordBackward());
+    EXPECT_EQ(editableText->getText(), "foo bar ");
+    EXPECT_EQ(editableText->getCursorUtf8(), 8U);
+    ASSERT_TRUE(editableText->deleteWordBackward());
+    EXPECT_EQ(editableText->getText(), "foo ");
+    ASSERT_TRUE(editableText->undo());
+    EXPECT_EQ(editableText->getText(), "foo bar ");
+
+    editableText->setCursorUtf8(4, skia::textlayout::Affinity::kDownstream);
+    ASSERT_TRUE(editableText->deleteWordForward());
+    EXPECT_EQ(editableText->getText(), "foo ");
+    EXPECT_EQ(editableText->getCursorUtf8(), 4U);
+    EXPECT_FALSE(editableText->deleteWordForward());
+
+    editableText->setCursorUtf8(0, skia::textlayout::Affinity::kDownstream);
+    EXPECT_FALSE(editableText->deleteWordBackward());
+
+    // With a selection the selection is deleted instead of a word.
+    editableText->setSelectionUtf8(0, 2, skia::textlayout::Affinity::kDownstream, skia::textlayout::Affinity::kDownstream);
+    ASSERT_TRUE(editableText->deleteWordBackward());
+    EXPECT_EQ(editableText->getText(), "o ");
+}
+
+TEST_F(EditableTextTest, SelectWordAtAndParagraphAtUseHitPoint) {
+    const std::string text = "hello world\nsecond line here";
+    auto editableText = MakeEditableText(skia::textlayout::TextAlign::kLeft, false, true);
+    editableText->setViewport(1000, 200);
+    editableText->setText(text.c_str(), text.size());
+
+    ASSERT_TRUE(editableText->selectWordAt(2, 18));
+    auto selection = editableText->getSelection();
+    EXPECT_TRUE(selection.hasSelection);
+    EXPECT_EQ(text.substr(selection.startUtf8, selection.endUtf8 - selection.startUtf8), "hello");
+
+    ASSERT_TRUE(editableText->selectParagraphAt(2, 18));
+    selection = editableText->getSelection();
+    EXPECT_EQ(text.substr(selection.startUtf8, selection.endUtf8 - selection.startUtf8), "hello world");
+
+    const auto secondLine = editableText->getCaretRect();
+    (void) secondLine;
+    editableText->setCursorUtf8(text.size(), skia::textlayout::Affinity::kDownstream);
+    const auto caret = editableText->getCaretRect();
+    ASSERT_TRUE(editableText->selectParagraphAt(2, (caret.top + caret.bottom) / 2 - editableText->getMetrics().scrollY));
+    selection = editableText->getSelection();
+    EXPECT_EQ(text.substr(selection.startUtf8, selection.endUtf8 - selection.startUtf8), "second line here");
+}
+
+TEST_F(EditableTextTest, PageUpAndPageDownMoveByViewportAndClampToDocument) {
+    std::string text;
+    for (int i = 0; i < 30; ++i) {
+        text += "line" + std::to_string(i) + (i == 29 ? "" : "\n");
+    }
+    auto editableText = MakeEditableText(skia::textlayout::TextAlign::kLeft, false, true);
+    editableText->setViewport(400, 120);
+    editableText->setText(text.c_str(), text.size());
+    editableText->setCursorUtf8(0, skia::textlayout::Affinity::kDownstream);
+
+    ASSERT_TRUE(editableText->movePageDown());
+    const auto afterFirstPage = editableText->getCursorUtf8();
+    EXPECT_GE(afterFirstPage, 6U);
+    ASSERT_TRUE(editableText->movePageDown());
+    EXPECT_GT(editableText->getCursorUtf8(), afterFirstPage);
+    ASSERT_TRUE(editableText->movePageUp(true));
+    EXPECT_TRUE(editableText->hasSelection());
+
+    editableText->setCursorUtf8(0, skia::textlayout::Affinity::kDownstream);
+    for (int i = 0; i < 60; ++i) {
+        editableText->movePageDown();
+    }
+    EXPECT_EQ(editableText->getCursorUtf8(), text.size());
+    for (int i = 0; i < 60; ++i) {
+        editableText->movePageUp();
+    }
+    EXPECT_EQ(editableText->getCursorUtf8(), 0U);
+}
+
+TEST_F(EditableTextTest, ParagraphDirectionAutoResolvesFromFirstStrongCharacter) {
+    const std::string arabic = "\xD9\x85\xD8\xB1\xD8\xAD\xD8\xA8\xD8\xA7";
+    const std::string latin = "abc";
+    auto editableText = MakeEditableText(skia::textlayout::TextAlign::kStart, false, true);
+    editableText->setViewport(300, 80);
+
+    editableText->setParagraphDirection(0);
+    editableText->setText(latin.c_str(), latin.size());
+    editableText->setCursorUtf8(0, skia::textlayout::Affinity::kDownstream);
+    EXPECT_LT(editableText->getCaretRect().left, 20.0f);
+
+    editableText->setParagraphDirection(1);
+    EXPECT_EQ(editableText->getParagraphDirection(), 1);
+    editableText->setCursorUtf8(0, skia::textlayout::Affinity::kDownstream);
+    EXPECT_GT(editableText->getCaretRect().left, 50.0f);
+
+    editableText->setParagraphDirection(2);
+    editableText->setCursorUtf8(0, skia::textlayout::Affinity::kDownstream);
+    EXPECT_LT(editableText->getCaretRect().left, 20.0f);
+
+    editableText->setParagraphDirection(0);
+    editableText->setText(arabic.c_str(), arabic.size());
+    editableText->setCursorUtf8(0, skia::textlayout::Affinity::kDownstream);
+    const auto ltrCaret = editableText->getCaretRect();
+    editableText->setParagraphDirection(2);
+    editableText->setCursorUtf8(0, skia::textlayout::Affinity::kDownstream);
+    EXPECT_GT(editableText->getCaretRect().left, ltrCaret.left + 20.0f);
+}

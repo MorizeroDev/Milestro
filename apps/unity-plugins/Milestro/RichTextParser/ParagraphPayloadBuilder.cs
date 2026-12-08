@@ -51,6 +51,8 @@ namespace Milestro.RichTextParser
             target.TextIndentFontSize = textStyle.FontSize;
             target.TextIndentFontSizeScale = textStyle.FontSizeScale ?? 1f;
             target.Width = style.Width;
+            target.TextAutospace = style.TextAutospace;
+            target.RenderSoftHyphens = style.RenderSoftHyphens;
             target.MarginTop = style.MarginTop;
             target.MarginRight = style.MarginRight;
             target.MarginBottom = style.MarginBottom;

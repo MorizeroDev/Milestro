@@ -228,6 +228,17 @@ public:
     SkFontStyle getFontStyle() const { return fFontStyle; }
     void setFontStyle(SkFontStyle fontStyle) { fFontStyle = fontStyle; }
 
+    // Outline: a round-joined stroke drawn behind the fill. The width is the visible outward
+    // extent, so the paint stroke width is twice this value (the inner half is hidden by the fill).
+    SkScalar getOutlineWidth() const { return fOutlineWidth; }
+    SkColor getOutlineColor() const { return fOutlineColor; }
+    bool hasOutline() const { return fOutlineWidth > 0 && SkColorGetA(fOutlineColor) != 0; }
+    void setOutline(SkColor color, SkScalar width) {
+        fOutlineColor = color;
+        fOutlineWidth = width > 0 ? width : 0;
+    }
+    void clearOutline() { fOutlineWidth = 0; }
+
     // Shadows
     size_t getShadowNumber() const { return fTextShadows.size(); }
     std::vector<TextShadow> getShadows() const { return fTextShadows; }
@@ -246,6 +257,8 @@ public:
     // The contents of the SkFontArguments will be copied into the TextStyle,
     // and the SkFontArguments can be safely deleted after setFontArguments returns.
     void setFontArguments(const std::optional<SkFontArguments>& args);
+    // Copies the already-resolved arguments, for styles rebuilt field by field.
+    void copyFontArgumentsFrom(const TextStyle& other) { fFontArguments = other.fFontArguments; }
 
     SkScalar getFontSize() const { return fFontSize; }
     void setFontSize(SkScalar size) { fFontSize = size; }
@@ -331,6 +344,8 @@ private:
     TextBaseline fTextBaseline = TextBaseline::kAlphabetic;
 
     SkColor fColor = SK_ColorWHITE;
+    SkColor fOutlineColor = SK_ColorBLACK;
+    SkScalar fOutlineWidth = 0;
     bool fHasBackground = false;
     ParagraphPainter::SkPaintOrID fBackground;
     bool fHasForeground = false;

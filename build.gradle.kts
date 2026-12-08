@@ -335,6 +335,8 @@ tasks {
                 "MilestroCTypes.SkiaTextlayoutParagraphSplitGlyphCallback",
             listOf("MilestroSkiaTextlayoutParagraphRectCallback") to
                 "MilestroCTypes.SkiaTextlayoutParagraphRectCallback",
+            listOf("MilestroSkiaTextlayoutParagraphTextBoxCallback") to
+                "MilestroCTypes.SkiaTextlayoutParagraphTextBoxCallback",
         )
 
         doLast {

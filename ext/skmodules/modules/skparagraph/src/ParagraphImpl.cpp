@@ -771,7 +771,93 @@ bool IsChwsEnabled(const TextStyle& style) {
     return false;
 }
 
+bool IsAutospaceIdeograph(SkUnichar ch) {
+    return (ch >= 0x2E80 && ch <= 0x2FDF) ||  // CJK radicals
+           ch == 0x3005 || ch == 0x3007 ||
+           (ch >= 0x3021 && ch <= 0x3029) ||
+           (ch >= 0x3041 && ch <= 0x3096) ||  // Hiragana
+           (ch >= 0x309D && ch <= 0x309F) ||
+           (ch >= 0x30A1 && ch <= 0x30FA) ||  // Katakana
+           (ch >= 0x30FC && ch <= 0x30FF) ||
+           (ch >= 0x3105 && ch <= 0x312F) ||  // Bopomofo
+           (ch >= 0x31F0 && ch <= 0x31FF) ||
+           (ch >= 0x3400 && ch <= 0x4DBF) ||  // CJK extension A
+           (ch >= 0x4E00 && ch <= 0x9FFF) ||  // CJK unified ideographs
+           (ch >= 0xF900 && ch <= 0xFAFF) ||
+           (ch >= 0x20000 && ch <= 0x3FFFF);
+}
+
+bool IsAutospaceDigit(SkUnichar ch) {
+    return ch >= '0' && ch <= '9';
+}
+
+bool IsAutospaceAlpha(SkUnichar ch) {
+    return (ch >= 'A' && ch <= 'Z') || (ch >= 'a' && ch <= 'z') ||
+           (ch >= 0xC0 && ch <= 0x24F && ch != 0xD7 && ch != 0xF7) ||  // Latin-1 / Extended-A,B
+           (ch >= 0x370 && ch <= 0x3FF) ||                             // Greek
+           (ch >= 0x400 && ch <= 0x52F);                               // Cyrillic
+}
+
+SkUnichar LastCodePoint(ParagraphImpl* owner, const Cluster& cluster) {
+    const auto text = owner->text(cluster.textRange());
+    const char* begin = text.begin();
+    const char* end = text.end();
+    if (begin >= end) {
+        return -1;
+    }
+    const char* ptr = end - 1;
+    while (ptr > begin && (static_cast<uint8_t>(*ptr) & 0xC0) == 0x80) {
+        --ptr;
+    }
+    return SkUTF::NextUTF8(&ptr, end);
+}
+
 }  // namespace
+
+void ParagraphImpl::applyTextAutospace() {
+    const auto mode = fParagraphStyle.getTextAutospace();
+    if (mode == TextAutospace::kNoAutospace || this->isVertical()) {
+        return;
+    }
+    const bool allowAlpha = mode == TextAutospace::kNormal || mode == TextAutospace::kIdeographAlpha;
+    const bool allowDigit = mode == TextAutospace::kNormal || mode == TextAutospace::kIdeographNumeric;
+    const auto matchesNonIdeograph = [&](SkUnichar ch) {
+        return (allowAlpha && IsAutospaceAlpha(ch)) || (allowDigit && IsAutospaceDigit(ch));
+    };
+
+    for (size_t index = 0; index + 1 < fClusters.size(); ++index) {
+        auto& current = fClusters[index];
+        auto& next = fClusters[index + 1];
+        if (current.textRange().empty() || next.textRange().empty() ||
+            current.runIndex() == EMPTY_RUN || next.runIndex() == EMPTY_RUN) {
+            continue;
+        }
+        Run& run = current.run(this);
+        if (run.isPlaceholder() || run.isVertical() || !run.leftToRight() ||
+            !next.run(this).leftToRight()) {
+            continue;
+        }
+
+        const SkUnichar before = LastCodePoint(this, current);
+        const SkUnichar after = FirstCodePoint(this, next);
+        const bool boundary = (IsAutospaceIdeograph(before) && matchesNonIdeograph(after)) ||
+                              (matchesNonIdeograph(before) && IsAutospaceIdeograph(after));
+        if (!boundary) {
+            continue;
+        }
+
+        const auto styleIndex = std::partition_point(
+                fTextStyles.begin(), fTextStyles.end(), [&](const Block& block) {
+                    return block.fRange.end <= current.textRange().start;
+                });
+        if (styleIndex == fTextStyles.end()) {
+            continue;
+        }
+        const SkScalar amount = styleIndex->fStyle.getFontSize() * 0.125f;
+        run.expandAfter(&current, amount);
+        fMaxIntrinsicWidth += amount;
+    }
+}
 
 void ParagraphImpl::applyCjkPunctuationCompression() {
     // This is the Chromium text-spacing-trim fallback for horizontal fonts
@@ -834,6 +920,7 @@ bool ParagraphImpl::shapeTextIntoEndlessLine() {
     fRuns.shrink_to_fit();
     this->applySpacingAndBuildClusterTable();
     this->applyCjkPunctuationCompression();
+    this->applyTextAutospace();
 
     return result;
 }

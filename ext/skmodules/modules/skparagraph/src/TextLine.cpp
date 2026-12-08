@@ -276,6 +276,10 @@ void TextLine::paint(ParagraphPainter* painter, SkScalar x, SkScalar y) {
     this->ensureTextBlobCachePopulated();
 
     for (auto& record : fTextBlobCache) {
+        record.paintOutline(painter, x, y);
+    }
+
+    for (auto& record : fTextBlobCache) {
         record.paint(painter, x, y);
     }
 
@@ -424,6 +428,8 @@ void TextLine::buildTextBlob(TextRange textRange, const TextStyle& style, const 
     }
     record.fVisitor_Run = context.run;
     record.fVisitor_Pos = context.pos;
+    record.fOutlineWidth = style.hasOutline() ? style.getOutlineWidth() : 0;
+    record.fOutlineColor = style.getOutlineColor();
 
     // TODO: This is the change for flutter, must be removed later
     SkTextBlobBuilder builder;
@@ -452,6 +458,28 @@ void TextLine::TextBlobRecord::paint(ParagraphPainter* painter, SkScalar x, SkSc
         painter->clipRect(fClipRect.makeOffset(x, y));
     }
     painter->drawTextBlob(fBlob, x + fOffset.x(), y + fOffset.y(), fPaint);
+    if (fClippingNeeded) {
+        painter->restore();
+    }
+}
+
+void TextLine::TextBlobRecord::paintOutline(ParagraphPainter* painter, SkScalar x, SkScalar y) {
+    if (fOutlineWidth <= 0 || fBlob == nullptr) {
+        return;
+    }
+    SkPaint paint;
+    paint.setAntiAlias(true);
+    paint.setStyle(SkPaint::kStroke_Style);
+    paint.setStrokeJoin(SkPaint::kRound_Join);
+    paint.setStrokeCap(SkPaint::kRound_Cap);
+    // The fill covers the inner half of the stroke, so double it to get the requested extent
+    paint.setStrokeWidth(fOutlineWidth * 2);
+    paint.setColor(fOutlineColor);
+    if (fClippingNeeded) {
+        painter->save();
+        painter->clipRect(fClipRect.makeOffset(x, y).makeOutset(fOutlineWidth, fOutlineWidth));
+    }
+    painter->drawTextBlob(fBlob, x + fOffset.x(), y + fOffset.y(), paint);
     if (fClippingNeeded) {
         painter->restore();
     }

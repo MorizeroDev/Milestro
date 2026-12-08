@@ -139,4 +139,15 @@
     <p id="chapter-anchor"></p>
     <p id="geometry-paragraph"><span id="geometry-span"><b>この文字範囲</b></span>、段落全体、直前の空の段落を識別子で検索できます。</p>
     <p>画像の位置：［<placeholder id="geometry-image" width="32" height="32" key="geometry-icon"/>］。直排では ContentRect.x が横方向の内容位置を表します。移動はアプリで実装します。</p>
+
+    <p style="margin-right: 64px; margin-left: 6px"><font color="#94a3b8" weight="600">24 · 文字の縁取りと影・発光</font></p>
+    <p><span style="-webkit-text-stroke: 2px #ef4444">赤い縁取り</span>・<span style="--milestro-text-stroke: 3px #0284c7">青い縁取り</span>・<span style="-webkit-text-stroke: 2px #f59e0b">継承<span style="-webkit-text-stroke: none">解除</span>復帰</span></p>
+    <p><span style="text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.85)">影付き文字</span>・<span style="text-shadow: 0px 0px 8px #38bdf8">シアン発光</span>・<span style="-webkit-text-stroke: 2px #0f172a; text-shadow: 0px 0px 8px #fbbf24">縁取りと発光</span></p>
+
+    <p style="margin-right: 64px; margin-left: 6px"><font color="#94a3b8" weight="600">25 · 装飾線の種類と太さ</font></p>
+    <p><span style="text-decoration: underline solid #38bdf8">実線</span>・<span style="text-decoration: underline double #fbbf24">二重線</span>・<span style="text-decoration: underline dotted #34d399">点線</span>・<span style="text-decoration: underline dashed #a78bfa">破線</span>・<span style="text-decoration: underline wavy #f43f5e">波線</span></p>
+    <p><span style="text-decoration: overline solid #38bdf8">傍線（上線）</span>・<span style="text-decoration-line: underline; text-decoration-style: wavy; text-decoration-color: #f59e0b; text-decoration-thickness: 2">太さ二倍の波線</span></p>
+
+    <p style="margin-right: 64px; margin-left: 6px"><font color="#94a3b8" weight="600">26 · 可変フォント軸</font></p>
+    <p><span face="&quot;Source Han Sans VF&quot;, sans-serif" style="font-variation-settings: 'wght' 200">細い軸二百</span>・<span face="&quot;Source Han Sans VF&quot;, sans-serif" style="font-variation-settings: 'wght' 500">中間の五百</span>・<span face="&quot;Source Han Sans VF&quot;, sans-serif" style="font-variation-settings: 'wght' 900">太い九百</span>・<span style="font-variation-settings: normal">既定へ戻す</span></p>
 </span></font>

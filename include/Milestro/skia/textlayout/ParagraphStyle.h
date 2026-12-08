@@ -167,6 +167,15 @@ public:
     bool getApplyRoundingHack() const { return style.getApplyRoundingHack(); }
     void setApplyRoundingHack(bool value) { style.setApplyRoundingHack(value); }
 
+    // Draws a hyphen at line breaks that occur at U+00AD (soft hyphen). Off by default.
+    bool getRenderSoftHyphens() const { return style.getRenderSoftHyphens(); }
+    void setRenderSoftHyphens(bool value) { style.setRenderSoftHyphens(value); }
+
+    // CSS `text-autospace`: 0 = no-autospace (default), 1 = normal, 2 = ideograph-alpha,
+    // 3 = ideograph-numeric. Applies to horizontal text only.
+    ::skia::textlayout::TextAutospace getTextAutospace() const { return style.getTextAutospace(); }
+    void setTextAutospace(::skia::textlayout::TextAutospace value) { style.setTextAutospace(value); }
+
 private:
     std::string getEllipsisUtf8() const;
 

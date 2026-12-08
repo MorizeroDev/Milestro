@@ -368,6 +368,93 @@ namespace Milestro.Skia.TextLayout
             return changed != 0;
         }
 
+        public bool DeleteWordBackward()
+        {
+            ThrowIfDisposed();
+            ExitCodeUtil.ThrowIfFailed(
+                BindingC.SkiaTextlayoutEditableTextDeleteWordBackward(NativePtr, out var changed));
+            return changed != 0;
+        }
+
+        public bool DeleteWordForward()
+        {
+            ThrowIfDisposed();
+            ExitCodeUtil.ThrowIfFailed(
+                BindingC.SkiaTextlayoutEditableTextDeleteWordForward(NativePtr, out var changed));
+            return changed != 0;
+        }
+
+        public bool MovePreviousWord(bool extendSelection = false)
+        {
+            ThrowIfDisposed();
+            ExitCodeUtil.ThrowIfFailed(
+                BindingC.SkiaTextlayoutEditableTextMovePreviousWordExtendingSelection(NativePtr,
+                    extendSelection ? 1 : 0,
+                    out var changed));
+            return changed != 0;
+        }
+
+        /// <param name="stopAtWordEnd">macOS style: stop at the end of the word instead of the next word start.</param>
+        public bool MoveNextWord(bool extendSelection = false, bool stopAtWordEnd = false)
+        {
+            ThrowIfDisposed();
+            ExitCodeUtil.ThrowIfFailed(
+                BindingC.SkiaTextlayoutEditableTextMoveNextWordExtendingSelection(NativePtr,
+                    extendSelection ? 1 : 0,
+                    stopAtWordEnd ? 1 : 0,
+                    out var changed));
+            return changed != 0;
+        }
+
+        public bool MovePageUp(bool extendSelection = false)
+        {
+            ThrowIfDisposed();
+            ExitCodeUtil.ThrowIfFailed(
+                BindingC.SkiaTextlayoutEditableTextMovePageUpExtendingSelection(NativePtr,
+                    extendSelection ? 1 : 0,
+                    out var changed));
+            return changed != 0;
+        }
+
+        public bool MovePageDown(bool extendSelection = false)
+        {
+            ThrowIfDisposed();
+            ExitCodeUtil.ThrowIfFailed(
+                BindingC.SkiaTextlayoutEditableTextMovePageDownExtendingSelection(NativePtr,
+                    extendSelection ? 1 : 0,
+                    out var changed));
+            return changed != 0;
+        }
+
+        public bool SelectWordAt(Vector2 localPosition)
+        {
+            ThrowIfDisposed();
+            ExitCodeUtil.ThrowIfFailed(
+                BindingC.SkiaTextlayoutEditableTextSelectWordAt(NativePtr,
+                    localPosition.x,
+                    localPosition.y,
+                    out var changed));
+            return changed != 0;
+        }
+
+        public bool SelectParagraphAt(Vector2 localPosition)
+        {
+            ThrowIfDisposed();
+            ExitCodeUtil.ThrowIfFailed(
+                BindingC.SkiaTextlayoutEditableTextSelectParagraphAt(NativePtr,
+                    localPosition.x,
+                    localPosition.y,
+                    out var changed));
+            return changed != 0;
+        }
+
+        public void SetParagraphDirection(int direction)
+        {
+            ThrowIfDisposed();
+            ExitCodeUtil.ThrowIfFailed(
+                BindingC.SkiaTextlayoutEditableTextSetParagraphDirection(NativePtr, direction));
+        }
+
         public bool HitTest(Vector2 localPosition, bool extendSelection = false)
         {
             ThrowIfDisposed();

@@ -662,6 +662,8 @@ namespace Milestro.Components.Internal
                     logContext,
                     out paintPosition,
                     out clipRect);
+                CapturePaintGeometry(paintPosition, clipRect, visibleOutputSizePixels,
+                    viewport.VisualScrollOffset.x, viewport.SliceOutput ? scrollOffset.y : float.NaN);
             }
             var hasHitGeometry = paragraphs.Count > 0 &&
                                  (linkAnnotations.Count > 0 || elementAnnotations.Count > 0 ||
@@ -702,6 +704,7 @@ namespace Milestro.Components.Internal
 
         public void Dispose()
         {
+            hasPaintGeometry = false;
             ClearGlyphMeshOutput();
             RetireParagraphs();
             DisposeSurface();
@@ -880,6 +883,8 @@ namespace Milestro.Components.Internal
                     logContext,
                     out paintPosition,
                     out clipRect);
+                CapturePaintGeometry(paintPosition, clipRect, visibleOutputSizePixels,
+                    0f, viewport.SliceOutput ? scrollOffset.y : float.NaN);
             }
             var hasHitGeometry = paragraphs.Count > 0 &&
                                  (linkAnnotations.Count > 0 || elementAnnotations.Count > 0 ||

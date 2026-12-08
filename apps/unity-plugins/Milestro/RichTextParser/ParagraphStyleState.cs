@@ -16,6 +16,17 @@ namespace Milestro.RichTextParser
 
         public MarginValue? Width { get; set; }
 
+        /// <summary>
+        /// CSS <c>text-autospace</c> override for this block; null inherits the component setting.
+        /// </summary>
+        public TextAutospace? TextAutospace { get; set; } = null;
+
+        /// <summary>
+        /// CSS <c>hyphens</c> override: <c>manual</c>/<c>auto</c> draw a hyphen at U+00AD soft hyphen
+        /// breaks, <c>none</c> does not. Null inherits the component setting.
+        /// </summary>
+        public bool? RenderSoftHyphens { get; set; } = null;
+
         internal float? TextIndentFontSize { get; set; }
 
         internal float TextIndentFontSizeScale { get; set; } = 1f;

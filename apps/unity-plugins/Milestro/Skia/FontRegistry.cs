@@ -7,6 +7,9 @@ using Milestro.Model;
 using Milestro.Skia.TextLayout;
 using Milestro.Util;
 using Paraparty.UnityNative;
+using Unity.Collections;
+using Unity.Collections.LowLevel.Unsafe;
+using UnityEngine;
 
 namespace Milestro.Skia
 {
@@ -196,6 +199,83 @@ namespace Milestro.Skia
                     ExitCodeUtil.ThrowIfFailed(BindingC.SkiaFontRegistryRegisterFontFromFile(pathPtr,
                         (ulong)payload.Length));
                 }
+            }
+        }
+
+        /// <summary>
+        /// Registers a font from raw font file bytes (TTF/OTF/TTC/WOFF2), for example data loaded from
+        /// Android StreamingAssets, Addressables or an encrypted AssetBundle. The bytes are copied, so the
+        /// source buffer may be released or reused as soon as the call returns.
+        /// </summary>
+        /// <param name="data">Complete font file contents.</param>
+        /// <param name="alias">
+        /// Optional unique registration key. Registering the same alias again is a no-op. When null or empty,
+        /// a hash of <paramref name="data"/> is used instead, so identical bytes are registered only once.
+        /// </param>
+        public static void RegisterFontFromMemory(byte[] data, string? alias = null)
+        {
+            if (data == null)
+            {
+                throw new ArgumentNullException(nameof(data));
+            }
+
+            RegisterFontFromMemory(new ReadOnlySpan<byte>(data), alias);
+        }
+
+        /// <inheritdoc cref="RegisterFontFromMemory(byte[], string)"/>
+        public static void RegisterFontFromMemory(ReadOnlySpan<byte> data, string? alias = null)
+        {
+            if (data.IsEmpty)
+            {
+                throw new ArgumentException("Font data must not be empty.", nameof(data));
+            }
+
+            unsafe
+            {
+                fixed (byte* dataPtr = data)
+                {
+                    RegisterFontFromMemoryPointer(dataPtr, (ulong)data.Length, alias);
+                }
+            }
+        }
+
+        /// <inheritdoc cref="RegisterFontFromMemory(byte[], string)"/>
+        public static void RegisterFontFromMemory(NativeArray<byte> data, string? alias = null)
+        {
+            if (!data.IsCreated || data.Length == 0)
+            {
+                throw new ArgumentException("Font data must be a created, non-empty NativeArray.", nameof(data));
+            }
+
+            unsafe
+            {
+                RegisterFontFromMemoryPointer((byte*)data.GetUnsafeReadOnlyPtr(), (ulong)data.Length, alias);
+            }
+        }
+
+        /// <summary>
+        /// Registers the bytes of a <see cref="TextAsset"/> (for example a font renamed to <c>.bytes</c>)
+        /// without allocating a managed copy.
+        /// </summary>
+        public static void RegisterFont(TextAsset fontAsset, string? alias = null)
+        {
+            if (fontAsset == null)
+            {
+                throw new ArgumentNullException(nameof(fontAsset));
+            }
+
+            RegisterFontFromMemory(fontAsset.GetData<byte>(), alias);
+        }
+
+        private static unsafe void RegisterFontFromMemoryPointer(byte* data, ulong size, string? alias)
+        {
+            var aliasPayload = Encoding.UTF8.GetBytes(alias ?? "");
+            fixed (byte* aliasPtr = aliasPayload)
+            {
+                ExitCodeUtil.ThrowIfFailed(BindingC.SkiaFontRegistryRegisterFontFromMemory(data,
+                    size,
+                    aliasPtr,
+                    (ulong)aliasPayload.Length));
             }
         }
 

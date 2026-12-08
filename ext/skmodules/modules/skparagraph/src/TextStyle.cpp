@@ -31,6 +31,8 @@ const std::vector<SkString>* TextStyle::kDefaultFontFamilies =
 TextStyle TextStyle::cloneForPlaceholder() {
     TextStyle result;
     result.fColor = fColor;
+    result.fOutlineColor = fOutlineColor;
+    result.fOutlineWidth = fOutlineWidth;
     result.fFontSize = fFontSize;
     result.fFontFamilies = fFontFamilies;
     result.fDecoration = fDecoration;
@@ -54,6 +56,10 @@ bool TextStyle::equals(const TextStyle& other) const {
     }
 
     if (fColor != other.fColor) {
+        return false;
+    }
+    if (fOutlineWidth != other.fOutlineWidth ||
+        (fOutlineWidth > 0 && fOutlineColor != other.fOutlineColor)) {
         return false;
     }
     if (!(fDecoration == other.fDecoration)) {
@@ -130,6 +136,10 @@ bool TextStyle::equalsByFonts(const TextStyle& that) const {
 bool TextStyle::matchOneAttribute(StyleType styleType, const TextStyle& other) const {
     switch (styleType) {
         case kForeground:
+            if (fOutlineWidth != other.fOutlineWidth ||
+                (fOutlineWidth > 0 && fOutlineColor != other.fOutlineColor)) {
+                return false;
+            }
             return (!fHasForeground && !other.fHasForeground && fColor == other.fColor) ||
                    ( fHasForeground &&  other.fHasForeground && fForeground == other.fForeground);
 

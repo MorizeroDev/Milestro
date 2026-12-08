@@ -71,6 +71,7 @@ namespace Milestro.Components
 
         [SerializeField]
         private TextInputAlignment m_textAlignment = TextInputAlignment.Left;
+        [SerializeField] private TextInputParagraphDirection m_paragraphDirection = TextInputParagraphDirection.Ltr;
 
         [SerializeField]
         private TextInputLineMode m_lineMode = TextInputLineMode.SingleLine;
@@ -175,6 +176,9 @@ namespace Milestro.Components
         [NonSerialized] private float nextHomeRepeatTime;
         [NonSerialized] private float nextEndRepeatTime;
         [NonSerialized] private float nextBackspaceRepeatTime;
+        [NonSerialized] private float nextPageUpRepeatTime;
+        [NonSerialized] private bool multiClickHandled;
+        [NonSerialized] private float nextPageDownRepeatTime;
         [NonSerialized] private float nextDeleteRepeatTime;
         [NonSerialized] private bool pointerSelecting;
         [NonSerialized] private bool keyboardScrollInterlockActive;
@@ -363,6 +367,24 @@ namespace Milestro.Components
                 }
 
                 m_textAlignment = value;
+                CancelScrollTweens();
+                styleDirty = true;
+                layoutDirty = true;
+                paintDirty = true;
+            }
+        }
+
+        public TextInputParagraphDirection paragraphDirection
+        {
+            get => m_paragraphDirection;
+            set
+            {
+                if (m_paragraphDirection == value)
+                {
+                    return;
+                }
+
+                m_paragraphDirection = value;
                 CancelScrollTweens();
                 styleDirty = true;
                 layoutDirty = true;
@@ -632,12 +654,19 @@ namespace Milestro.Components
         public void OnPointerDown(PointerEventData eventData)
         {
             pointerSelecting = false;
+            if (eventData.clickCount >= 2 && TrySelectByMultiClick(eventData))
+            {
+                multiClickHandled = true;
+                return;
+            }
+
+            multiClickHandled = false;
             HitTestPointer(eventData, false);
         }
 
         public void OnPointerClick(PointerEventData eventData)
         {
-            if (pointerSelecting)
+            if (pointerSelecting || multiClickHandled)
             {
                 return;
             }
@@ -647,19 +676,64 @@ namespace Milestro.Components
 
         public void OnBeginDrag(PointerEventData eventData)
         {
+            if (multiClickHandled)
+            {
+                return;
+            }
+
             pointerSelecting = m_selectionEnabled;
             HitTestPointer(eventData, m_selectionEnabled);
         }
 
         public void OnDrag(PointerEventData eventData)
         {
-            if (!m_selectionEnabled)
+            if (!m_selectionEnabled || multiClickHandled)
             {
                 return;
             }
 
             pointerSelecting = true;
             HitTestPointer(eventData, true);
+        }
+
+        /// <summary>Double click selects the word, triple (or more) click selects the paragraph.</summary>
+        private bool TrySelectByMultiClick(PointerEventData eventData)
+        {
+            if (!m_selectionEnabled)
+            {
+                return false;
+            }
+
+            CancelScrollTweens();
+            RebuildResources();
+            var eventSystem = EventSystem.current;
+            eventSystem?.SetSelectedGameObject(gameObject, eventData);
+            AcquireDispatcherFocus();
+            if (editableText == null ||
+                !RectTransformUtility.ScreenPointToLocalPointInRectangle(rectTransformCache,
+                    eventData.position,
+                    eventData.pressEventCamera,
+                    out var localPoint))
+            {
+                return false;
+            }
+
+            var contentPoint = ToContentPoint(localPoint);
+            var changed = eventData.clickCount >= 3
+                ? editableText.SelectParagraphAt(contentPoint)
+                : editableText.SelectWordAt(contentPoint);
+            compositionActive = false;
+            lastCompositionText = "";
+            ResetSurrogateInputState();
+            ResetKeyRepeatState();
+            ResetBlink();
+            if (changed)
+            {
+                SyncTouchKeyboardState();
+            }
+
+            paintDirty = true;
+            return true;
         }
 
         public void OnEndDrag(PointerEventData eventData)
@@ -1721,15 +1795,20 @@ namespace Milestro.Components
             }
 
             var extendSelection = m_selectionEnabled && TextInputShortcutUtil.IsSelectionExtendDown(frame);
+            var rtlParagraph = IsRtlParagraph();
             if (ShouldProcessRepeatingKey(frame, KeyCode.LeftArrow, ref nextLeftRepeatTime))
             {
                 ResetSurrogateInputState();
-                changed |= MoveLeftArrow(frame, editableText, extendSelection);
+                changed |= rtlParagraph
+                    ? MoveRightArrow(frame, editableText, extendSelection)
+                    : MoveLeftArrow(frame, editableText, extendSelection);
             }
             if (ShouldProcessRepeatingKey(frame, KeyCode.RightArrow, ref nextRightRepeatTime))
             {
                 ResetSurrogateInputState();
-                changed |= MoveRightArrow(frame, editableText, extendSelection);
+                changed |= rtlParagraph
+                    ? MoveLeftArrow(frame, editableText, extendSelection)
+                    : MoveRightArrow(frame, editableText, extendSelection);
             }
             if (ShouldProcessRepeatingKey(frame, KeyCode.UpArrow, ref nextUpRepeatTime))
             {
@@ -1755,12 +1834,30 @@ namespace Milestro.Components
                     ? editableText.MoveDocumentEnd(extendSelection)
                     : editableText.MoveLineEnd(extendSelection);
             }
+            if (ShouldProcessRepeatingKey(frame, KeyCode.PageUp, ref nextPageUpRepeatTime))
+            {
+                ResetSurrogateInputState();
+                if (m_lineMode == TextInputLineMode.MultiLine)
+                {
+                    changed |= editableText.MovePageUp(extendSelection);
+                }
+            }
+            if (ShouldProcessRepeatingKey(frame, KeyCode.PageDown, ref nextPageDownRepeatTime))
+            {
+                ResetSurrogateInputState();
+                if (m_lineMode == TextInputLineMode.MultiLine)
+                {
+                    changed |= editableText.MovePageDown(extendSelection);
+                }
+            }
             if (ShouldProcessRepeatingKey(frame, KeyCode.Backspace, ref nextBackspaceRepeatTime))
             {
                 ResetSurrogateInputState();
                 if (!m_readOnly)
                 {
-                    changed |= editableText.DeleteBackward();
+                    changed |= TextInputShortcutUtil.IsWordNavigationModifierDown(frame)
+                        ? editableText.DeleteWordBackward()
+                        : editableText.DeleteBackward();
                 }
             }
             if (ShouldProcessRepeatingKey(frame, KeyCode.Delete, ref nextDeleteRepeatTime))
@@ -1768,21 +1865,46 @@ namespace Milestro.Components
                 ResetSurrogateInputState();
                 if (!m_readOnly)
                 {
-                    changed |= editableText.DeleteForward();
+                    changed |= TextInputShortcutUtil.IsWordNavigationModifierDown(frame)
+                        ? editableText.DeleteWordForward()
+                        : editableText.DeleteForward();
                 }
             }
             return changed;
         }
 
-        private static bool MoveLeftArrow(HybridInputFrame frame, EditableText editor, bool extendSelection)
+        private bool IsRtlParagraph()
         {
+            switch (m_paragraphDirection)
+            {
+                case TextInputParagraphDirection.Rtl:
+                    return true;
+                case TextInputParagraphDirection.Ltr:
+                    return false;
+                default:
+                    return TextInputParagraphDirectionUtil.IsFirstStrongRtl(m_text);
+            }
+        }
+
+        private bool MoveLeftArrow(HybridInputFrame frame, EditableText editor, bool extendSelection)
+        {
+            if (TextInputShortcutUtil.IsWordNavigationModifierDown(frame))
+            {
+                return editor.MovePreviousWord(extendSelection);
+            }
+
             return TextInputShortcutUtil.IsMacBoundaryArrowModifierDown(frame)
                 ? editor.MoveLineStart(extendSelection)
                 : editor.MovePrevious(extendSelection);
         }
 
-        private static bool MoveRightArrow(HybridInputFrame frame, EditableText editor, bool extendSelection)
+        private bool MoveRightArrow(HybridInputFrame frame, EditableText editor, bool extendSelection)
         {
+            if (TextInputShortcutUtil.IsWordNavigationModifierDown(frame))
+            {
+                return editor.MoveNextWord(extendSelection, TextInputShortcutUtil.IsMacPlatform());
+            }
+
             return TextInputShortcutUtil.IsMacBoundaryArrowModifierDown(frame)
                 ? editor.MoveLineEnd(extendSelection)
                 : editor.MoveNext(extendSelection);
@@ -1991,6 +2113,8 @@ namespace Milestro.Components
             nextEndRepeatTime = 0;
             nextBackspaceRepeatTime = 0;
             nextDeleteRepeatTime = 0;
+            nextPageUpRepeatTime = 0;
+            nextPageDownRepeatTime = 0;
         }
 
         private void ApplyInputChange(bool changed, bool sessionBound)
@@ -2006,6 +2130,7 @@ namespace Milestro.Components
                 return;
             }
 
+            ApplyInputFormatter();
             var textChanged = editableText != null && CommitCanonicalText(editableText.Text, notify: true, sessionBound);
             UpdatePlaceholder();
             if ((changed || textChanged) && editableText != null)
@@ -2658,6 +2783,7 @@ namespace Milestro.Components
             CoerceWrapModeForLineMode();
             var managedCanonical = NormalizeFormText(m_text, applyCustomValidation: false);
             editableText.SetSoftWrap(EffectiveSoftWrap());
+            editableText.SetParagraphDirection((int)m_paragraphDirection);
             editableText.SetFocused(IsDispatcherFocused);
             editableText.SetTextOverflow(m_textOverflow);
             editableText.SetEllipsis(m_ellipsisString);
@@ -2684,6 +2810,10 @@ namespace Milestro.Components
                     return TextAlign.Center;
                 case TextInputAlignment.Right:
                     return TextAlign.Right;
+                case TextInputAlignment.Start:
+                    return TextAlign.Start;
+                case TextInputAlignment.End:
+                    return TextAlign.End;
                 case TextInputAlignment.Left:
                 default:
                     return TextAlign.Left;

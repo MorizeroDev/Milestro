@@ -7,8 +7,8 @@ for **Milestro Markup** (`milestro_rich_text`).
 
 | File | Writing mode | Focus |
 | --- | --- | --- |
-| [Horizontal showcase](../../examples/horizontal-example.xml) | `WritingMode.HorizontalTb` | Inline styles, bidirectional paragraphs, alignment, margins, OpenType features, links, Ruby, inline images, and placeholders |
-| [Japanese vertical showcase](../../examples/vertical-rl-ja-example.xml) | `WritingMode.VerticalRl` | Japanese content, vertical orientation, tate-chu-yoko, column alignment, indent, Ruby, inline images, and placeholders |
+| [Horizontal showcase](../../examples/horizontal-example.xml) | `WritingMode.HorizontalTb` | Inline styles, bidirectional paragraphs, alignment, margins, OpenType features, variable font axes, stroke/shadow, decorations, soft hyphens, autospace, links, Ruby, inline images, and placeholders |
+| [Japanese vertical showcase](../../examples/vertical-rl-ja-example.xml) | `WritingMode.VerticalRl` | Japanese content, vertical orientation, tate-chu-yoko, column alignment, indent, stroke/shadow, decorations, variable font axes, Ruby, inline images, and placeholders |
 | [Traditional Chinese vertical showcase](../../examples/vertical-rl-zh-Hant-example.xml) | `WritingMode.VerticalRl` | Traditional Chinese content with the same feature coverage and reading annotations |
 
 ## Display a showcase
@@ -82,10 +82,18 @@ with `paragraphSpacing`; top/bottom margins inset the column's inline extent.
   to supply the horizontal gap between blocks.
 - Vertical positive baseline shifts move right; negative shifts move left.
   `text-indent` moves the first column down or up. Ruby `over` is on the right;
-  `under` falls back to that side. Negative letter spacing and RTL paragraphs
-  are excluded from the vertical showcases because they are unsupported.
+  `under` falls back to that side. Negative letter spacing, RTL paragraphs, and
+  `text-autospace` are excluded from the vertical showcases because they are
+  unsupported in vertical layout; text strokes do not apply to tate-chu-yoko or
+  Ruby runs.
+- Text stroke, glow, and shadow are clipped to the layout bounds rather than
+  expanding the render texture; leave margin or headroom around styled text.
 - `font-feature-settings: normal` clears all inherited feature settings,
   including the default `chws`. It does not restore a preset feature list.
+- For runtime grapheme, word, line, and hit-test queries on rendered showcases,
+  use the `TextBlock` geometry query APIs (`TryGetTextBoxes`,
+  `TryGetGraphemeClusterAt`, `TryHitTestPoint`, `TryGetWordRange`,
+  `TryGetLines`).
 
 For supported syntax and limits, see [Rich text](../guides/text.md#rich-text),
 [Vertical writing](../guides/text.md#vertical-writing), and

@@ -211,7 +211,7 @@ you create them directly.
 ### `Paragraph` query surface
 
 `Height`, `LongestLine`, `MinIntrinsicWidth`, `MaxIntrinsicWidth`, `Layout`,
-`Paint`, `SplitGlypl`, `ToPath`, and `ToSDF` are the main low-level operations.
+`Paint`, `SplitGlyph`, `ToPath`, and `ToSDF` are the main low-level operations.
 
 ### `EditableText` query and edit surface
 

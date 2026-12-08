@@ -130,6 +130,13 @@ int64_t FrameworkBindingMilestroSkiaFontRegistryRegisterFontFromFile ([[milize::
     return MilestroSkiaFontRegistryRegisterFontFromFile(path, pathSize);
 }
 
+int64_t FrameworkBindingMilestroSkiaFontRegistryRegisterFontFromMemory ([[milize::CSharpType("byte*")]] uint8_t* data,
+                                                         uint64_t dataSize,
+                                                         [[milize::CSharpType("byte*")]] uint8_t* alias,
+                                                         uint64_t aliasSize) {
+    return MilestroSkiaFontRegistryRegisterFontFromMemory(data, dataSize, alias, aliasSize);
+}
+
 int64_t FrameworkBindingMilestroSkiaFontRegistryGetRegisteredFontFamilyList (milestro::skia::MilestroFontFamilyList*& ret) {
     return MilestroSkiaFontRegistryGetRegisteredFontFamilyList(ret);
 }
@@ -731,6 +738,90 @@ MilestroSkiaTextlayoutParagraphRectCallback callback) {
         return MilestroSkiaTextlayoutParagraphGetRectsForPlaceholders(p, context, callback);
     }
 
+    int64_t FrameworkBindingMilestroSkiaTextlayoutParagraphForEachTextBoxInRange (
+milestro::skia::textlayout::Paragraph* p,
+uint64_t startUtf16,
+uint64_t endUtf16,
+int32_t heightStyle,
+int32_t widthStyle,
+[[milize::CSharpType("IntPtr")]] void* context,
+MilestroSkiaTextlayoutParagraphTextBoxCallback callback) {
+        return MilestroSkiaTextlayoutParagraphForEachTextBoxInRange(p, startUtf16, endUtf16, heightStyle, widthStyle, context, callback);
+    }
+
+int64_t FrameworkBindingMilestroSkiaTextlayoutParagraphGetGlyphInfoAtUtf16 (milestro::skia::textlayout::Paragraph* p,
+                                                            uint64_t utf16,
+                                                            float& left,
+                                                            float& top,
+                                                            float& right,
+                                                            float& bottom,
+                                                            uint64_t& clusterStartUtf16,
+                                                            uint64_t& clusterEndUtf16,
+                                                            int32_t& direction,
+                                                            int32_t& isEllipsis,
+                                                            int32_t& found) {
+    return MilestroSkiaTextlayoutParagraphGetGlyphInfoAtUtf16(p, utf16, left, top, right, bottom, clusterStartUtf16, clusterEndUtf16, direction, isEllipsis, found);
+}
+
+int64_t FrameworkBindingMilestroSkiaTextlayoutParagraphGetClosestGlyphInfoAt (milestro::skia::textlayout::Paragraph* p,
+                                                              float x,
+                                                              float y,
+                                                              float& left,
+                                                              float& top,
+                                                              float& right,
+                                                              float& bottom,
+                                                              uint64_t& clusterStartUtf16,
+                                                              uint64_t& clusterEndUtf16,
+                                                              int32_t& direction,
+                                                              int32_t& isEllipsis,
+                                                              int32_t& exact,
+                                                              int32_t& found) {
+    return MilestroSkiaTextlayoutParagraphGetClosestGlyphInfoAt(p, x, y, left, top, right, bottom, clusterStartUtf16, clusterEndUtf16, direction, isEllipsis, exact, found);
+}
+
+    int64_t FrameworkBindingMilestroSkiaTextlayoutParagraphGetGlyphPositionAtCoordinate (
+milestro::skia::textlayout::Paragraph* p,
+float x,
+float y,
+int32_t& position,
+int32_t& affinity) {
+        return MilestroSkiaTextlayoutParagraphGetGlyphPositionAtCoordinate(p, x, y, position, affinity);
+    }
+
+int64_t FrameworkBindingMilestroSkiaTextlayoutParagraphGetWordBoundary (milestro::skia::textlayout::Paragraph* p,
+                                                        uint64_t utf16,
+                                                        uint64_t& startUtf16,
+                                                        uint64_t& endUtf16) {
+    return MilestroSkiaTextlayoutParagraphGetWordBoundary(p, utf16, startUtf16, endUtf16);
+}
+
+int64_t FrameworkBindingMilestroSkiaTextlayoutParagraphGetLineCount (milestro::skia::textlayout::Paragraph* p,
+                                                     uint64_t& count) {
+    return MilestroSkiaTextlayoutParagraphGetLineCount(p, count);
+}
+
+int64_t FrameworkBindingMilestroSkiaTextlayoutParagraphGetLineMetricsAt (milestro::skia::textlayout::Paragraph* p,
+                                                         uint64_t lineIndex,
+                                                         uint64_t& startUtf16,
+                                                         uint64_t& endUtf16,
+                                                         uint64_t& endExcludingWhitespaceUtf16,
+                                                         uint64_t& endIncludingNewlineUtf16,
+                                                         int32_t& hardBreak,
+                                                         float& left,
+                                                         float& baseline,
+                                                         float& ascent,
+                                                         float& descent,
+                                                         float& width,
+                                                         float& height) {
+    return MilestroSkiaTextlayoutParagraphGetLineMetricsAt(p, lineIndex, startUtf16, endUtf16, endExcludingWhitespaceUtf16, endIncludingNewlineUtf16, hardBreak, left, baseline, ascent, descent, width, height);
+}
+
+int64_t FrameworkBindingMilestroSkiaTextlayoutParagraphGetLineNumberAtUtf16 (milestro::skia::textlayout::Paragraph* p,
+                                                             uint64_t utf16,
+                                                             int32_t& lineNumber) {
+    return MilestroSkiaTextlayoutParagraphGetLineNumberAtUtf16(p, utf16, lineNumber);
+}
+
 int64_t FrameworkBindingMilestroSkiaTextlayoutResolveNoWrapProbeLayoutWidth (uint64_t textSize,
                                                              float fontSize,
                                                              float viewportWidth,
@@ -1089,6 +1180,60 @@ int64_t FrameworkBindingMilestroSkiaTextlayoutEditableTextClearSelection (milest
     return MilestroSkiaTextlayoutEditableTextClearSelection(editableText, changed);
 }
 
+int64_t FrameworkBindingMilestroSkiaTextlayoutEditableTextDeleteWordBackward (milestro::skia::textlayout::EditableText* editableText,
+                                                           int32_t& changed) {
+    return MilestroSkiaTextlayoutEditableTextDeleteWordBackward(editableText, changed);
+}
+
+int64_t FrameworkBindingMilestroSkiaTextlayoutEditableTextDeleteWordForward (milestro::skia::textlayout::EditableText* editableText,
+                                                          int32_t& changed) {
+    return MilestroSkiaTextlayoutEditableTextDeleteWordForward(editableText, changed);
+}
+
+int64_t FrameworkBindingMilestroSkiaTextlayoutEditableTextMovePreviousWordExtendingSelection (milestro::skia::textlayout::EditableText* editableText,
+                                                                           int32_t extendSelection,
+                                                                           int32_t& changed) {
+    return MilestroSkiaTextlayoutEditableTextMovePreviousWordExtendingSelection(editableText, extendSelection, changed);
+}
+
+int64_t FrameworkBindingMilestroSkiaTextlayoutEditableTextMoveNextWordExtendingSelection (milestro::skia::textlayout::EditableText* editableText,
+                                                                       int32_t extendSelection,
+                                                                       int32_t stopAtWordEnd,
+                                                                       int32_t& changed) {
+    return MilestroSkiaTextlayoutEditableTextMoveNextWordExtendingSelection(editableText, extendSelection, stopAtWordEnd, changed);
+}
+
+int64_t FrameworkBindingMilestroSkiaTextlayoutEditableTextMovePageUpExtendingSelection (milestro::skia::textlayout::EditableText* editableText,
+                                                                     int32_t extendSelection,
+                                                                     int32_t& changed) {
+    return MilestroSkiaTextlayoutEditableTextMovePageUpExtendingSelection(editableText, extendSelection, changed);
+}
+
+int64_t FrameworkBindingMilestroSkiaTextlayoutEditableTextMovePageDownExtendingSelection (milestro::skia::textlayout::EditableText* editableText,
+                                                                       int32_t extendSelection,
+                                                                       int32_t& changed) {
+    return MilestroSkiaTextlayoutEditableTextMovePageDownExtendingSelection(editableText, extendSelection, changed);
+}
+
+int64_t FrameworkBindingMilestroSkiaTextlayoutEditableTextSelectWordAt (milestro::skia::textlayout::EditableText* editableText,
+                                                     float x,
+                                                     float y,
+                                                     int32_t& changed) {
+    return MilestroSkiaTextlayoutEditableTextSelectWordAt(editableText, x, y, changed);
+}
+
+int64_t FrameworkBindingMilestroSkiaTextlayoutEditableTextSelectParagraphAt (milestro::skia::textlayout::EditableText* editableText,
+                                                          float x,
+                                                          float y,
+                                                          int32_t& changed) {
+    return MilestroSkiaTextlayoutEditableTextSelectParagraphAt(editableText, x, y, changed);
+}
+
+int64_t FrameworkBindingMilestroSkiaTextlayoutEditableTextSetParagraphDirection (milestro::skia::textlayout::EditableText* editableText,
+                                                              int32_t direction) {
+    return MilestroSkiaTextlayoutEditableTextSetParagraphDirection(editableText, direction);
+}
+
 int64_t FrameworkBindingMilestroSkiaTextlayoutEditableTextSelectAll (milestro::skia::textlayout::EditableText* editableText,
                                                  int32_t& changed) {
     return MilestroSkiaTextlayoutEditableTextSelectAll(editableText, changed);
@@ -1381,6 +1526,22 @@ int64_t FrameworkBindingMilestroSkiaTextlayoutParagraphStyleGetApplyRoundingHack
 
 int64_t FrameworkBindingMilestroSkiaTextlayoutParagraphStyleSetApplyRoundingHack (milestro::skia::textlayout::ParagraphStyle* s, int32_t v) {
     return MilestroSkiaTextlayoutParagraphStyleSetApplyRoundingHack(s, v);
+}
+
+int64_t FrameworkBindingMilestroSkiaTextlayoutParagraphStyleGetRenderSoftHyphens (milestro::skia::textlayout::ParagraphStyle* s, int32_t& v) {
+    return MilestroSkiaTextlayoutParagraphStyleGetRenderSoftHyphens(s, v);
+}
+
+int64_t FrameworkBindingMilestroSkiaTextlayoutParagraphStyleSetRenderSoftHyphens (milestro::skia::textlayout::ParagraphStyle* s, int32_t v) {
+    return MilestroSkiaTextlayoutParagraphStyleSetRenderSoftHyphens(s, v);
+}
+
+int64_t FrameworkBindingMilestroSkiaTextlayoutParagraphStyleGetTextAutospace (milestro::skia::textlayout::ParagraphStyle* s, int32_t& v) {
+    return MilestroSkiaTextlayoutParagraphStyleGetTextAutospace(s, v);
+}
+
+int64_t FrameworkBindingMilestroSkiaTextlayoutParagraphStyleSetTextAutospace (milestro::skia::textlayout::ParagraphStyle* s, int32_t v) {
+    return MilestroSkiaTextlayoutParagraphStyleSetTextAutospace(s, v);
 }
 
 int64_t FrameworkBindingMilestroSkiaTextlayoutStrutStyleCreate (milestro::skia::textlayout::StrutStyle*& ret) {
@@ -1763,6 +1924,51 @@ int64_t FrameworkBindingMilestroSkiaTextlayoutTextStyleSetPlaceholder (milestro:
 int64_t FrameworkBindingMilestroSkiaTextlayoutTextStyleIsPlaceholder (milestro::skia::textlayout::TextStyle* s,
                                                       int32_t& isPlaceholder) {
     return MilestroSkiaTextlayoutTextStyleIsPlaceholder(s, isPlaceholder);
+}
+
+int64_t FrameworkBindingMilestroSkiaTextlayoutTextStyleSetOutline (milestro::skia::textlayout::TextStyle* s,
+                                                   int32_t colorR, int32_t colorG, int32_t colorB,
+                                                   int32_t colorA, float width) {
+    return MilestroSkiaTextlayoutTextStyleSetOutline(s, colorR, colorG, colorB, colorA, width);
+}
+
+int64_t FrameworkBindingMilestroSkiaTextlayoutTextStyleGetOutline (milestro::skia::textlayout::TextStyle* s,
+                                                   int32_t& colorR, int32_t& colorG, int32_t& colorB,
+                                                   int32_t& colorA, float& width) {
+    return MilestroSkiaTextlayoutTextStyleGetOutline(s, colorR, colorG, colorB, colorA, width);
+}
+
+int64_t FrameworkBindingMilestroSkiaTextlayoutTextStyleClearOutline (milestro::skia::textlayout::TextStyle* s) {
+    return MilestroSkiaTextlayoutTextStyleClearOutline(s);
+}
+
+int64_t FrameworkBindingMilestroSkiaTextlayoutTextStyleGetFontVariationNumber (milestro::skia::textlayout::TextStyle* s,
+                                                               uint64_t& num) {
+    return MilestroSkiaTextlayoutTextStyleGetFontVariationNumber(s, num);
+}
+
+int64_t FrameworkBindingMilestroSkiaTextlayoutTextStyleGetFontVariationAt (milestro::skia::textlayout::TextStyle* s,
+                                                           uint64_t index, uint32_t& tag, float& value) {
+    return MilestroSkiaTextlayoutTextStyleGetFontVariationAt(s, index, tag, value);
+}
+
+int64_t FrameworkBindingMilestroSkiaTextlayoutTextStyleSetFontVariation (milestro::skia::textlayout::TextStyle* s,
+                                                         uint32_t tag, float value) {
+    return MilestroSkiaTextlayoutTextStyleSetFontVariation(s, tag, value);
+}
+
+int64_t FrameworkBindingMilestroSkiaTextlayoutTextStyleRemoveFontVariation (milestro::skia::textlayout::TextStyle* s,
+                                                            uint32_t tag) {
+    return MilestroSkiaTextlayoutTextStyleRemoveFontVariation(s, tag);
+}
+
+int64_t FrameworkBindingMilestroSkiaTextlayoutTextStyleResetFontVariations (milestro::skia::textlayout::TextStyle* s) {
+    return MilestroSkiaTextlayoutTextStyleResetFontVariations(s);
+}
+
+int64_t FrameworkBindingMilestroSkiaTextlayoutTextStyleCopyFontVariationsFrom (milestro::skia::textlayout::TextStyle* s,
+                                                               milestro::skia::textlayout::TextStyle* other) {
+    return MilestroSkiaTextlayoutTextStyleCopyFontVariationsFrom(s, other);
 }
 
 int64_t FrameworkBindingMilestroStringComparatorCreate (milestro::unicode::StringComparator*& ret,

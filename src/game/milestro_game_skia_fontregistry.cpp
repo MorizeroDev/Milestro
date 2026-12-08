@@ -8,6 +8,7 @@
 #include <include/core/SkTypeface.h>
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <string>
 #include <utility>
 #include <vector>
@@ -135,6 +136,29 @@ int64_t MilestroSkiaFontRegistryRegisterFontFromFile(uint8_t *path, uint64_t pat
         milestro::skia::textlayout::GetFontCollection()->clearCaches();
     }
     return static_cast<int64_t>(result);
+}
+
+int64_t MilestroSkiaFontRegistryRegisterFontFromMemory(uint8_t *data,
+                                                       uint64_t dataSize,
+                                                       uint8_t *alias,
+                                                       uint64_t aliasSize) try {
+    if (data == nullptr || dataSize == 0 || dataSize > static_cast<uint64_t>(std::numeric_limits<size_t>::max())) {
+        return static_cast<int64_t>(milestro::skia::MilestroRegisteredFontMgr::RegisterResult::Failed);
+    }
+
+    std::string aliasString;
+    if (alias != nullptr && aliasSize > 0) {
+        aliasString.assign(reinterpret_cast<const char *>(alias), static_cast<size_t>(aliasSize));
+    }
+
+    auto fontRegistry = milestro::skia::GetFontRegistry();
+    const auto result = fontRegistry->RegisterFontFromMemory(data, static_cast<size_t>(dataSize), aliasString.c_str());
+    if (result != milestro::skia::MilestroRegisteredFontMgr::RegisterResult::Failed) {
+        milestro::skia::textlayout::GetFontCollection()->clearCaches();
+    }
+    return static_cast<int64_t>(result);
+} catch (...) {
+    return static_cast<int64_t>(milestro::skia::MilestroRegisteredFontMgr::RegisterResult::Failed);
 }
 
 int64_t MilestroSkiaFontRegistryGetRegisteredFontFamilyList(milestro::skia::MilestroFontFamilyList *&ret) {

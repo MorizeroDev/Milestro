@@ -1,4 +1,5 @@
 #include "include/core/SkFontArguments.h"
+#include "include/core/SkData.h"
 #include "include/core/SkFontMgr.h"
 #include "include/core/SkFontStyle.h"
 #include "include/core/SkRefCnt.h"
@@ -144,7 +145,8 @@ sk_sp<SkTypeface> MilestroRegisteredFontStyleSet::matchStyle(const SkFontStyle &
         const std::lock_guard lock(fVariationCacheMutex);
         const auto cached = fVariationCache.find(cacheKey);
         if (cached != fVariationCache.end()) {
-            return cached->second;
+            cached->second.lastUse = ++fVariationCacheTick;
+            return cached->second.typeface;
         }
     }
 
@@ -157,7 +159,18 @@ sk_sp<SkTypeface> MilestroRegisteredFontStyleSet::matchStyle(const SkFontStyle &
     }
 
     const std::lock_guard lock(fVariationCacheMutex);
-    return fVariationCache.emplace(std::move(cacheKey), std::move(cloned)).first->second;
+    if (fVariationCache.size() >= kMaxVariationCacheEntries) {
+        auto oldest = fVariationCache.begin();
+        for (auto it = fVariationCache.begin(); it != fVariationCache.end(); ++it) {
+            if (it->second.lastUse < oldest->second.lastUse) {
+                oldest = it;
+            }
+        }
+        fVariationCache.erase(oldest);
+    }
+    return fVariationCache
+            .emplace(std::move(cacheKey), VariationCacheEntry{std::move(cloned), ++fVariationCacheTick})
+            .first->second.typeface;
 }
 
 bool MilestroRegisteredFontStyleSet::VariationCacheKeyLess::operator()(const VariationCacheKey &left,
@@ -188,6 +201,11 @@ bool MilestroRegisteredFontStyleSet::VariationCacheKeyLess::operator()(const Var
 }
 
 SkString MilestroRegisteredFontStyleSet::getFamilyName() { return fFamilyName; }
+
+size_t MilestroRegisteredFontStyleSet::variationCacheSize() {
+    const std::lock_guard lock(fVariationCacheMutex);
+    return fVariationCache.size();
+}
 
 MilestroRegisteredFontMgr::MilestroRegisteredFontMgr() : fScanner(SkFontScanner_Make_FreeType()) {
 }
@@ -265,7 +283,8 @@ std::vector<MilestroFontFaceInfo> MilestroRegisteredFontMgr::getFontFaces() cons
 }
 
 MilestroRegisteredFontMgr::RegisterResult MilestroRegisteredFontMgr::registerFont(std::unique_ptr<SkStreamAsset> stream,
-                                                                      const SkString &filename) {
+                                                                      const SkString &filename,
+                                                                      sk_sp<SkData> memoryData) {
     bool exists =
         std::any_of(fFontRegistered.begin(), fFontRegistered.end(), [&filename](const SkString &registeredFilename) {
             return registeredFilename.equals(filename);
@@ -324,8 +343,16 @@ MilestroRegisteredFontMgr::RegisterResult MilestroRegisteredFontMgr::registerFon
             }
 
             const int packedIndex = (instanceIndex << 16) + faceIndex;
-            auto typeface = sk_make_sp<SkTypeface_File>(
-                    style, isFixedPitch, true, realname, filename.c_str(), packedIndex);
+            sk_sp<SkTypeface> typeface;
+            if (memoryData) {
+                typeface = sk_make_sp<SkTypeface_FreeTypeStream>(
+                        std::make_unique<SkFontData>(SkMemoryStream::Make(memoryData), packedIndex, 0,
+                                                     nullptr, 0, nullptr, 0),
+                        realname, style, isFixedPitch);
+            } else {
+                typeface = sk_make_sp<SkTypeface_File>(
+                        style, isFixedPitch, true, realname, filename.c_str(), packedIndex);
+            }
             if (instanceIndex == 0) {
                 baseTypeface = typeface;
             }

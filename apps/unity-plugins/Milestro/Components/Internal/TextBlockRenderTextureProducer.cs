@@ -1205,6 +1205,12 @@ namespace Milestro.Components.Internal
             return renderTarget != null && renderTarget.TryGetInlineImageGeometrySnapshot(out snapshot);
         }
 
+        internal bool TryGetTextQuerySnapshot(out TextBlockTextQuerySnapshot snapshot)
+        {
+            snapshot = default;
+            return renderTarget != null && renderTarget.TryGetTextQuerySnapshot(out snapshot);
+        }
+
         private Vector2Int CurrentSize()
         {
             var rectTransform = RectTransformComponent();

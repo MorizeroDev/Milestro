@@ -354,4 +354,63 @@ int64_t MilestroSkiaTextlayoutTextStyleIsPlaceholder(milestro::skia::textlayout:
     return MILESTRO_API_RET_OK;
 }
 
+int64_t MilestroSkiaTextlayoutTextStyleSetOutline(milestro::skia::textlayout::TextStyle *s,
+                                                  int32_t colorR, int32_t colorG, int32_t colorB, int32_t colorA,
+                                                  float width) {
+    s->setOutline(SkColorSetARGB(colorA, colorR, colorG, colorB), width);
+    return MILESTRO_API_RET_OK;
+}
+
+int64_t MilestroSkiaTextlayoutTextStyleGetOutline(milestro::skia::textlayout::TextStyle *s,
+                                                  int32_t &colorR, int32_t &colorG, int32_t &colorB,
+                                                  int32_t &colorA, float &width) {
+    const SkColor color = s->getOutlineColor();
+    colorR = SkColorGetR(color);
+    colorG = SkColorGetG(color);
+    colorB = SkColorGetB(color);
+    colorA = SkColorGetA(color);
+    width = s->getOutlineWidth();
+    return MILESTRO_API_RET_OK;
+}
+
+int64_t MilestroSkiaTextlayoutTextStyleClearOutline(milestro::skia::textlayout::TextStyle *s) {
+    s->clearOutline();
+    return MILESTRO_API_RET_OK;
+}
+
+int64_t MilestroSkiaTextlayoutTextStyleGetFontVariationNumber(milestro::skia::textlayout::TextStyle *s,
+                                                              uint64_t &num) {
+    num = s->getFontVariationNumber();
+    return MILESTRO_API_RET_OK;
+}
+
+int64_t MilestroSkiaTextlayoutTextStyleGetFontVariationAt(milestro::skia::textlayout::TextStyle *s,
+                                                          uint64_t index, uint32_t &tag, float &value) {
+    return s->getFontVariationAt(static_cast<size_t>(index), tag, value) ? MILESTRO_API_RET_OK
+                                                                         : MILESTRO_API_RET_FAILED;
+}
+
+int64_t MilestroSkiaTextlayoutTextStyleSetFontVariation(milestro::skia::textlayout::TextStyle *s,
+                                                        uint32_t tag, float value) {
+    s->setFontVariation(tag, value);
+    return MILESTRO_API_RET_OK;
+}
+
+int64_t MilestroSkiaTextlayoutTextStyleRemoveFontVariation(milestro::skia::textlayout::TextStyle *s,
+                                                           uint32_t tag) {
+    s->removeFontVariation(tag);
+    return MILESTRO_API_RET_OK;
+}
+
+int64_t MilestroSkiaTextlayoutTextStyleResetFontVariations(milestro::skia::textlayout::TextStyle *s) {
+    s->resetFontVariations();
+    return MILESTRO_API_RET_OK;
+}
+
+int64_t MilestroSkiaTextlayoutTextStyleCopyFontVariationsFrom(milestro::skia::textlayout::TextStyle *s,
+                                                              milestro::skia::textlayout::TextStyle *other) {
+    s->copyFontVariationsFrom(*other);
+    return MILESTRO_API_RET_OK;
+}
+
 }

@@ -7,8 +7,8 @@
 
 | 文件 | 书写模式 | 内容 |
 | --- | --- | --- |
-| [横排展示](../../examples/horizontal-example.xml) | HorizontalTb | 行内样式、双向段落、对齐、边距、OpenType、链接、Ruby、内联图片与占位符 |
-| [日文竖排](../../examples/vertical-rl-ja-example.xml) | VerticalRl | 方向、纵中横、列对齐、缩进、Ruby、内联图片与占位符 |
+| [横排展示](../../examples/horizontal-example.xml) | HorizontalTb | 行内样式、双向段落、对齐、边距、OpenType、可变字体轴、描边/阴影、装饰线、软连字符、自动微间距、链接、Ruby、内联图片与占位符 |
+| [日文竖排](../../examples/vertical-rl-ja-example.xml) | VerticalRl | 方向、纵中横、列对齐、缩进、描边/阴影、装饰线、可变字体轴、Ruby、内联图片与占位符 |
 | [繁体中文竖排](../../examples/vertical-rl-zh-Hant-example.xml) | VerticalRl | 同类排版能力与读音注释 |
 
 ## 显示素材
@@ -51,8 +51,10 @@ producer.content = showcaseAsset.text;
 - 横排相邻段落上下边距折叠。竖排上下边距是物理垂直 inset，右左边距折叠后与 paragraphSpacing 一起控制段间水平距离。
 - 竖排示例标题的 margin-right/left 分别设置块前、块后间距。
 - 竖排正基线偏移向右、负偏移向左；首列缩进沿 Y。Ruby over 在右侧，under 降级到同侧。
-- 竖排示例排除尚不支持的负字距与 RTL；中文注释使用 Ruby，不意味着另有独立注音符号排版引擎。
+- 竖排示例排除尚不支持的负字距、RTL 与 `text-autospace`；描边目前不作用于纵中横与 Ruby；中文注释使用 Ruby，不意味着另有独立注音符号排版引擎。
+- 描边、发光与阴影不扩展纹理边界，可能被布局矩形裁切，请保留足够边距。
 - font-feature-settings: normal 清空包含默认 chws 的全部继承特性，不恢复预设列表。
+- 如需在运行时查询展示文本的字素簇、词、行与命中测试，可使用 `TextBlock` 几何查询 API（`TryGetTextBoxes`、`TryGetGraphemeClusterAt`、`TryHitTestPoint`、`TryGetWordRange`、`TryGetLines`）。
 
 继续阅读 [富文本](../guides/text.md#rich-text)、[竖排](../guides/text.md#vertical-writing)、
 [Ruby](../reference/ruby-layout.md)。

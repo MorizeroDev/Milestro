@@ -8,6 +8,7 @@
 #include "modules/skparagraph/src/ParagraphImpl.h"
 
 #include <cmath>
+#include <algorithm>
 #include <limits>
 #include <stdexcept>
 
@@ -161,6 +162,133 @@ uint64_t Paragraph::forEachInlineRectInRange(size_t startUtf16,
     }
 
     return 0;
+}
+
+uint64_t Paragraph::forEachTextBoxInRange(size_t startUtf16,
+                                          size_t endUtf16,
+                                          int32_t heightStyle,
+                                          int32_t widthStyle,
+                                          void* context,
+                                          MilestroSkiaTextlayoutParagraphTextBoxCallback callback) const {
+    if (callback == nullptr) {
+        return -1;
+    }
+    if (paragraph == nullptr || endUtf16 <= startUtf16 || endUtf16 > std::numeric_limits<unsigned>::max()) {
+        return 0;
+    }
+    if (heightStyle < static_cast<int32_t>(::skia::textlayout::RectHeightStyle::kTight) ||
+        heightStyle > static_cast<int32_t>(::skia::textlayout::RectHeightStyle::kStrut) ||
+        widthStyle < static_cast<int32_t>(::skia::textlayout::RectWidthStyle::kTight) ||
+        widthStyle > static_cast<int32_t>(::skia::textlayout::RectWidthStyle::kMax)) {
+        return -1;
+    }
+
+    const auto boxes = paragraph->getRectsForRange(static_cast<unsigned>(startUtf16),
+                                                   static_cast<unsigned>(endUtf16),
+                                                   static_cast<::skia::textlayout::RectHeightStyle>(heightStyle),
+                                                   static_cast<::skia::textlayout::RectWidthStyle>(widthStyle));
+    for (const auto& box: boxes) {
+        if (box.rect.width() > 0 && box.rect.height() > 0) {
+            callback(context, box.rect.left(), box.rect.top(), box.rect.right(), box.rect.bottom(),
+                     static_cast<int32_t>(box.direction));
+        }
+    }
+    return 0;
+}
+
+namespace {
+void FillGlyphInfo(const ::skia::textlayout::Paragraph::GlyphInfo& info, Paragraph::GlyphInfoResult& result) {
+    result.bounds = info.fGraphemeLayoutBounds;
+    result.startUtf16 = info.fGraphemeClusterTextRange.start;
+    result.endUtf16 = info.fGraphemeClusterTextRange.end;
+    result.direction = static_cast<int32_t>(info.fDirection);
+    result.isEllipsis = info.fIsEllipsis;
+}
+} // namespace
+
+bool Paragraph::getGlyphInfoAtUtf16(size_t utf16, GlyphInfoResult& result) const {
+    if (paragraph == nullptr) {
+        return false;
+    }
+    ::skia::textlayout::Paragraph::GlyphInfo info;
+    if (!paragraph->getGlyphInfoAtUTF16Offset(utf16, &info)) {
+        return false;
+    }
+    FillGlyphInfo(info, result);
+    return true;
+}
+
+bool Paragraph::getClosestGlyphInfoAt(SkScalar x, SkScalar y, GlyphInfoResult& result, bool& exact) const {
+    exact = false;
+    if (paragraph == nullptr || !std::isfinite(x) || !std::isfinite(y)) {
+        return false;
+    }
+    ::skia::textlayout::Paragraph::GlyphInfo info;
+    if (!paragraph->getClosestUTF16GlyphInfoAt(x, y, &info)) {
+        return false;
+    }
+    FillGlyphInfo(info, result);
+    exact = result.bounds.contains(x, y);
+    return true;
+}
+
+bool Paragraph::getGlyphPositionAtCoordinate(SkScalar x, SkScalar y, int32_t& position, int32_t& affinity) const {
+    if (paragraph == nullptr || !std::isfinite(x) || !std::isfinite(y)) {
+        return false;
+    }
+    const auto result = paragraph->getGlyphPositionAtCoordinate(x, y);
+    position = result.position;
+    affinity = static_cast<int32_t>(result.affinity);
+    return true;
+}
+
+bool Paragraph::getWordBoundaryUtf16(size_t utf16, size_t& start, size_t& end) const {
+    if (paragraph == nullptr || utf16 > std::numeric_limits<unsigned>::max()) {
+        return false;
+    }
+    // This SkParagraph fork resolves word boundaries in UTF-16 code units.
+    const auto range = paragraph->getWordBoundary(static_cast<unsigned>(utf16));
+    start = range.start;
+    end = range.end;
+    return true;
+}
+
+size_t Paragraph::getLineCount() const {
+    if (paragraph == nullptr || paragraph->isVertical()) {
+        return 0;
+    }
+    return paragraph->lineNumber();
+}
+
+bool Paragraph::getLineMetricsAt(size_t lineIndex, LineMetricsResult& result) const {
+    if (paragraph == nullptr || paragraph->isVertical() ||
+        lineIndex > static_cast<size_t>(std::numeric_limits<int>::max())) {
+        return false;
+    }
+    ::skia::textlayout::LineMetrics metrics;
+    if (!paragraph->getLineMetricsAt(static_cast<int>(lineIndex), &metrics)) {
+        return false;
+    }
+    // This SkParagraph fork reports line ranges in UTF-16 code units already.
+    result.startUtf16 = metrics.fStartIndex;
+    result.endUtf16 = metrics.fEndIndex;
+    result.endExcludingWhitespaceUtf16 = metrics.fEndExcludingWhitespaces;
+    result.endIncludingNewlineUtf16 = metrics.fEndIncludingNewline;
+    result.hardBreak = metrics.fHardBreak;
+    result.left = static_cast<SkScalar>(metrics.fLeft);
+    result.baseline = static_cast<SkScalar>(metrics.fBaseline);
+    result.ascent = static_cast<SkScalar>(metrics.fAscent);
+    result.descent = static_cast<SkScalar>(metrics.fDescent);
+    result.width = static_cast<SkScalar>(metrics.fWidth);
+    result.height = static_cast<SkScalar>(metrics.fHeight);
+    return true;
+}
+
+int32_t Paragraph::getLineNumberAtUtf16(size_t utf16) const {
+    if (paragraph == nullptr || paragraph->isVertical()) {
+        return -1;
+    }
+    return paragraph->getLineNumberAtUTF16Offset(utf16);
 }
 
 uint64_t Paragraph::getRectsForPlaceholders(void* context,

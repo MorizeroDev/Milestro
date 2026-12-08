@@ -23,6 +23,14 @@ enum class WritingMode {
     kVerticalRl,
 };
 
+// CSS Text Level 4 `text-autospace`
+enum class TextAutospace {
+    kNoAutospace = 0,
+    kNormal = 1,
+    kIdeographAlpha = 2,
+    kIdeographNumeric = 3,
+};
+
 struct StrutStyle {
     StrutStyle();
 
@@ -155,6 +163,11 @@ struct ParagraphStyle {
     bool getLetterSpacingByCSSSpec() const { return fLetterSpacingByCSSSpec; }
     void setLetterSpacingByCSSSpec(bool value) { fLetterSpacingByCSSSpec = value; }
 
+    // CSS text-autospace: extra spacing between ideographs and Latin letters/digits. Applied
+    // after shaping to horizontal runs only; the text buffer is never modified.
+    TextAutospace getTextAutospace() const { return fTextAutospace; }
+    void setTextAutospace(TextAutospace value) { fTextAutospace = value; }
+
     bool getRenderSoftHyphens() const { return fRenderSoftHyphens; }
     void setRenderSoftHyphens(bool value) { fRenderSoftHyphens = value; }
 
@@ -185,6 +198,7 @@ private:
     bool fApplyRoundingHack = true;
     bool fLetterSpacingByCSSSpec = false;
     bool fRenderSoftHyphens = false;
+    TextAutospace fTextAutospace = TextAutospace::kNoAutospace;
     SkString fSoftHyphenString = SkString("-");
 };
 }  // namespace textlayout

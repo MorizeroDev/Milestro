@@ -291,5 +291,42 @@ namespace Milestro.Skia.TextLayout
                     BindingC.SkiaTextlayoutParagraphStyleSetApplyRoundingHack(NativePtr, value ? 1 : 0)
                 );
         }
+
+        /// <summary>
+        /// Draws a hyphen where a line breaks at a U+00AD soft hyphen. The hyphen is only drawn
+        /// at an actual break; unbroken soft hyphens stay invisible.
+        /// </summary>
+        public bool RenderSoftHyphens
+        {
+            get
+            {
+                ExitCodeUtil.ThrowIfFailed(
+                    BindingC.SkiaTextlayoutParagraphStyleGetRenderSoftHyphens(NativePtr, out var ret)
+                );
+                return ret != 0;
+            }
+            set =>
+                ExitCodeUtil.ThrowIfFailed(
+                    BindingC.SkiaTextlayoutParagraphStyleSetRenderSoftHyphens(NativePtr, value ? 1 : 0)
+                );
+        }
+
+        /// <summary>
+        /// CSS <c>text-autospace</c>. Applies to horizontal layout only.
+        /// </summary>
+        public TextAutospace TextAutospace
+        {
+            get
+            {
+                ExitCodeUtil.ThrowIfFailed(
+                    BindingC.SkiaTextlayoutParagraphStyleGetTextAutospace(NativePtr, out var ret)
+                );
+                return (TextAutospace)ret;
+            }
+            set =>
+                ExitCodeUtil.ThrowIfFailed(
+                    BindingC.SkiaTextlayoutParagraphStyleSetTextAutospace(NativePtr, (int)value)
+                );
+        }
     }
 }

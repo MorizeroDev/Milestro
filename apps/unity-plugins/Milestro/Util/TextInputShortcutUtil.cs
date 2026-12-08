@@ -84,6 +84,20 @@ namespace Milestro.Util
             return IsControlPressed(frame) != IsCommandPressed(frame) && !IsAltPressed(frame);
         }
 
+        internal static bool IsMacPlatform()
+        {
+            return Application.platform == RuntimePlatform.OSXEditor ||
+                   Application.platform == RuntimePlatform.OSXPlayer;
+        }
+
+        /// <summary>Ctrl on Windows/Linux, Alt (Option) on macOS: word-wise caret movement and deletion.</summary>
+        internal static bool IsWordNavigationModifierDown(HybridInputFrame frame)
+        {
+            return IsMacPlatform()
+                ? IsAltPressed(frame) && !IsControlPressed(frame) && !IsCommandPressed(frame)
+                : IsControlPressed(frame) && !IsCommandPressed(frame) && !IsAltPressed(frame);
+        }
+
         internal static bool IsMacBoundaryArrowModifierDown(HybridInputFrame frame)
         {
             return IsCommandPressed(frame) && !IsControlPressed(frame) && !IsAltPressed(frame);

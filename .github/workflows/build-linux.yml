@@ -26,7 +26,7 @@ jobs:
           set -euo pipefail
           sudo apt-get update
           sudo apt-get install -y ca-certificates curl gnupg git build-essential ninja-build nasm \
-            xorg-dev libasound2-dev libfontconfig1-dev
+            xorg-dev libasound2-dev libfontconfig1-dev libgl1-mesa-dev libvulkan-dev
           curl --fail --location --retry 3 https://apt.llvm.org/llvm-snapshot.gpg.key \
             | sudo gpg --dearmor -o /usr/share/keyrings/llvm.gpg
           echo "deb [signed-by=/usr/share/keyrings/llvm.gpg] https://apt.llvm.org/noble/ llvm-toolchain-noble-${LLVM_VERSION} main" \
@@ -63,6 +63,8 @@ jobs:
             -DMILESTRO_ENABLE_CLI=OFF \
             -DMILESTRO_ENABLE_TESTS=OFF \
             -DMILESTRO_BUILD_SHARED_LIBS=ON \
+            -DMILESTRO_ENABLE_DESKTOP_OPENGL_RENDER=ON \
+            -DMILESTRO_ENABLE_DESKTOP_VULKAN_RENDER=ON \
             -DCMAKE_INSTALL_PREFIX="./${MILESTRO_INSTALL_DIR}"
 
       - name: Build and install Milestro

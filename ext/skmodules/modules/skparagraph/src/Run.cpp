@@ -363,6 +363,24 @@ void Run::compressAfter(Cluster* cluster, SkScalar amount) {
     cluster->space(-amount);
 }
 
+void Run::expandAfter(Cluster* cluster, SkScalar amount) {
+    if (amount <= 0) {
+        return;
+    }
+    if (fVertical) {
+        for (size_t i = cluster->endPos(); i <= this->size(); ++i) {
+            fGlyphData->positions()[i].fY += amount;
+        }
+        fAdvance.fY += amount;
+    } else {
+        for (size_t i = cluster->endPos(); i <= this->size(); ++i) {
+            fGlyphData->positions()[i].fX += amount;
+        }
+        fAdvance.fX += amount;
+    }
+    cluster->space(amount);
+}
+
 void Run::updateMetrics(InternalLineMetrics* endlineMetrics) {
 
     SkASSERT(isPlaceholder());

@@ -51,6 +51,9 @@ TextStyle TextStyle::richTextBase() const {
     result.textStyle.setWordSpacing(textStyle.getWordSpacing());
     result.textStyle.setTextBaseline(textStyle.getTextBaseline());
     result.copyFontFeaturesFrom(*this);
+    result.fontVariations = fontVariations;
+    result.textStyle.copyFontArgumentsFrom(textStyle);
+    result.textStyle.setOutline(textStyle.getOutlineColor(), textStyle.getOutlineWidth());
     for (const auto& shadow : textStyle.getShadows()) {
         result.textStyle.addShadow(shadow);
     }

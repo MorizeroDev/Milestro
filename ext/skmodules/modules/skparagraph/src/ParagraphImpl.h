@@ -348,6 +348,7 @@ public:
     void applyNoWrapRanges();
     void applySpacingAndBuildClusterTable();
     void applyCjkPunctuationCompression();
+    void applyTextAutospace();
     void buildClusterTable();
     bool shapeTextIntoEndlessLine();
     void breakShapedTextIntoLines(SkScalar maxWidth);

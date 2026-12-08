@@ -36,7 +36,10 @@ CMake 正常流程准备所需原生依赖，无需单独先构建 Skia。
 Windows 使用已加载 Visual Studio x64 开发环境的终端，准备 clang-cl、lld-link、Windows SDK、CMake、Ninja；
 精确编译配置见 Windows 工作流。不要设置全局 BUILD_SHARED_LIBS，项目显式控制动态/静态库。
 
-Linux 发布产物直接在 Ubuntu 24.04 上使用 LLVM 23 构建。
+Linux 发布产物直接在 Ubuntu 24.04 上使用 LLVM 23 构建，并启用桌面 OpenGL
+（`MILESTRO_ENABLE_DESKTOP_OPENGL_RENDER`）与 Vulkan（`MILESTRO_ENABLE_DESKTOP_VULKAN_RENDER`）
+渲染后端。系统字体通过 Fontconfig（`libfontconfig1-dev`）发现；Fontconfig 不可用时回退为扫描
+`/usr/share/fonts`、`/usr/local/share/fonts`、`~/.local/share/fonts` 与 `~/.fonts`。
 构建环境提供 glibc 2.39，不保证兼容 glibc 2.35。
 CI 会检查最终动态库的 ELF 版本依赖，高于 glibc 2.35 兼容目标时输出 error 注解，
 但不让构建失败，也不阻止产物上传。这项检查只覆盖 glibc，不代表插件的所有运行时依赖都已验证。

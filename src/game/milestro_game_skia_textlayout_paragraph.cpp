@@ -331,6 +331,192 @@ int64_t MilestroSkiaTextlayoutParagraphGetRectsForPlaceholders(
     return MILESTRO_API_RET_FAILED;
 }
 
+int64_t MilestroSkiaTextlayoutParagraphForEachTextBoxInRange(milestro::skia::textlayout::Paragraph* p,
+                                                             uint64_t startUtf16,
+                                                             uint64_t endUtf16,
+                                                             int32_t heightStyle,
+                                                             int32_t widthStyle,
+                                                             void* context,
+                                                             MilestroSkiaTextlayoutParagraphTextBoxCallback callback) try {
+    if (p == nullptr || callback == nullptr) {
+        return MILESTRO_API_RET_FAILED;
+    }
+    if (startUtf16 > std::numeric_limits<size_t>::max() || endUtf16 > std::numeric_limits<size_t>::max()) {
+        return MILESTRO_API_RET_OK;
+    }
+    return p->forEachTextBoxInRange(static_cast<size_t>(startUtf16),
+                                    static_cast<size_t>(endUtf16),
+                                    heightStyle,
+                                    widthStyle,
+                                    context,
+                                    callback);
+} catch (...) {
+    return MILESTRO_API_RET_FAILED;
+}
+
+namespace {
+void WriteGlyphInfo(const milestro::skia::textlayout::Paragraph::GlyphInfoResult& info,
+                    float& left, float& top, float& right, float& bottom,
+                    uint64_t& clusterStartUtf16, uint64_t& clusterEndUtf16,
+                    int32_t& direction, int32_t& isEllipsis) {
+    left = info.bounds.left();
+    top = info.bounds.top();
+    right = info.bounds.right();
+    bottom = info.bounds.bottom();
+    clusterStartUtf16 = info.startUtf16;
+    clusterEndUtf16 = info.endUtf16;
+    direction = info.direction;
+    isEllipsis = info.isEllipsis ? 1 : 0;
+}
+} // namespace
+
+int64_t MilestroSkiaTextlayoutParagraphGetGlyphInfoAtUtf16(milestro::skia::textlayout::Paragraph* p,
+                                                           uint64_t utf16,
+                                                           float& left, float& top, float& right, float& bottom,
+                                                           uint64_t& clusterStartUtf16, uint64_t& clusterEndUtf16,
+                                                           int32_t& direction, int32_t& isEllipsis,
+                                                           int32_t& found) try {
+    if (p == nullptr) {
+        return MILESTRO_API_RET_FAILED;
+    }
+    found = 0;
+    left = top = right = bottom = 0;
+    clusterStartUtf16 = clusterEndUtf16 = 0;
+    direction = 1;
+    isEllipsis = 0;
+    if (utf16 > std::numeric_limits<size_t>::max()) {
+        return MILESTRO_API_RET_OK;
+    }
+    milestro::skia::textlayout::Paragraph::GlyphInfoResult info;
+    if (p->getGlyphInfoAtUtf16(static_cast<size_t>(utf16), info)) {
+        WriteGlyphInfo(info, left, top, right, bottom, clusterStartUtf16, clusterEndUtf16, direction, isEllipsis);
+        found = 1;
+    }
+    return MILESTRO_API_RET_OK;
+} catch (...) {
+    return MILESTRO_API_RET_FAILED;
+}
+
+int64_t MilestroSkiaTextlayoutParagraphGetClosestGlyphInfoAt(milestro::skia::textlayout::Paragraph* p,
+                                                             float x, float y,
+                                                             float& left, float& top, float& right, float& bottom,
+                                                             uint64_t& clusterStartUtf16, uint64_t& clusterEndUtf16,
+                                                             int32_t& direction, int32_t& isEllipsis,
+                                                             int32_t& exact,
+                                                             int32_t& found) try {
+    if (p == nullptr) {
+        return MILESTRO_API_RET_FAILED;
+    }
+    found = 0;
+    exact = 0;
+    left = top = right = bottom = 0;
+    clusterStartUtf16 = clusterEndUtf16 = 0;
+    direction = 1;
+    isEllipsis = 0;
+    milestro::skia::textlayout::Paragraph::GlyphInfoResult info;
+    bool isExact = false;
+    if (p->getClosestGlyphInfoAt(x, y, info, isExact)) {
+        WriteGlyphInfo(info, left, top, right, bottom, clusterStartUtf16, clusterEndUtf16, direction, isEllipsis);
+        exact = isExact ? 1 : 0;
+        found = 1;
+    }
+    return MILESTRO_API_RET_OK;
+} catch (...) {
+    return MILESTRO_API_RET_FAILED;
+}
+
+int64_t MilestroSkiaTextlayoutParagraphGetGlyphPositionAtCoordinate(milestro::skia::textlayout::Paragraph* p,
+                                                                    float x, float y,
+                                                                    int32_t& position,
+                                                                    int32_t& affinity) try {
+    if (p == nullptr) {
+        return MILESTRO_API_RET_FAILED;
+    }
+    position = 0;
+    affinity = 1;
+    return p->getGlyphPositionAtCoordinate(x, y, position, affinity) ? MILESTRO_API_RET_OK : MILESTRO_API_RET_FAILED;
+} catch (...) {
+    return MILESTRO_API_RET_FAILED;
+}
+
+int64_t MilestroSkiaTextlayoutParagraphGetWordBoundary(milestro::skia::textlayout::Paragraph* p,
+                                                       uint64_t utf16,
+                                                       uint64_t& startUtf16,
+                                                       uint64_t& endUtf16) try {
+    if (p == nullptr || utf16 > std::numeric_limits<size_t>::max()) {
+        return MILESTRO_API_RET_FAILED;
+    }
+    size_t start = 0;
+    size_t end = 0;
+    if (!p->getWordBoundaryUtf16(static_cast<size_t>(utf16), start, end)) {
+        return MILESTRO_API_RET_FAILED;
+    }
+    startUtf16 = start;
+    endUtf16 = end;
+    return MILESTRO_API_RET_OK;
+} catch (...) {
+    return MILESTRO_API_RET_FAILED;
+}
+
+int64_t MilestroSkiaTextlayoutParagraphGetLineCount(milestro::skia::textlayout::Paragraph* p,
+                                                    uint64_t& count) try {
+    if (p == nullptr) {
+        return MILESTRO_API_RET_FAILED;
+    }
+    count = p->getLineCount();
+    return MILESTRO_API_RET_OK;
+} catch (...) {
+    return MILESTRO_API_RET_FAILED;
+}
+
+int64_t MilestroSkiaTextlayoutParagraphGetLineMetricsAt(milestro::skia::textlayout::Paragraph* p,
+                                                        uint64_t lineIndex,
+                                                        uint64_t& startUtf16,
+                                                        uint64_t& endUtf16,
+                                                        uint64_t& endExcludingWhitespaceUtf16,
+                                                        uint64_t& endIncludingNewlineUtf16,
+                                                        int32_t& hardBreak,
+                                                        float& left,
+                                                        float& baseline,
+                                                        float& ascent,
+                                                        float& descent,
+                                                        float& width,
+                                                        float& height) try {
+    if (p == nullptr || lineIndex > std::numeric_limits<size_t>::max()) {
+        return MILESTRO_API_RET_FAILED;
+    }
+    milestro::skia::textlayout::Paragraph::LineMetricsResult metrics;
+    if (!p->getLineMetricsAt(static_cast<size_t>(lineIndex), metrics)) {
+        return MILESTRO_API_RET_FAILED;
+    }
+    startUtf16 = metrics.startUtf16;
+    endUtf16 = metrics.endUtf16;
+    endExcludingWhitespaceUtf16 = metrics.endExcludingWhitespaceUtf16;
+    endIncludingNewlineUtf16 = metrics.endIncludingNewlineUtf16;
+    hardBreak = metrics.hardBreak ? 1 : 0;
+    left = metrics.left;
+    baseline = metrics.baseline;
+    ascent = metrics.ascent;
+    descent = metrics.descent;
+    width = metrics.width;
+    height = metrics.height;
+    return MILESTRO_API_RET_OK;
+} catch (...) {
+    return MILESTRO_API_RET_FAILED;
+}
+
+int64_t MilestroSkiaTextlayoutParagraphGetLineNumberAtUtf16(milestro::skia::textlayout::Paragraph* p,
+                                                            uint64_t utf16,
+                                                            int32_t& lineNumber) try {
+    if (p == nullptr || utf16 > std::numeric_limits<size_t>::max()) {
+        return MILESTRO_API_RET_FAILED;
+    }
+    lineNumber = p->getLineNumberAtUtf16(static_cast<size_t>(utf16));
+    return MILESTRO_API_RET_OK;
+} catch (...) {
+    return MILESTRO_API_RET_FAILED;
+}
+
 int64_t MilestroSkiaTextlayoutResolveNoWrapProbeLayoutWidth(uint64_t textSize,
                                                             float fontSize,
                                                             float viewportWidth,

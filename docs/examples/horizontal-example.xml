@@ -139,4 +139,28 @@
     <p id="chapter-anchor"></p>
     <p id="geometry-paragraph" style="margin-bottom: 12px">Query <span id="geometry-span"><b>this styled range</b></span>, the whole paragraph, or the empty anchor immediately above by id.</p>
     <p style="margin-bottom: 12px">Image geometry: [<placeholder id="geometry-image" width="32" height="32" key="geometry-icon"/>]. IDs do not navigate automatically; the application queries their content and Canvas rectangles.</p>
+
+    <p style="margin-top: 64px; margin-bottom: 6px"><font color="#94a3b8" weight="600">24 · Text Stroke, Glow and Shadow</font></p>
+    <p style="margin-bottom: 12px"><span style="-webkit-text-stroke: 2px #ef4444">Red outline (-webkit-text-stroke)</span> / <span style="--milestro-text-stroke: 3px #0284c7">Blue outline (--milestro-text-stroke)</span></p>
+    <p style="margin-bottom: 12px"><span style="-webkit-text-stroke: 2px #f59e0b">Parent outline / <span style="-webkit-text-stroke: none">none clears outline</span> / parent again</span></p>
+    <p style="margin-bottom: 12px"><span style="text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.85)">Drop shadow (rgba)</span> / <span style="text-shadow: 0px 0px 8px #38bdf8">Cyan glow (zero offset)</span> / <span style="text-shadow: 0px 0px 8px #a855f7, 2px 2px 0px #0f172a">Layered shadow</span></p>
+    <p style="margin-bottom: 16px"><span style="-webkit-text-stroke: 2px #0f172a; text-shadow: 0px 0px 8px #fbbf24">Outline + glow combined</span> / <span style="text-shadow: 2px 2px 4px #000">Parent shadow / <span style="text-shadow: none">none clears shadow</span></span></p>
+
+    <p style="margin-top: 64px; margin-bottom: 6px"><font color="#94a3b8" weight="600">25 · Text Decoration Styles</font></p>
+    <p style="margin-bottom: 12px"><span style="text-decoration: underline solid #38bdf8">Solid underline</span> / <span style="text-decoration: underline double #fbbf24">Double underline</span> / <span style="text-decoration: underline dotted #34d399">Dotted underline</span></p>
+    <p style="margin-bottom: 12px"><span style="text-decoration: underline dashed #a78bfa">Dashed underline</span> / <span style="text-decoration: underline wavy #f43f5e">Wavy underline</span> / <span style="text-decoration: overline solid #38bdf8">Overline</span></p>
+    <p style="margin-bottom: 12px"><span style="text-decoration-line: underline overline; text-decoration-style: solid; text-decoration-color: #f59e0b; text-decoration-thickness: 2">Longhand underline + overline (2x thickness)</span></p>
+    <p style="margin-bottom: 16px"><span style="text-decoration: line-through wavy rgb(248, 113, 113) 150%">Wavy strikethrough (150% thickness, rgb)</span></p>
+
+    <p style="margin-top: 64px; margin-bottom: 6px"><font color="#94a3b8" weight="600">26 · Variable Font Axes</font></p>
+    <p style="margin-bottom: 12px"><span face="&quot;Source Han Sans VF&quot;, sans-serif" style="font-variation-settings: 'wght' 200">wght 200 思源黑体 Light</span> / <span face="&quot;Source Han Sans VF&quot;, sans-serif" style="font-variation-settings: 'wght' 500">wght 500 Medium</span> / <span face="&quot;Source Han Sans VF&quot;, sans-serif" style="font-variation-settings: 'wght' 900">wght 900 Heavy</span></p>
+    <p style="margin-bottom: 16px"><span style="font-variation-settings: 'wght' 700, 'wdth' 85">Multi-axis ('wght' 700, 'wdth' 85) / <span style="font-variation-settings: normal">normal resets axes</span> / parent again</span>. Axis effect depends on the available variable font.</p>
+
+    <p style="margin-top: 64px; margin-bottom: 6px"><font color="#94a3b8" weight="600">27 · Soft Hyphens and Text Autospace</font></p>
+    <p style="hyphens: manual; margin-bottom: 12px">Soft hyphens enabled (hyphens: manual): extra&#173;ordinary, in&#173;ter&#173;na&#173;tion&#173;al&#173;i&#173;za&#173;tion, super&#173;cali&#173;fragi&#173;listic. Narrow the text block so a word breaks at a soft hyphen.</p>
+    <p style="hyphens: none; margin-bottom: 12px">Soft hyphens disabled (hyphens: none): extra&#173;ordinary, in&#173;ter&#173;na&#173;tion&#173;al&#173;i&#173;za&#173;tion.</p>
+    <p style="text-autospace: no-autospace; margin-bottom: 12px">no-autospace: 中文abc123中文 / 日本語2026年Version1.0</p>
+    <p style="text-autospace: normal; margin-bottom: 12px">normal (alpha + numeric): 中文abc123中文 / 日本語2026年Version1.0</p>
+    <p style="text-autospace: ideograph-alpha; margin-bottom: 12px">ideograph-alpha only: 中文abc123中文 / 日本語2026年Version1.0</p>
+    <p style="text-autospace: ideograph-numeric; margin-bottom: 16px">ideograph-numeric only: 中文abc123中文 / 日本語2026年Version1.0</p>
 </font>

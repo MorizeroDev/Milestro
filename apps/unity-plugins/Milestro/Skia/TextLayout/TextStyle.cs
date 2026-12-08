@@ -307,6 +307,131 @@ namespace Milestro.Skia.TextLayout
             );
         }
 
+        /// <summary>
+        /// Visible outward width of the text outline in paragraph units. 0 disables the outline.
+        /// The outline is a round-joined stroke drawn behind the glyph fill.
+        /// </summary>
+        public float OutlineWidth
+        {
+            get
+            {
+                ExitCodeUtil.ThrowIfFailed(
+                    BindingC.SkiaTextlayoutTextStyleGetOutline(NativePtr, out _, out _, out _, out _, out var width)
+                );
+                return width;
+            }
+            set => SetOutline(OutlineColor, value);
+        }
+
+        public Color32 OutlineColor
+        {
+            get
+            {
+                ExitCodeUtil.ThrowIfFailed(
+                    BindingC.SkiaTextlayoutTextStyleGetOutline(NativePtr, out var r, out var g, out var b, out var a,
+                        out _)
+                );
+                return new Color32((byte)r, (byte)g, (byte)b, (byte)a);
+            }
+            set => SetOutline(value, OutlineWidth);
+        }
+
+        public void SetOutline(Color32 color, float width)
+        {
+            ExitCodeUtil.ThrowIfFailed(
+                BindingC.SkiaTextlayoutTextStyleSetOutline(NativePtr, color.r, color.g, color.b, color.a,
+                    float.IsFinite(width) && width > 0f ? width : 0f)
+            );
+        }
+
+        public void ClearOutline()
+        {
+            ExitCodeUtil.ThrowIfFailed(BindingC.SkiaTextlayoutTextStyleClearOutline(NativePtr));
+        }
+
+        /// <summary>
+        /// Convenience for a soft outer glow: a zero-offset blurred shadow.
+        /// </summary>
+        public void AddGlow(Color32 color, double blurSigma)
+        {
+            AddShadow(color, Vector2.zero, blurSigma);
+        }
+
+        public int FontVariationCount
+        {
+            get
+            {
+                ExitCodeUtil.ThrowIfFailed(
+                    BindingC.SkiaTextlayoutTextStyleGetFontVariationNumber(NativePtr, out var count)
+                );
+                return (int)count;
+            }
+        }
+
+        public List<FontVariationSetting> GetFontVariations()
+        {
+            var count = FontVariationCount;
+            var ret = new List<FontVariationSetting>(count);
+            for (var index = 0; index < count; ++index)
+            {
+                ExitCodeUtil.ThrowIfFailed(
+                    BindingC.SkiaTextlayoutTextStyleGetFontVariationAt(NativePtr, (ulong)index, out var tag,
+                        out var value)
+                );
+                ret.Add(new FontVariationSetting(TagToString(tag), value));
+            }
+
+            return ret;
+        }
+
+        /// <summary>
+        /// Sets one variable-font axis (any four-character OpenType tag). Axes the font lacks are ignored.
+        /// </summary>
+        public void SetFontVariation(string tag, float value)
+        {
+            if (!FontVariationSetting.IsValidTag(tag))
+            {
+                throw new ArgumentException("A font variation tag must be four printable ASCII characters.",
+                    nameof(tag));
+            }
+
+            ExitCodeUtil.ThrowIfFailed(
+                BindingC.SkiaTextlayoutTextStyleSetFontVariation(NativePtr, TagToUInt(tag), value)
+            );
+        }
+
+        public void RemoveFontVariation(string tag)
+        {
+            if (!FontVariationSetting.IsValidTag(tag))
+            {
+                return;
+            }
+
+            ExitCodeUtil.ThrowIfFailed(
+                BindingC.SkiaTextlayoutTextStyleRemoveFontVariation(NativePtr, TagToUInt(tag))
+            );
+        }
+
+        public void ResetFontVariations()
+        {
+            ExitCodeUtil.ThrowIfFailed(BindingC.SkiaTextlayoutTextStyleResetFontVariations(NativePtr));
+        }
+
+        private static uint TagToUInt(string tag)
+        {
+            return ((uint)(byte)tag[0] << 24) | ((uint)(byte)tag[1] << 16) | ((uint)(byte)tag[2] << 8) |
+                   (byte)tag[3];
+        }
+
+        private static string TagToString(uint tag)
+        {
+            return new string(new[]
+            {
+                (char)((tag >> 24) & 0xFF), (char)((tag >> 16) & 0xFF), (char)((tag >> 8) & 0xFF),
+                (char)(tag & 0xFF),
+            });
+        }
+
         public float FontSize
         {
             get

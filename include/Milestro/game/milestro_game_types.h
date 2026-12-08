@@ -111,5 +111,12 @@ typedef uint64_t (*MilestroSkiaTextlayoutParagraphRectCallback)(const void* hand
                                                                 float top,
                                                                 float right,
                                                                 float bottom);
+// direction: 0 = right-to-left, 1 = left-to-right (matches skia::textlayout::TextDirection).
+typedef uint64_t (*MilestroSkiaTextlayoutParagraphTextBoxCallback)(const void* handler,
+                                                                   float left,
+                                                                   float top,
+                                                                   float right,
+                                                                   float bottom,
+                                                                   int32_t direction);
 
 #endif

@@ -139,4 +139,15 @@
     <p id="chapter-anchor"></p>
     <p id="geometry-paragraph">可依識別碼查詢<span id="geometry-span"><b>這段文字</b></span>、整個段落，或前面的空段落。</p>
     <p>圖片位置：［<placeholder id="geometry-image" width="32" height="32" key="geometry-icon"/>］。直排使用 ContentRect.x 取得水平內容位置；跳轉由應用程式處理。</p>
+
+    <p style="margin-right: 64px; margin-left: 6px"><font color="#94a3b8" weight="600">24 · 文字描邊、陰影與發光</font></p>
+    <p><span style="-webkit-text-stroke: 2px #ef4444">紅色描邊</span>・<span style="--milestro-text-stroke: 3px #0284c7">藍色描邊</span>・<span style="-webkit-text-stroke: 2px #f59e0b">繼承<span style="-webkit-text-stroke: none">取消</span>恢復</span></p>
+    <p><span style="text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.85)">陰影文字</span>・<span style="text-shadow: 0px 0px 8px #38bdf8">青色發光</span>・<span style="-webkit-text-stroke: 2px #0f172a; text-shadow: 0px 0px 8px #fbbf24">描邊與發光併用</span></p>
+
+    <p style="margin-right: 64px; margin-left: 6px"><font color="#94a3b8" weight="600">25 · 裝飾線樣式與粗細</font></p>
+    <p><span style="text-decoration: underline solid #38bdf8">實線</span>・<span style="text-decoration: underline double #fbbf24">雙線</span>・<span style="text-decoration: underline dotted #34d399">點線</span>・<span style="text-decoration: underline dashed #a78bfa">虛線</span>・<span style="text-decoration: underline wavy #f43f5e">波浪線</span></p>
+    <p><span style="text-decoration: overline solid #38bdf8">上劃線</span>・<span style="text-decoration-line: underline; text-decoration-style: wavy; text-decoration-color: #f59e0b; text-decoration-thickness: 2">雙倍粗細波浪線</span></p>
+
+    <p style="margin-right: 64px; margin-left: 6px"><font color="#94a3b8" weight="600">26 · 可變字型軸</font></p>
+    <p><span face="&quot;Source Han Sans VF&quot;, sans-serif" style="font-variation-settings: 'wght' 200">細字重二百</span>・<span face="&quot;Source Han Sans VF&quot;, sans-serif" style="font-variation-settings: 'wght' 500">適中五百</span>・<span face="&quot;Source Han Sans VF&quot;, sans-serif" style="font-variation-settings: 'wght' 900">極粗九百</span>・<span style="font-variation-settings: normal">重設軸值</span></p>
 </span></font>

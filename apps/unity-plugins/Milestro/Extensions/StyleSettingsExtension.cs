@@ -12,6 +12,9 @@ namespace Milestro.Extensions
             ret.TextAlign = settings.textAlign;
             ret.TextDirection = settings.textDirection;
             ret.WritingMode = settings.writingMode;
+            ret.RenderSoftHyphens = settings.renderSoftHyphens;
+            ret.TextAutospace = settings.textAutospace;
+            ApplyStrutStyle(ret, settings.strutStyle);
             if (settings.singleLine)
             {
                 ret.MaxLines = 1;
@@ -22,6 +25,23 @@ namespace Milestro.Extensions
             }
 
             return ret;
+        }
+
+        private static void ApplyStrutStyle(ParagraphStyle target, StrutStyleSettings strut)
+        {
+            if (strut == null || !strut.enabled)
+            {
+                return;
+            }
+
+            using var native = new StrutStyle();
+            native.Leading = true;
+            native.FontSize = strut.fontSize;
+            native.Height = strut.height;
+            native.HeightOverride = strut.heightOverride;
+            native.ForceStrutHeight = strut.forceHeight;
+            native.HalfLeading = strut.halfLeading;
+            target.SetStrutStyle(native);
         }
 
         public static TextStyle ToTextStyle(this TextStyleSettings settings)
@@ -35,6 +55,35 @@ namespace Milestro.Extensions
             {
                 ret.AddShadow(shadow.Color, shadow.Offset, shadow.BlurSigma);
             }
+            if (settings.glowRadius > 0f && settings.glowColor.a > 0f)
+            {
+                ret.AddGlow(settings.glowColor, settings.glowRadius);
+            }
+
+            if (settings.outlineWidth > 0f && settings.outlineColor.a > 0f)
+            {
+                ret.SetOutline(settings.outlineColor, settings.outlineWidth);
+            }
+
+            foreach (var variation in settings.fontVariations)
+            {
+                if (variation.IsValid)
+                {
+                    ret.SetFontVariation(variation.Tag, variation.Value);
+                }
+            }
+
+            if (settings.decoration != TextDecoration.NoDecoration)
+            {
+                ret.Decoration = settings.decoration;
+                ret.DecorationStyle = settings.decorationStyle;
+                ret.DecorationThicknessMultiplier = settings.decorationThickness;
+                if (settings.decorationColor.a > 0f)
+                {
+                    ret.DecorationColor = settings.decorationColor;
+                }
+            }
+
             ret.LetterSpacing = settings.letterSpacing;
             ret.WordSpacing = settings.wordSpacing;
             if (settings.lineHeight > 0f)

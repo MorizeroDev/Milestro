@@ -340,9 +340,24 @@ if (MILESTRO_ENABLE_DESKTOP_VULKAN_RENDER AND NOT ANDROID)
     endif ()
 endif ()
 
+if (UNIX AND NOT APPLE AND NOT ANDROID)
+    # System font discovery on desktop Linux (SteamOS included). When Fontconfig is
+    # unavailable the registry falls back to scanning the standard font directories.
+    find_package(Fontconfig QUIET)
+    if (Fontconfig_FOUND)
+        set(MILESTRO_USE_FONTCONFIG ON)
+        set(PROJECT_PLATFORM_LIBRARIES ${PROJECT_PLATFORM_LIBRARIES} Fontconfig::Fontconfig)
+    else ()
+        message(STATUS "Milestro system fonts: Fontconfig not found, using font directory scan fallback")
+    endif ()
+endif ()
+
 #############################################################
 # Setup Milestro
 set(MILESTRO_DEFINITIONS "MILESTRO_BUILDING_ENV")
+if (MILESTRO_USE_FONTCONFIG)
+    set(MILESTRO_DEFINITIONS ${MILESTRO_DEFINITIONS} "MILESTRO_USE_FONTCONFIG")
+endif ()
 set(MILESTRO_CLI_DEFINITIONS "MILESTRO_BUILDING_ENV")
 
 set(MILESTRO_INCLUDES ${PROJECT_PLATFORM_INCLUDES})

@@ -5,6 +5,8 @@
 #include "Milestro/common/milestro_export_macros.h"
 #include "Milestro/skia/FontFamilyDeclaration.h"
 #include <cstddef>
+#include <cstdint>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -95,8 +97,53 @@ public:
     }
     void resetFontFeatures() { textStyle.resetFontFeatures(); }
 
-    // getFontArguments
-    // setFontArguments
+    // Open-ended OpenType variation axes (`font-variation-settings`): any four-character tag,
+    // e.g. wght, wdth, opsz, slnt, GRAD or a custom axis. Axes the font does not have are ignored.
+    // Unspecified axes keep the value resolved from the font style (for example `wght`).
+    static uint32_t makeVariationTag(const char tag[4]) {
+        return (static_cast<uint32_t>(static_cast<uint8_t>(tag[0])) << 24) |
+               (static_cast<uint32_t>(static_cast<uint8_t>(tag[1])) << 16) |
+               (static_cast<uint32_t>(static_cast<uint8_t>(tag[2])) << 8) |
+               static_cast<uint32_t>(static_cast<uint8_t>(tag[3]));
+    }
+    size_t getFontVariationNumber() const { return fontVariations.size(); }
+    bool getFontVariationAt(size_t index, uint32_t &tag, float &value) const {
+        if (index >= fontVariations.size()) {
+            return false;
+        }
+        tag = fontVariations[index].axis;
+        value = fontVariations[index].value;
+        return true;
+    }
+    void setFontVariation(uint32_t tag, float value) {
+        for (auto &coordinate: fontVariations) {
+            if (coordinate.axis == tag) {
+                coordinate.value = value;
+                applyFontVariations();
+                return;
+            }
+        }
+        fontVariations.push_back({tag, value});
+        applyFontVariations();
+    }
+    void removeFontVariation(uint32_t tag) {
+        std::erase_if(fontVariations, [tag](const auto &coordinate) { return coordinate.axis == tag; });
+        applyFontVariations();
+    }
+    void resetFontVariations() {
+        fontVariations.clear();
+        applyFontVariations();
+    }
+    void copyFontVariationsFrom(const TextStyle &other) {
+        fontVariations = other.fontVariations;
+        applyFontVariations();
+    }
+
+    // Outline (stroke) drawn behind the glyph fill; `width` is the visible outward extent.
+    SkColor getOutlineColor() const { return textStyle.getOutlineColor(); }
+    SkScalar getOutlineWidth() const { return textStyle.getOutlineWidth(); }
+    void setOutline(SkColor color, SkScalar width) { textStyle.setOutline(color, width); }
+    void clearOutline() { textStyle.clearOutline(); }
 
     SkScalar getFontSize() const { return textStyle.getFontSize(); }
     void setFontSize(SkScalar size) { textStyle.setFontSize(size); }
@@ -154,6 +201,18 @@ public:
 
     const ::skia::textlayout::TextStyle spawn() const;
 private:
+    void applyFontVariations() {
+        if (fontVariations.empty()) {
+            textStyle.setFontArguments(std::nullopt);
+            return;
+        }
+        SkFontArguments arguments;
+        arguments.setVariationDesignPosition(
+                {fontVariations.data(), static_cast<int>(fontVariations.size())});
+        textStyle.setFontArguments(arguments);
+    }
+
+    std::vector<SkFontArguments::VariationPosition::Coordinate> fontVariations;
     std::string getLocaleUtf8() const;
 
     static std::vector<SkString> toSkiaFamilies(const std::vector<FontFamilyToken> &families) {

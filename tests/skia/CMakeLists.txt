@@ -7,6 +7,7 @@ set(MILESTRO_TEST_SOURCE
         src/test_paragraph_no_wrap.cpp
         src/test_paragraph_spacing.cpp
         src/test_text_style_projection.cpp
+        src/test_text_effects.cpp
         src/test_retcode.cpp
         src/test_glyph_layout_snapshot.cpp
         src/test_unicode_fallback.cpp
@@ -55,6 +56,8 @@ target_link_libraries(${MILESTRO_PARAGRAPH_HIT_TEST_NAME} PRIVATE
 )
 target_compile_definitions(${MILESTRO_PARAGRAPH_HIT_TEST_NAME} PRIVATE
         MILESTRO_TEST_FONT_PATH="${PROJECT_SOURCE_DIR}/tests/data/font/SourceHanSans-VF.otf.woff2.bytes"
+        MILESTRO_TEST_FALLBACK_FONT_PATH="${PROJECT_SOURCE_DIR}/tests/data/font/LiberationSans-Bold.ttf.bytes"
+        MILESTRO_TEST_ICUDTL_PATH="${PROJECT_SOURCE_DIR}/ext/icu-cmake/common/icudtl.dat"
 )
 
 set(MILESTRO_VERTICAL_TEXT_TEST_NAME "MilestroTest_SkiaVerticalTextFeasibility")

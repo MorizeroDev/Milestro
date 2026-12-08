@@ -38,6 +38,9 @@ namespace Milestro.Extensions
             ret.TextHeightBehavior = baseParaStyle.TextHeightBehavior;
             ret.ReplaceTabCharacters = baseParaStyle.ReplaceTabCharacters;
             ret.ApplyRoundingHack = baseParaStyle.ApplyRoundingHack;
+            ret.RenderSoftHyphens = t.RenderSoftHyphens ?? baseParaStyle.RenderSoftHyphens;
+            ret.TextAutospace = t.TextAutospace ?? baseParaStyle.TextAutospace;
+            CopyStrutStyle(ret, baseParaStyle);
             if (!baseParaStyle.IsHintingOn)
             {
                 ret.TurnHintingOff();
@@ -82,12 +85,23 @@ namespace Milestro.Extensions
             ret.TextHeightBehavior = baseParaStyle.TextHeightBehavior;
             ret.ReplaceTabCharacters = baseParaStyle.ReplaceTabCharacters;
             ret.ApplyRoundingHack = baseParaStyle.ApplyRoundingHack;
+            ret.RenderSoftHyphens = blockStyle.RenderSoftHyphens ?? payloadDefault.RenderSoftHyphens ??
+                                    baseParaStyle.RenderSoftHyphens;
+            ret.TextAutospace = blockStyle.TextAutospace ?? payloadDefault.TextAutospace ??
+                                baseParaStyle.TextAutospace;
+            CopyStrutStyle(ret, baseParaStyle);
             if (!baseParaStyle.IsHintingOn)
             {
                 ret.TurnHintingOff();
             }
 
             return ret;
+        }
+
+        private static void CopyStrutStyle(ParagraphStyle target, ParagraphStyle source)
+        {
+            using var strut = source.GetStrutStyle();
+            target.SetStrutStyle(strut);
         }
 
         private static TextIndent ResolveTextIndent(ParagraphStyleState style,
@@ -110,11 +124,50 @@ namespace Milestro.Extensions
         public static TextStyle ToTextStyle(this TextStyleState t, TextStyle baseTextStyle)
         {
             var ret = baseTextStyle.CreateRichTextBase();
-            if (t.Underline || t.Strikethrough)
+            if (t.Underline || t.Strikethrough || t.Overline)
             {
                 ret.Decoration = baseTextStyle.Decoration |
                     (t.Underline ? TextDecoration.Underline : TextDecoration.NoDecoration) |
-                    (t.Strikethrough ? TextDecoration.LineThrough : TextDecoration.NoDecoration);
+                    (t.Strikethrough ? TextDecoration.LineThrough : TextDecoration.NoDecoration) |
+                    (t.Overline ? TextDecoration.Overline : TextDecoration.NoDecoration);
+            }
+            if (t.DecorationStyle.HasValue)
+            {
+                ret.DecorationStyle = t.DecorationStyle.Value;
+            }
+            if (t.DecorationColor.HasValue)
+            {
+                ret.DecorationColor = t.DecorationColor.Value;
+            }
+            if (t.DecorationThickness.HasValue)
+            {
+                ret.DecorationThicknessMultiplier = t.DecorationThickness.Value;
+            }
+            if (t.Shadows != null)
+            {
+                ret.ResetShadow();
+                ret.AddShadows(t.Shadows);
+            }
+            if (t.OutlineWidth.HasValue || t.OutlineColor.HasValue)
+            {
+                ret.SetOutline(t.OutlineColor ?? ret.OutlineColor, t.OutlineWidth ?? ret.OutlineWidth);
+            }
+            foreach (var operation in t.FontVariationOperations)
+            {
+                switch (operation.Type)
+                {
+                    case FontVariationOperationType.ResetAll:
+                        ret.ResetFontVariations();
+                        break;
+                    case FontVariationOperationType.Set:
+                        ret.SetFontVariation(operation.Tag!, operation.Value);
+                        break;
+                    case FontVariationOperationType.Remove:
+                        ret.RemoveFontVariation(operation.Tag!);
+                        break;
+                    default:
+                        throw new ArgumentOutOfRangeException();
+                }
             }
             if (t.FontWeight.HasValue || t.FontWidth.HasValue || t.FontSlant.HasValue)
             {

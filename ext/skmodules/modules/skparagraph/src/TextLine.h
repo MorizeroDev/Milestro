@@ -220,10 +220,13 @@ private:
 
     struct TextBlobRecord {
         void paint(ParagraphPainter* painter, SkScalar x, SkScalar y);
+        void paintOutline(ParagraphPainter* painter, SkScalar x, SkScalar y);
 
         sk_sp<SkTextBlob> fBlob;
         SkPoint fOffset = SkPoint::Make(0.0f, 0.0f);
         ParagraphPainter::SkPaintOrID fPaint;
+        SkScalar fOutlineWidth = 0;
+        SkColor fOutlineColor = SK_ColorBLACK;
         SkRect fBounds = SkRect::MakeEmpty();
         bool fClippingNeeded = false;
         SkRect fClipRect = SkRect::MakeEmpty();

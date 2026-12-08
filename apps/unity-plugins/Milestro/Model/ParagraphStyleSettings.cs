@@ -27,6 +27,15 @@ namespace Milestro.Model
         [Min(0f)]
         private float m_paragraphSpacing;
 
+        [SerializeField]
+        private bool m_renderSoftHyphens = true;
+
+        [SerializeField]
+        private TextAutospace m_textAutospace = TextAutospace.NoAutospace;
+
+        [SerializeField]
+        private StrutStyleSettings m_strutStyle = new StrutStyleSettings();
+
         public TextAlign textAlign
         {
             get => m_textAlign;
@@ -82,6 +91,43 @@ namespace Milestro.Model
             {
                 var nextValue = float.IsFinite(value) && value > 0f ? value : 0f;
                 SetField(ref m_paragraphSpacing, nextValue);
+            }
+        }
+
+        /// <summary>
+        /// Draws a hyphen where a line breaks at a U+00AD soft hyphen (CSS <c>hyphens: manual</c>).
+        /// </summary>
+        public bool renderSoftHyphens
+        {
+            get => m_renderSoftHyphens;
+            set => SetField(ref m_renderSoftHyphens, value);
+        }
+
+        /// <summary>
+        /// CSS <c>text-autospace</c>: extra spacing between ideographs and Latin letters or digits.
+        /// </summary>
+        public TextAutospace textAutospace
+        {
+            get => m_textAutospace;
+            set => SetField(ref m_textAutospace, value);
+        }
+
+        /// <summary>
+        /// Minimum line box (strut) that locks the line height grid for mixed fonts and sizes.
+        /// </summary>
+        public StrutStyleSettings strutStyle
+        {
+            get => m_strutStyle ??= new StrutStyleSettings();
+            set
+            {
+                var next = value ?? new StrutStyleSettings();
+                if (m_strutStyle != null && m_strutStyle.ValueEquals(next))
+                {
+                    return;
+                }
+
+                m_strutStyle = next;
+                NotifyChanged();
             }
         }
 

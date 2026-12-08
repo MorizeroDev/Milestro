@@ -86,6 +86,53 @@ public :
                                       void* context,
                                       MilestroSkiaTextlayoutParagraphRectCallback callback) const;
 
+    /** One grapheme cluster; offsets are UTF-16 code units. */
+    struct GlyphInfoResult {
+        SkRect bounds = SkRect::MakeEmpty();
+        size_t startUtf16 = 0;
+        size_t endUtf16 = 0;
+        int32_t direction = 1;
+        bool isEllipsis = false;
+    };
+
+    /** Physical boxes (with text direction) covering [startUtf16, endUtf16). */
+    uint64_t forEachTextBoxInRange(size_t startUtf16,
+                                   size_t endUtf16,
+                                   int32_t heightStyle,
+                                   int32_t widthStyle,
+                                   void* context,
+                                   MilestroSkiaTextlayoutParagraphTextBoxCallback callback) const;
+
+    bool getGlyphInfoAtUtf16(size_t utf16, GlyphInfoResult& result) const;
+
+    /** Nearest grapheme cluster to a point; `exact` reports whether the point is inside its box. */
+    bool getClosestGlyphInfoAt(SkScalar x, SkScalar y, GlyphInfoResult& result, bool& exact) const;
+
+    bool getGlyphPositionAtCoordinate(SkScalar x, SkScalar y, int32_t& position, int32_t& affinity) const;
+
+    bool getWordBoundaryUtf16(size_t utf16, size_t& start, size_t& end) const;
+
+    /** Horizontal layouts only. */
+    size_t getLineCount() const;
+
+    struct LineMetricsResult {
+        size_t startUtf16 = 0;
+        size_t endUtf16 = 0;
+        size_t endExcludingWhitespaceUtf16 = 0;
+        size_t endIncludingNewlineUtf16 = 0;
+        bool hardBreak = false;
+        SkScalar left = 0;
+        SkScalar baseline = 0;
+        SkScalar ascent = 0;
+        SkScalar descent = 0;
+        SkScalar width = 0;
+        SkScalar height = 0;
+    };
+
+    bool getLineMetricsAt(size_t lineIndex, LineMetricsResult& result) const;
+
+    int32_t getLineNumberAtUtf16(size_t utf16) const;
+
     uint64_t splitGlyph(SkScalar x, SkScalar y, void* context,
                                  MilestroSkiaTextlayoutParagraphSplitGlyphCallback callback = nullptr);
 

@@ -112,7 +112,7 @@ namespace Milestro.Experimental.Components
             var handle = GCHandle.Alloc(this);
             var pThis = GCHandle.ToIntPtr(handle);
             firstGlyphFlags = true;
-            Paragraph.SplitGlypl(pThis, Vector2.zero, SplitGlyphCallback.SkiaTextlayoutParagraphSplitGlyphCallback);
+            Paragraph.SplitGlyph(pThis, Vector2.zero, SplitGlyphCallback.SkiaTextlayoutParagraphSplitGlyphCallback);
             handle.Free();
         }
 

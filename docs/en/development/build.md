@@ -67,7 +67,12 @@ On Windows, run this from a Visual Studio x64 developer environment with
 [Windows workflow](../../../.github/workflows/build-windows.yml) is the reference
 configuration.
 
-Linux release binaries are built directly on Ubuntu 24.04 with LLVM 23.
+Linux release binaries are built directly on Ubuntu 24.04 with LLVM 23, with the
+desktop OpenGL (`MILESTRO_ENABLE_DESKTOP_OPENGL_RENDER`) and Vulkan
+(`MILESTRO_ENABLE_DESKTOP_VULKAN_RENDER`) render backends enabled. System fonts
+are discovered through Fontconfig (`libfontconfig1-dev`) and fall back to scanning
+`/usr/share/fonts`, `/usr/local/share/fonts`, `~/.local/share/fonts`, and
+`~/.fonts` when Fontconfig is unavailable.
 The build environment provides glibc 2.39; compatibility with glibc 2.35 is
 not guaranteed. CI checks the resulting shared library's ELF version requirements
 and emits an error annotation if they exceed the glibc 2.35 compatibility target,

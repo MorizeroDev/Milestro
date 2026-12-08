@@ -31,6 +31,27 @@ namespace Milestro.RichTextParser
         internal int Value { get; }
     }
 
+    internal enum FontVariationOperationType
+    {
+        ResetAll,
+        Set,
+        Remove,
+    }
+
+    internal readonly struct FontVariationOperation
+    {
+        internal FontVariationOperation(FontVariationOperationType type, string? tag = null, float value = 0f)
+        {
+            Type = type;
+            Tag = tag;
+            Value = value;
+        }
+
+        internal FontVariationOperationType Type { get; }
+        internal string? Tag { get; }
+        internal float Value { get; }
+    }
+
     /// <summary>
     /// Tracks the inline text style overrides collected while walking rich text markup.
     /// </summary>
@@ -54,6 +75,42 @@ namespace Milestro.RichTextParser
         /// Whether line-through decoration should be added to the inherited decoration flags.
         /// </summary>
         public bool Strikethrough { get; set; } = false;
+
+        /// <summary>
+        /// Whether overline decoration should be added to the inherited decoration flags.
+        /// </summary>
+        public bool Overline { get; set; } = false;
+
+        /// <summary>
+        /// Optional decoration line style override (CSS <c>text-decoration-style</c>).
+        /// </summary>
+        public TextDecorationStyle? DecorationStyle { get; set; } = null;
+
+        /// <summary>
+        /// Optional decoration line color override (CSS <c>text-decoration-color</c>).
+        /// </summary>
+        public Color? DecorationColor { get; set; } = null;
+
+        /// <summary>
+        /// Optional decoration thickness multiplier (CSS <c>text-decoration-thickness</c>).
+        /// </summary>
+        public float? DecorationThickness { get; set; } = null;
+
+        /// <summary>
+        /// Optional outline color override (CSS <c>-webkit-text-stroke</c>).
+        /// </summary>
+        public Color? OutlineColor { get; set; } = null;
+
+        /// <summary>
+        /// Optional outline width override in paragraph text units; 0 removes an inherited outline.
+        /// </summary>
+        public float? OutlineWidth { get; set; } = null;
+
+        /// <summary>
+        /// Optional shadow list override (CSS <c>text-shadow</c>). An empty list removes inherited shadows;
+        /// null inherits them.
+        /// </summary>
+        public List<TextShadowDescription>? Shadows { get; set; } = null;
 
         /// <summary>
         /// Computed CSS <c>text-combine-upright</c> value. <c>true</c> means the text
@@ -191,6 +248,8 @@ namespace Milestro.RichTextParser
 
         internal List<FontFeatureOperation> FontFeatureOperations { get; } = new List<FontFeatureOperation>();
 
+        internal List<FontVariationOperation> FontVariationOperations { get; } = new List<FontVariationOperation>();
+
         /// <summary>
         /// Creates an inherited snapshot for a rich text element so its attributes can be
         /// applied without mutating the parent or sibling segment state.
@@ -202,6 +261,13 @@ namespace Milestro.RichTextParser
 
             ret.Underline = Underline;
             ret.Strikethrough = Strikethrough;
+            ret.Overline = Overline;
+            ret.DecorationStyle = DecorationStyle;
+            ret.DecorationColor = DecorationColor;
+            ret.DecorationThickness = DecorationThickness;
+            ret.OutlineColor = OutlineColor;
+            ret.OutlineWidth = OutlineWidth;
+            ret.Shadows = Shadows == null ? null : new List<TextShadowDescription>(Shadows);
             ret.TextCombineUprightAll = TextCombineUprightAll;
             ret.TextCombineUprightSizing = TextCombineUprightSizing;
             ret.TextOrientation = TextOrientation;
@@ -225,6 +291,7 @@ namespace Milestro.RichTextParser
             ret.BaselineShiftEm = BaselineShiftEm;
             ret.Locale = Locale;
             ret.FontFeatureOperations.AddRange(FontFeatureOperations);
+            ret.FontVariationOperations.AddRange(FontVariationOperations);
 
             return ret;
         }

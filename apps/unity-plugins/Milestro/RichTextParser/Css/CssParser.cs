@@ -20,6 +20,7 @@ namespace Milestro.RichTextParser.Css
         {
             FontFeatureOperation? kerningOperation = null;
             List<FontFeatureOperation>? featureOperations = null;
+            List<FontVariationOperation>? variationOperations = null;
             bool? textCombineUpright = null;
             TateChuYokoSizing? tateChuYokoSizing = null;
             VerticalTextOrientation? textOrientation = null;
@@ -44,6 +45,21 @@ namespace Milestro.RichTextParser.Css
                 else if (declaration.Property.Equals("font-feature-settings", StringComparison.OrdinalIgnoreCase))
                 {
                     if (TryParseFeatureSettings(declaration.Value, out var operations)) featureOperations = operations;
+                }
+                else if (declaration.Property.Equals("font-variation-settings", StringComparison.OrdinalIgnoreCase))
+                {
+                    if (TryParseVariationSettings(declaration.Value, out var operations))
+                    {
+                        variationOperations = operations;
+                    }
+                    else
+                    {
+                        issues?.Add($"font-variation-settings={declaration.Value} ignored");
+                    }
+                }
+                else if (TextEffectCssParser.TryApply(textStyle, paragraphStyle, declaration.Property,
+                             declaration.Value, issues))
+                {
                 }
                 else if (declaration.Property.Equals("text-combine-upright", StringComparison.OrdinalIgnoreCase))
                 {
@@ -129,6 +145,7 @@ namespace Milestro.RichTextParser.Css
 
             if (kerningOperation.HasValue) textStyle.FontFeatureOperations.Add(kerningOperation.Value);
             if (featureOperations != null) textStyle.FontFeatureOperations.AddRange(featureOperations);
+            if (variationOperations != null) textStyle.FontVariationOperations.AddRange(variationOperations);
             if (textCombineUpright.HasValue) textStyle.TextCombineUprightAll = textCombineUpright.Value;
             if (tateChuYokoSizing.HasValue)
                 textStyle.TextCombineUprightSizing = tateChuYokoSizing.Value;
@@ -144,6 +161,53 @@ namespace Milestro.RichTextParser.Css
                 paragraphStyle.TextIndentFontSize = textStyle.FontSize;
                 paragraphStyle.TextIndentFontSizeScale = textStyle.FontSizeScale ?? 1f;
             }
+        }
+
+        private static bool TryParseVariationSettings(CssSlice value, out List<FontVariationOperation> operations)
+        {
+            operations = new List<FontVariationOperation>();
+            if (value.Equals("normal", StringComparison.OrdinalIgnoreCase))
+            {
+                operations.Add(new FontVariationOperation(FontVariationOperationType.ResetAll));
+                return true;
+            }
+
+            var settingsText = value.ToString().Trim();
+            if (settingsText.EndsWith(",", StringComparison.Ordinal) || settingsText.Contains(",,"))
+            {
+                return false;
+            }
+
+            foreach (var item in TextEffectCssParser.SplitTopLevel(value.ToString(), ','))
+            {
+                var text = item.Trim();
+                if (text.Length < 7 || (text[0] != '\'' && text[0] != '"'))
+                {
+                    operations.Clear();
+                    return false;
+                }
+
+                var closing = text.IndexOf(text[0], 1);
+                if (closing != 5)
+                {
+                    operations.Clear();
+                    return false;
+                }
+
+                var tag = text.Substring(1, 4);
+                var rawValue = text.Substring(closing + 1).Trim();
+                if (!FontVariationSetting.IsValidTag(tag) ||
+                    !float.TryParse(rawValue, NumberStyles.Float, CultureInfo.InvariantCulture, out var number) ||
+                    !float.IsFinite(number))
+                {
+                    operations.Clear();
+                    return false;
+                }
+
+                operations.Add(new FontVariationOperation(FontVariationOperationType.Set, tag, number));
+            }
+
+            return operations.Count > 0;
         }
 
         private static bool TryParseKerning(CssSlice value, out FontFeatureOperation operation)

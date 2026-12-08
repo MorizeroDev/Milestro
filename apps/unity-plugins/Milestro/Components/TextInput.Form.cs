@@ -20,6 +20,7 @@ namespace Milestro.Components
         [SerializeField] private UnityEvent<string> m_OnSubmit = new UnityEvent<string>();
         [NonSerialized] private TextInputValidateInput? m_onValidateInput;
         [NonSerialized] private TextInputValidateEdit? m_onValidateEdit;
+        [NonSerialized] private TextInputFormatter? m_inputFormatter;
         [NonSerialized] private bool submitRequested;
         [NonSerialized] private TextInputContentType appliedContentType;
 
@@ -107,6 +108,21 @@ namespace Milestro.Components
         {
             get => m_onValidateEdit;
             set => m_onValidateEdit = value;
+        }
+
+        /// <summary>
+        /// Optional formatter (input mask, thousands separators, ...) applied after every edit. Setting it
+        /// reformats the current text.
+        /// </summary>
+        public TextInputFormatter? inputFormatter
+        {
+            get => m_inputFormatter;
+            set
+            {
+                if (m_inputFormatter == value) return;
+                m_inputFormatter = value;
+                RevalidateFormText();
+            }
         }
 
         public bool submitOnEnter
@@ -201,10 +217,43 @@ namespace Milestro.Components
 
         private string NormalizeFormText(string value, bool applyCustomValidation = true)
         {
-            return TextInputValidation.FilterInsertion(string.Empty, 0, 0,
+            var filtered = TextInputValidation.FilterInsertion(string.Empty, 0, 0,
                 CanonicalizeTextForLineMode(value, m_lineMode), m_characterLimit,
                 m_characterValidation, applyCustomValidation ? m_onValidateInput : null,
                 m_lineMode, m_contentType == TextInputContentType.Pin);
+            return m_inputFormatter == null ? filtered : m_inputFormatter.Format(filtered, filtered.Length, out _);
+        }
+
+        /// <summary>Reformats the committed text after an edit and maps the caret (no-op while composing).</summary>
+        private void ApplyInputFormatter()
+        {
+            var editor = editableText;
+            if (m_inputFormatter == null || editor == null || compositionActive || editor.Selection.HasSelection)
+            {
+                return;
+            }
+
+            var text = editor.Text;
+            var caret = (int)editor.Cursor.Utf16Offset;
+            var formatted = m_inputFormatter.Format(text, caret, out var newCaret);
+            if (string.Equals(formatted, text, StringComparison.Ordinal))
+            {
+                return;
+            }
+
+            newCaret = Math.Max(0, Math.Min(newCaret, formatted.Length));
+            editor.SelectAll();
+            if (formatted.Length == 0)
+            {
+                editor.DeleteForward();
+            }
+            else
+            {
+                editor.InsertText(formatted);
+            }
+
+            var utf8Caret = (ulong)System.Text.Encoding.UTF8.GetByteCount(formatted.Substring(0, newCaret));
+            editor.SetCursorUtf8(utf8Caret);
         }
 
         private void RevalidateFormText()

@@ -220,12 +220,15 @@ namespace Milestro.Skia.TextLayout
             }
         }
 
-        internal bool HitTestRange(int startUtf16, int endUtf16, Vector2 position)
+        /// <summary>Returns true when <paramref name="position"/> lies inside a glyph box of the UTF-16 range.</summary>
+        public bool HitTestRange(int startUtf16, int endUtf16, Vector2 position)
         {
             if (startUtf16 < 0 || endUtf16 <= startUtf16)
             {
                 return false;
             }
+
+            ThrowIfDisposed();
 
             ExitCodeUtil.ThrowIfFailed(
                 BindingC.SkiaTextlayoutParagraphHitTestRange(NativePtr,
@@ -237,7 +240,8 @@ namespace Milestro.Skia.TextLayout
             return hit != 0;
         }
 
-        internal List<Rect> GetRectsForRange(int startUtf16, int endUtf16)
+        /// <summary>Tight paragraph-local rectangles covering the UTF-16 range, in visual order.</summary>
+        public List<Rect> GetRectsForRange(int startUtf16, int endUtf16)
         {
             var rects = new List<Rect>();
             if (startUtf16 < 0 || endUtf16 <= startUtf16)
@@ -259,7 +263,11 @@ namespace Milestro.Skia.TextLayout
             return rects;
         }
 
-        internal List<Rect> GetInlineRectsForRange(int startUtf16, int endUtf16)
+        /// <summary>
+        /// Like <see cref="GetRectsForRange(int, int)"/>, but vertical-rl paragraphs report the inline (full column
+        /// thickness) boxes used for hover and highlight painting.
+        /// </summary>
+        public List<Rect> GetInlineRectsForRange(int startUtf16, int endUtf16)
         {
             var rects = new List<Rect>();
             if (startUtf16 < 0 || endUtf16 <= startUtf16)
@@ -281,7 +289,8 @@ namespace Milestro.Skia.TextLayout
             return rects;
         }
 
-        internal bool TryGetPositionAtUtf16(int utf16, out Vector2 position)
+        /// <summary>Paragraph-local caret anchor (leading edge, top) for a UTF-16 offset.</summary>
+        public bool TryGetPositionAtUtf16(int utf16, out Vector2 position)
         {
             position = default;
             if (utf16 < 0)
@@ -302,6 +311,260 @@ namespace Milestro.Skia.TextLayout
 
             position = new Vector2(x, y);
             return true;
+        }
+
+        /// <summary>
+        /// Boxes of the range with text direction, honouring height/width styles. A logical range that crosses
+        /// LTR/RTL boundaries or line breaks yields several possibly non-adjacent boxes.
+        /// </summary>
+        public IReadOnlyList<ParagraphTextBox> GetTextBoxesForRange(int startUtf16,
+            int endUtf16,
+            RectHeightStyle heightStyle = RectHeightStyle.Tight,
+            RectWidthStyle widthStyle = RectWidthStyle.Tight)
+        {
+            ThrowIfDisposed();
+            var boxes = new List<ParagraphTextBox>();
+            if (startUtf16 < 0 || endUtf16 <= startUtf16)
+            {
+                return boxes;
+            }
+
+            MilestroCTypes.SkiaTextlayoutParagraphTextBoxCallback callback =
+                (_, left, top, right, bottom, direction) =>
+                {
+                    boxes.Add(new ParagraphTextBox(Rect.MinMaxRect(left, top, right, bottom),
+                        direction == 0 ? TextDirection.Rtl : TextDirection.Ltr));
+                    return 0;
+                };
+            ExitCodeUtil.ThrowIfFailed(BindingC.SkiaTextlayoutParagraphForEachTextBoxInRange(NativePtr,
+                (ulong)startUtf16,
+                (ulong)endUtf16,
+                (int)heightStyle,
+                (int)widthStyle,
+                IntPtr.Zero,
+                callback));
+            return boxes;
+        }
+
+        /// <summary>Grapheme cluster that contains the UTF-16 offset.</summary>
+        public bool TryGetGraphemeClusterAt(int utf16, out ParagraphGraphemeCluster cluster)
+        {
+            cluster = default;
+            if (utf16 < 0)
+            {
+                return false;
+            }
+
+            ThrowIfDisposed();
+            ExitCodeUtil.ThrowIfFailed(BindingC.SkiaTextlayoutParagraphGetGlyphInfoAtUtf16(NativePtr,
+                (ulong)utf16,
+                out var left,
+                out var top,
+                out var right,
+                out var bottom,
+                out var start,
+                out var end,
+                out var direction,
+                out var isEllipsis,
+                out var found));
+            if (found == 0)
+            {
+                return false;
+            }
+
+            cluster = CreateCluster(left, top, right, bottom, start, end, direction, isEllipsis);
+            return true;
+        }
+
+        /// <summary>
+        /// Enumerates grapheme clusters that overlap the UTF-16 range, in logical order. Clusters with no
+        /// geometry (for example zero-width controls) are skipped.
+        /// </summary>
+        public List<ParagraphGraphemeCluster> GetGraphemeClusters(int startUtf16, int endUtf16)
+        {
+            var clusters = new List<ParagraphGraphemeCluster>();
+            var offset = Math.Max(0, startUtf16);
+            while (offset < endUtf16)
+            {
+                if (TryGetGraphemeClusterAt(offset, out var cluster))
+                {
+                    clusters.Add(cluster);
+                    offset = Math.Max(cluster.EndUtf16, offset + 1);
+                }
+                else
+                {
+                    ++offset;
+                }
+            }
+
+            return clusters;
+        }
+
+        /// <summary>
+        /// Two-stage hit test: finds the grapheme cluster nearest to <paramref name="point"/> (paragraph-local) and
+        /// reports whether the point is inside it, plus the nearest caret offset. Fails only for empty paragraphs.
+        /// </summary>
+        public bool TryHitTestPoint(Vector2 point, out ParagraphHitTestResult result)
+        {
+            result = default;
+            if (!float.IsFinite(point.x) || !float.IsFinite(point.y))
+            {
+                return false;
+            }
+
+            ThrowIfDisposed();
+            ExitCodeUtil.ThrowIfFailed(BindingC.SkiaTextlayoutParagraphGetClosestGlyphInfoAt(NativePtr,
+                point.x,
+                point.y,
+                out var left,
+                out var top,
+                out var right,
+                out var bottom,
+                out var start,
+                out var end,
+                out var direction,
+                out var isEllipsis,
+                out var exact,
+                out var found));
+            if (found == 0)
+            {
+                return false;
+            }
+
+            ExitCodeUtil.ThrowIfFailed(BindingC.SkiaTextlayoutParagraphGetGlyphPositionAtCoordinate(NativePtr,
+                point.x,
+                point.y,
+                out var position,
+                out var affinity));
+            result = new ParagraphHitTestResult(exact != 0,
+                CreateCluster(left, top, right, bottom, start, end, direction, isEllipsis),
+                position,
+                affinity == 0 ? TextAffinity.Upstream : TextAffinity.Downstream);
+            return true;
+        }
+
+        /// <summary>Word range [start, end) containing the UTF-16 offset, using Unicode word boundaries.</summary>
+        public bool TryGetWordBoundary(int utf16, out int startUtf16, out int endUtf16)
+        {
+            startUtf16 = 0;
+            endUtf16 = 0;
+            if (utf16 < 0)
+            {
+                return false;
+            }
+
+            ThrowIfDisposed();
+            if (BindingC.SkiaTextlayoutParagraphGetWordBoundary(NativePtr, (ulong)utf16, out var start, out var end) < 0)
+            {
+                return false;
+            }
+
+            startUtf16 = (int)start;
+            endUtf16 = (int)end;
+            return true;
+        }
+
+        /// <summary>
+        /// Per-line metrics for horizontal text, or per-column metrics for vertical-rl text (column zero is the
+        /// rightmost). Unlike <see cref="LayoutMetrics"/> this works for both writing modes.
+        /// </summary>
+        public IReadOnlyList<ParagraphLineMetrics> GetLineMetrics()
+        {
+            ThrowIfDisposed();
+            if (IsVertical)
+            {
+                var columns = LayoutMetrics.Columns;
+                var verticalLines = new List<ParagraphLineMetrics>(columns.Count);
+                foreach (var column in columns)
+                {
+                    verticalLines.Add(new ParagraphLineMetrics((int)column.LineNumber,
+                        column.HardBreak,
+                        column.PhysicalBounds,
+                        column.PhysicalBaseline,
+                        0f,
+                        0f,
+                        (int)column.Utf16Start,
+                        (int)column.Utf16End,
+                        (int)column.Utf16EndExcludingWhitespace,
+                        (int)column.Utf16EndIncludingNewline));
+                }
+
+                return verticalLines;
+            }
+
+            ExitCodeUtil.ThrowIfFailed(BindingC.SkiaTextlayoutParagraphGetLineCount(NativePtr, out var count));
+            var lines = new List<ParagraphLineMetrics>((int)Math.Min(count, int.MaxValue));
+            for (ulong index = 0; index < count; ++index)
+            {
+                ExitCodeUtil.ThrowIfFailed(BindingC.SkiaTextlayoutParagraphGetLineMetricsAt(NativePtr,
+                    index,
+                    out var start,
+                    out var end,
+                    out var endExcludingWhitespace,
+                    out var endIncludingNewline,
+                    out var hardBreak,
+                    out var left,
+                    out var baseline,
+                    out var ascent,
+                    out var descent,
+                    out var width,
+                    out var height));
+                lines.Add(new ParagraphLineMetrics((int)index,
+                    hardBreak != 0,
+                    new Rect(left, baseline - ascent, width, height),
+                    baseline,
+                    ascent,
+                    descent,
+                    (int)start,
+                    (int)end,
+                    (int)endExcludingWhitespace,
+                    (int)endIncludingNewline));
+            }
+
+            return lines;
+        }
+
+        /// <summary>Line (or vertical column) index containing the UTF-16 offset, or -1.</summary>
+        public int GetLineNumberAtUtf16(int utf16)
+        {
+            if (utf16 < 0)
+            {
+                return -1;
+            }
+
+            ThrowIfDisposed();
+            if (IsVertical)
+            {
+                foreach (var column in LayoutMetrics.Columns)
+                {
+                    if ((ulong)utf16 >= column.Utf16Start && (ulong)utf16 < column.Utf16EndIncludingNewline)
+                    {
+                        return (int)column.LineNumber;
+                    }
+                }
+
+                return -1;
+            }
+
+            ExitCodeUtil.ThrowIfFailed(
+                BindingC.SkiaTextlayoutParagraphGetLineNumberAtUtf16(NativePtr, (ulong)utf16, out var line));
+            return line;
+        }
+
+        private static ParagraphGraphemeCluster CreateCluster(float left,
+            float top,
+            float right,
+            float bottom,
+            ulong start,
+            ulong end,
+            int direction,
+            int isEllipsis)
+        {
+            return new ParagraphGraphemeCluster(Rect.MinMaxRect(left, top, right, bottom),
+                (int)start,
+                (int)end,
+                direction == 0 ? TextDirection.Rtl : TextDirection.Ltr,
+                isEllipsis != 0);
         }
 
         public IReadOnlyList<Rect> GetRectsForPlaceholders()
@@ -331,13 +594,25 @@ namespace Milestro.Skia.TextLayout
             return GlyphLayoutSnapshot.TryCreate(this);
         }
 
-        public void SplitGlypl(IntPtr context, Vector2 position,
+        /// <summary>
+        /// Emits every glyph of a horizontal paragraph with its bounds and advance. Not supported for vertical-rl
+        /// paragraphs, which throw because the callback cannot describe rotated glyphs.
+        /// </summary>
+        public void SplitGlyph(IntPtr context, Vector2 position,
             MilestroCTypes.SkiaTextlayoutParagraphSplitGlyphCallback callback)
         {
+            ThrowIfDisposed();
             ExitCodeUtil.ThrowIfFailed(BindingC.SkiaTextlayoutParagraphSplitGlyph(NativePtr,
                 context,
                 position.x, position.y, callback
             ));
+        }
+
+        [Obsolete("Misspelled name; use SplitGlyph.")]
+        public void SplitGlypl(IntPtr context, Vector2 position,
+            MilestroCTypes.SkiaTextlayoutParagraphSplitGlyphCallback callback)
+        {
+            SplitGlyph(context, position, callback);
         }
 
         public unsafe void ToSDF(int sdfWidth,

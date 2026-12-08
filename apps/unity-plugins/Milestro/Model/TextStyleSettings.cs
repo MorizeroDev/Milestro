@@ -50,6 +50,39 @@ namespace Milestro.Model
         [SerializeField]
         private string m_locale = "zh-Hans";
 
+        [SerializeField]
+        private Color m_outlineColor = Color.black;
+
+        [SerializeField]
+        [Min(0f)]
+        private float m_outlineWidth;
+
+        [SerializeField]
+        private Color m_glowColor = new Color(1f, 1f, 1f, 0.75f);
+
+        [SerializeField]
+        [Min(0f)]
+        private float m_glowRadius;
+
+        [SerializeField]
+        private List<FontVariationSetting> m_fontVariations = new List<FontVariationSetting>();
+
+        [NonSerialized]
+        private ReadOnlyCollection<FontVariationSetting>? m_fontVariationsView;
+
+        [SerializeField]
+        private TextDecoration m_decoration = TextDecoration.NoDecoration;
+
+        [SerializeField]
+        private TextDecorationStyle m_decorationStyle = TextDecorationStyle.Solid;
+
+        [SerializeField]
+        private Color m_decorationColor = new Color(0f, 0f, 0f, 0f);
+
+        [SerializeField]
+        [Min(0f)]
+        private float m_decorationThickness = 1f;
+
         public IList<string> fontFamilies
         {
             get => m_fontFamiliesView ??= new FontFamilyList(this, FontFamilies);
@@ -134,6 +167,87 @@ namespace Milestro.Model
                 m_locale = nextValue;
                 NotifyChanged();
             }
+        }
+
+        /// <summary>
+        /// Color of the text outline (stroke drawn behind the glyph fill).
+        /// </summary>
+        public Color outlineColor
+        {
+            get => m_outlineColor;
+            set => SetField(ref m_outlineColor, value);
+        }
+
+        /// <summary>
+        /// Visible outward width of the outline in text units. 0 disables the outline.
+        /// </summary>
+        public float outlineWidth
+        {
+            get => m_outlineWidth;
+            set => SetField(ref m_outlineWidth, float.IsFinite(value) && value > 0f ? value : 0f);
+        }
+
+        public Color glowColor
+        {
+            get => m_glowColor;
+            set => SetField(ref m_glowColor, value);
+        }
+
+        /// <summary>
+        /// Blur sigma of a zero-offset glow drawn behind the text. 0 disables the glow.
+        /// </summary>
+        public float glowRadius
+        {
+            get => m_glowRadius;
+            set => SetField(ref m_glowRadius, float.IsFinite(value) && value > 0f ? value : 0f);
+        }
+
+        /// <summary>
+        /// OpenType variable-font axes applied on top of weight/width/slant, equivalent to CSS
+        /// <c>font-variation-settings</c>. Any four-character axis tag is accepted.
+        /// </summary>
+        public IReadOnlyList<FontVariationSetting> fontVariations
+        {
+            get => m_fontVariationsView ??=
+                (m_fontVariations ??= new List<FontVariationSetting>()).AsReadOnly();
+            set
+            {
+                m_fontVariations = value == null
+                    ? new List<FontVariationSetting>()
+                    : new List<FontVariationSetting>(value);
+                m_fontVariationsView = null;
+                NotifyChanged();
+            }
+        }
+
+        public TextDecoration decoration
+        {
+            get => m_decoration;
+            set => SetField(ref m_decoration, value);
+        }
+
+        public TextDecorationStyle decorationStyle
+        {
+            get => m_decorationStyle;
+            set => SetField(ref m_decorationStyle, value);
+        }
+
+        /// <summary>
+        /// Decoration line color. A fully transparent color (default) follows the text color.
+        /// </summary>
+        public Color decorationColor
+        {
+            get => m_decorationColor;
+            set => SetField(ref m_decorationColor, value);
+        }
+
+        /// <summary>
+        /// Thickness multiplier applied to the font's default decoration thickness.
+        /// </summary>
+        public float decorationThickness
+        {
+            get => m_decorationThickness;
+            set => SetField(ref m_decorationThickness, float.IsFinite(value) && value > 0f ? value : 1f);
         }
 
         private void SetField<T>(ref T field, T value)

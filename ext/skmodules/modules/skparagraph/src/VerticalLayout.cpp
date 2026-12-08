@@ -3061,6 +3061,21 @@ void ParagraphImpl::paintVertical(ParagraphPainter* painter, SkScalar x, SkScala
         }
     }
     for (const auto& glyph: glyphPaints) {
+        if (glyph.style == nullptr || !glyph.style->hasOutline()) {
+            continue;
+        }
+        SkPaint outline;
+        outline.setAntiAlias(true);
+        outline.setStyle(SkPaint::kStroke_Style);
+        outline.setStrokeJoin(SkPaint::kRound_Join);
+        outline.setStrokeCap(SkPaint::kRound_Cap);
+        outline.setStrokeWidth(glyph.style->getOutlineWidth() * 2);
+        outline.setColor(glyph.style->getOutlineColor());
+        drawGlyph(glyph, SkPoint::Make(0, 0), [&](SkScalar originX, SkScalar originY) {
+            painter->drawTextBlob(glyph.blob, originX, originY, outline);
+        });
+    }
+    for (const auto& glyph: glyphPaints) {
         drawGlyph(glyph, SkPoint::Make(0, 0), [&](SkScalar originX, SkScalar originY) {
             painter->drawTextBlob(glyph.blob, originX, originY, PaintForStyle(*glyph.style));
         });
