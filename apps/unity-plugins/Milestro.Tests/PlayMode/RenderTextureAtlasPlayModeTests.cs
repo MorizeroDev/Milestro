@@ -55,9 +55,14 @@ namespace Milestro.Tests
             Assert.That(first.Texture, Is.SameAs(second.Texture));
             Assert.That(first.DisplayUvRect, Is.Not.EqualTo(second.DisplayUvRect));
             var submissions = RenderTextureAtlas.SubmissionCount;
-            Assert.That(first.TrySubmit(Draw(red)), Is.True);
+            Assert.That(first.TrySubmit(Draw(blue), out var firstReplacedInitial), Is.True);
+            Assert.That(firstReplacedInitial, Is.False);
+            Assert.That(first.HasPresentableOutput, Is.True);
+            Assert.That(first.HasCompletedOutput, Is.False);
             Assert.That(second.TrySubmit(Draw(blue)), Is.True);
-            Assert.That(first.TrySubmit(Draw(blue)), Is.False);
+            Assert.That(first.TrySubmit(Draw(red), out var firstReplacedPending), Is.True,
+                "Same-frame un-flushed overwrite on the same lease must succeed in-place.");
+            Assert.That(firstReplacedPending, Is.True);
             RenderTextureAtlas.Flush();
             Assert.That(RenderTextureAtlas.SubmissionCount - submissions, Is.EqualTo(1));
             yield return WaitForOutput(first, second);
@@ -250,6 +255,91 @@ namespace Milestro.Tests
         private sealed class ThrowingDisposalProbe : System.IDisposable
         {
             public void Dispose() => throw new System.InvalidOperationException("expected disposal failure");
+        }
+
+        [UnityTest]
+        public IEnumerator MultiInFlightBatchesDoNotBlockOrClearEarlierBatchRegions()
+        {
+            using var first = new ManagedRenderTextureSurface();
+            using var second = new ManagedRenderTextureSurface();
+            using var third = new ManagedRenderTextureSurface();
+            using var red = MakeImage(Color.red);
+            using var blue = MakeImage(Color.blue);
+            using var green = MakeImage(Color.green);
+            Assert.That(first.EnsureExact(new Vector2Int(12, 12), ColorSpace.Gamma, out _), Is.True);
+            Assert.That(second.EnsureExact(new Vector2Int(12, 12), ColorSpace.Gamma, out _), Is.True);
+            Assert.That(third.EnsureExact(new Vector2Int(12, 12), ColorSpace.Gamma, out _), Is.True);
+            Assert.That(first.Texture, Is.SameAs(second.Texture));
+            Assert.That(first.Texture, Is.SameAs(third.Texture));
+
+            var submissions = RenderTextureAtlas.SubmissionCount;
+            // Batch 1 (initial page clear batch): draw first=red, third=red and flush immediately.
+            Assert.That(first.TrySubmit(Draw(red)), Is.True);
+            Assert.That(third.TrySubmit(Draw(red)), Is.True);
+            RenderTextureAtlas.Flush();
+            Assert.That(RenderTextureAtlas.SubmissionCount - submissions, Is.EqualTo(1));
+
+            // Batch 2 while Batch 1 is still in flight: draw second=blue AND update third=green without waiting!
+            Assert.That(second.TrySubmit(Draw(blue), out var secondReplaced), Is.True);
+            Assert.That(secondReplaced, Is.False);
+            Assert.That(third.TrySubmit(Draw(green), out var thirdReplaced), Is.True);
+            Assert.That(thirdReplaced, Is.False);
+            RenderTextureAtlas.Flush();
+            Assert.That(RenderTextureAtlas.SubmissionCount - submissions, Is.EqualTo(2));
+
+            yield return WaitForOutput(first, second, third);
+            AssertSolid(first, Color.red);
+            AssertSolid(second, Color.blue);
+            AssertSolid(third, Color.green);
+        }
+
+        [UnityTest]
+        public IEnumerator ReleasedAtlasAndStandaloneRenderTexturesNotifyLossAndRecover()
+        {
+            using var atlas = new ManagedRenderTextureSurface();
+            using var standalone = new ManagedRenderTextureSurface { AllowAtlas = false };
+            using var red = MakeImage(Color.red);
+            using var blue = MakeImage(Color.blue);
+
+            Assert.That(atlas.EnsureExact(new Vector2Int(12, 12), ColorSpace.Gamma, out _), Is.True);
+            Assert.That(standalone.EnsureExact(new Vector2Int(12, 12), ColorSpace.Gamma, out _), Is.True);
+            Assert.That(atlas.TrySubmit(Draw(red)), Is.True);
+            Assert.That(standalone.TrySubmit(Draw(blue)), Is.True);
+            RenderTextureAtlas.Flush();
+            yield return WaitForOutput(atlas, standalone);
+            AssertSolid(atlas, Color.red);
+            AssertSolid(standalone, Color.blue);
+
+            if (!(atlas.Texture is RenderTexture atlasRt) || !(standalone.Texture is RenderTexture standaloneRt))
+            {
+                yield break;
+            }
+
+            var atlasLost = 0;
+            var standaloneLost = 0;
+            atlas.SurfaceLost += () => ++atlasLost;
+            standalone.SurfaceLost += () => ++standaloneLost;
+
+            atlasRt.Release();
+            standaloneRt.Release();
+            Assert.That(atlas.HasPresentableOutput, Is.False);
+            Assert.That(standalone.HasPresentableOutput, Is.False);
+
+            RenderTextureAtlas.Flush();
+            Assert.That(atlasLost, Is.EqualTo(1));
+            Assert.That(standaloneLost, Is.EqualTo(1));
+
+            Assert.That(atlas.EnsureExact(new Vector2Int(12, 12), ColorSpace.Gamma, out var atlasChanged), Is.True);
+            Assert.That(atlasChanged, Is.True);
+            Assert.That(standalone.EnsureExact(new Vector2Int(12, 12), ColorSpace.Gamma, out var standaloneChanged),
+                Is.True);
+            Assert.That(standaloneChanged, Is.True);
+            Assert.That(atlas.TrySubmit(Draw(blue)), Is.True);
+            Assert.That(standalone.TrySubmit(Draw(red)), Is.True);
+            RenderTextureAtlas.Flush();
+            yield return WaitForOutput(atlas, standalone);
+            AssertSolid(atlas, Color.blue);
+            AssertSolid(standalone, Color.red);
         }
 
         [UnityTest]

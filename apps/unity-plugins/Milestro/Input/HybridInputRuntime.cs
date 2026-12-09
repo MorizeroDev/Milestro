@@ -9,6 +9,7 @@ namespace Milestro.Input
     {
         private static readonly HybridInputDispatcher Dispatcher = new HybridInputDispatcher();
         private static bool playerLoopInstalled;
+        private static bool? applicationFocusOverrideForTests;
 
         public static HybridInputDiagnostics Diagnostics => Dispatcher.Diagnostics.WithInputSystemPackageStatus(
             HybridInputSystemCompatibility.PackageStatus);
@@ -55,10 +56,18 @@ namespace Milestro.Input
             Dispatcher.NotifySubmit(sink, value);
         }
 
+        internal static bool? ApplicationFocusOverrideForTests => applicationFocusOverrideForTests;
+
+        internal static void SetApplicationFocusOverrideForTests(bool? applicationFocused)
+        {
+            applicationFocusOverrideForTests = applicationFocused;
+        }
+
         internal static void ResetAndInitialize()
         {
             HybridInputPlayerLoop.Uninstall();
             playerLoopInstalled = false;
+            applicationFocusOverrideForTests = null;
             Dispatcher.Reset();
             HybridInputSystemCompatibility.ResetRuntimeReport();
 #if ENABLE_LEGACY_INPUT_MANAGER
@@ -69,6 +78,7 @@ namespace Milestro.Input
 
         internal static void ResetState()
         {
+            applicationFocusOverrideForTests = null;
             Dispatcher.Reset();
         }
 
@@ -95,7 +105,7 @@ namespace Milestro.Input
 
             return new HybridInputEnvironment(activeModule,
                 CountActiveEventSystems(),
-                Application.isFocused);
+                applicationFocusOverrideForTests ?? Application.isFocused);
         }
 
         private static int CountActiveEventSystems()

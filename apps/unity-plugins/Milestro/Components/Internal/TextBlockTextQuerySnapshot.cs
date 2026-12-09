@@ -53,26 +53,45 @@ namespace Milestro.Components.Internal
         internal bool TryFindBlock(int utf16, out int blockIndex)
         {
             blockIndex = -1;
-            if (utf16 < 0 || BlockCount == 0)
+            var count = BlockCount;
+            if (utf16 < 0 || count == 0)
             {
                 return false;
             }
 
-            for (var index = 0; index < BlockCount; ++index)
+            var lastEnd = BlockStartsUtf16[count - 1] + BlockLengthsUtf16[count - 1];
+            if (utf16 > lastEnd)
             {
-                var end = BlockStartsUtf16[index] + BlockLengthsUtf16[index];
-                if (utf16 < end || index == BlockCount - 1 && utf16 <= end)
-                {
-                    if (utf16 >= BlockStartsUtf16[index])
-                    {
-                        blockIndex = index;
-                        return true;
-                    }
+                return false;
+            }
 
-                    // The offset falls in a separator between blocks: attach it to the following block.
-                    blockIndex = index;
-                    return true;
+            // Binary-search first index where end > utf16 (ends are non-decreasing in document order).
+            var low = 0;
+            var high = count;
+            while (low < high)
+            {
+                var mid = low + ((high - low) >> 1);
+                var end = BlockStartsUtf16[mid] + BlockLengthsUtf16[mid];
+                if (end <= utf16)
+                {
+                    low = mid + 1;
                 }
+                else
+                {
+                    high = mid;
+                }
+            }
+
+            if (low < count)
+            {
+                blockIndex = low;
+                return true;
+            }
+
+            if (utf16 == lastEnd)
+            {
+                blockIndex = count - 1;
+                return true;
             }
 
             return false;

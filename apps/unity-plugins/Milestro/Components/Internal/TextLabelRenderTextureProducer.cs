@@ -67,6 +67,10 @@ namespace Milestro.Components.Internal
         [NonSerialized] private bool m_hasObservedRectSize;
         [NonSerialized] private Vector2 m_observedRectSize;
         [NonSerialized] private ColorSpace? m_colorSpaceOverride;
+        private const int MaxConsecutiveFailedRenderRetries = 3;
+        [NonSerialized] private int m_consecutiveFailedRenderRetries;
+        [NonSerialized] private ulong m_failedRetryDeviceEpoch;
+        [NonSerialized] private bool m_rebuildingResources;
 #if UNITY_EDITOR
         private const int MaxEditorSkippedRenderRetries = 2;
         [NonSerialized] private bool m_editorRebuildQueued;
@@ -444,6 +448,7 @@ namespace Milestro.Components.Internal
             rasterContextValid = false;
             canvasCache = null;
             canvasLookupAttempted = false;
+            ResetRenderRetryState();
             rectTransformCache = GetComponent<RectTransform>();
             CaptureObservedRectSize();
             canvasPresenter = GetComponent<Milestro.Components.TextLabel>();
@@ -528,16 +533,26 @@ namespace Milestro.Components.Internal
 
         private void Update()
         {
+            if (m_rebuildingResources)
+            {
+                return;
+            }
             if (IsGlyphMeshActiveOrEnabled)
             {
                 var presenter = CanvasPresenterComponent();
                 var allowGlyphMesh = presenter != null && presenter.SupportsGlyphMesh;
                 rebuildRequested |= observedGlyphMeshAllowed != allowGlyphMesh;
             }
-            if (!rebuildRequested &&
-                renderTarget != null &&
-                !renderTarget.HasPendingWork &&
-                !RasterizationContextChanged())
+            var rasterChanged = RasterizationContextChanged();
+            if (rasterChanged)
+            {
+                ResetRenderRetryState();
+            }
+            if (IsFailedRetrySuppressed() ||
+                (!rebuildRequested &&
+                 renderTarget != null &&
+                 !renderTarget.HasPendingWork &&
+                 !rasterChanged))
             {
                 return;
             }
@@ -585,6 +600,7 @@ namespace Milestro.Components.Internal
             rasterContextValid = false;
             canvasCache = null;
             canvasLookupAttempted = false;
+            ResetRenderRetryState();
             if (!isActiveAndEnabled)
             {
                 return;
@@ -647,6 +663,7 @@ namespace Milestro.Components.Internal
             // This callback is commonly caused by ContentSizeFitter applying the current
             // preferred size. Invalidate rendering, but do not dirty layout from the
             // resulting RectTransform change or the fitter can request another pass.
+            ResetRenderRetryState();
             renderTarget?.MarkPropertiesChanged();
             RequestPreparation();
 #if UNITY_EDITOR
@@ -708,44 +725,92 @@ namespace Milestro.Components.Internal
                 throw new ArgumentOutOfRangeException(nameof(capacity));
             }
 
-            NormalizeSerializedValues();
-            var target = RenderTarget;
-            target.EnsureNoAllocCapacity(capacity);
-            var size = CurrentSize();
-            ResolveRasterization(out var useScreenSpaceRasterization, out var desiredRasterScale);
-            var rebuilt = target.Rebuild(size,
-                SurfaceColorSpace(),
-                CurrentSettings(),
-                useScreenSpaceRasterization,
-                desiredRasterScale,
-                this);
-            if (!rebuilt)
+            if (m_rebuildingResources)
             {
+                return;
+            }
+
+            m_rebuildingResources = true;
+            try
+            {
+                ResetRenderRetryState();
+                var previousVisualVersion = VisualVersion;
+                var previousTexture = OutputTexture;
+                var previousHasOutput = HasOutput;
+                NormalizeSerializedValues();
+                var target = RenderTarget;
+                target.EnsureNoAllocCapacity(capacity);
+                var size = CurrentSize();
+                ResolveRasterization(out var useScreenSpaceRasterization, out var desiredRasterScale);
+                var rebuilt = target.Rebuild(size,
+                    SurfaceColorSpace(),
+                    CurrentSettings(),
+                    useScreenSpaceRasterization,
+                    desiredRasterScale,
+                    this);
+                if (!rebuilt)
+                {
 #if UNITY_EDITOR
-                QueueEditorRebuild();
+                    QueueEditorRebuild();
 #endif
+                }
+
+                if (previousVisualVersion != VisualVersion ||
+                    previousTexture != OutputTexture ||
+                    previousHasOutput != HasOutput)
+                {
+                    NotifyOutputChanged();
+                }
+            }
+            finally
+            {
+                m_rebuildingResources = false;
             }
         }
 
         public void SetTextUtf8NoAlloc(byte[] buffer, int offset, int length)
         {
-            NormalizeSerializedValues();
-            var size = CurrentSize();
-            ResolveRasterization(out var useScreenSpaceRasterization, out var desiredRasterScale);
-            var rebuilt = RenderTarget.SetTextUtf8NoAlloc(size,
-                SurfaceColorSpace(),
-                CurrentSettings(),
-                useScreenSpaceRasterization,
-                desiredRasterScale,
-                this,
-                buffer,
-                offset,
-                length);
-            if (!rebuilt)
+            if (m_rebuildingResources)
             {
+                return;
+            }
+
+            m_rebuildingResources = true;
+            try
+            {
+                ResetRenderRetryState();
+                var previousVisualVersion = VisualVersion;
+                var previousTexture = OutputTexture;
+                var previousHasOutput = HasOutput;
+                NormalizeSerializedValues();
+                var size = CurrentSize();
+                ResolveRasterization(out var useScreenSpaceRasterization, out var desiredRasterScale);
+                var rebuilt = RenderTarget.SetTextUtf8NoAlloc(size,
+                    SurfaceColorSpace(),
+                    CurrentSettings(),
+                    useScreenSpaceRasterization,
+                    desiredRasterScale,
+                    this,
+                    buffer,
+                    offset,
+                    length);
+                if (!rebuilt)
+                {
 #if UNITY_EDITOR
-                QueueEditorRebuild();
+                    QueueEditorRebuild();
 #endif
+                }
+
+                if (previousVisualVersion != VisualVersion ||
+                    previousTexture != OutputTexture ||
+                    previousHasOutput != HasOutput)
+                {
+                    NotifyOutputChanged();
+                }
+            }
+            finally
+            {
+                m_rebuildingResources = false;
             }
         }
 
@@ -775,6 +840,24 @@ namespace Milestro.Components.Internal
 #endif
 
         private void RebuildResources()
+        {
+            if (m_rebuildingResources)
+            {
+                return;
+            }
+
+            m_rebuildingResources = true;
+            try
+            {
+                RebuildResourcesCore();
+            }
+            finally
+            {
+                m_rebuildingResources = false;
+            }
+        }
+
+        private void RebuildResourcesCore()
         {
             var presenter = IsGlyphMeshActiveOrEnabled ? CanvasPresenterComponent() : null;
             observedGlyphMeshAllowed = presenter != null && presenter.SupportsGlyphMesh;
@@ -975,6 +1058,7 @@ namespace Milestro.Components.Internal
                 {
                     renderTarget = new TextLabelRenderTarget();
                     renderTarget.RenderEventCompleted += OnRenderEventCompleted;
+                    renderTarget.SurfaceLost += OnSurfaceLost;
                 }
 
                 return renderTarget;
@@ -991,8 +1075,54 @@ namespace Milestro.Components.Internal
             }
 
             renderTarget.RenderEventCompleted -= OnRenderEventCompleted;
+            renderTarget.SurfaceLost -= OnSurfaceLost;
             renderTarget.Dispose();
             renderTarget = null;
+        }
+
+        private void ResetRenderRetryState()
+        {
+            m_consecutiveFailedRenderRetries = 0;
+#if UNITY_EDITOR
+            m_editorSkippedRenderRetries = 0;
+#endif
+        }
+
+        private bool IsFailedRetrySuppressed()
+        {
+            if (m_consecutiveFailedRenderRetries <= MaxConsecutiveFailedRenderRetries)
+            {
+                return false;
+            }
+
+            if (UnityAutoRenderTextureSurface.ReadCurrentDeviceEpoch() != m_failedRetryDeviceEpoch)
+            {
+                m_consecutiveFailedRenderRetries = 0;
+                return false;
+            }
+
+            return true;
+        }
+
+        private void OnSurfaceLost()
+        {
+            if (!this)
+            {
+                return;
+            }
+
+            ResetRenderRetryState();
+            rebuildRequested = true;
+            NotifyOutputChanged();
+            if (!isActiveAndEnabled)
+            {
+                return;
+            }
+
+            RequestPreparation();
+#if UNITY_EDITOR
+            QueueEditorRebuild();
+#endif
         }
 
         private void OnRenderEventCompleted(UnitySkiaRenderTextureSurface.RenderSubmissionStatus status)
@@ -1004,32 +1134,70 @@ namespace Milestro.Components.Internal
 
             if (status == UnitySkiaRenderTextureSurface.RenderSubmissionStatus.Drawn)
             {
+                ResetRenderRetryState();
+                if (!m_rebuildingResources)
+                {
+                    NotifyOutputChanged();
+                }
 #if UNITY_EDITOR
-                m_editorSkippedRenderRetries = 0;
+                if (!Application.isPlaying && isActiveAndEnabled)
+                {
+                    UnitySkiaRenderTextureSurface.QueueEditorViewRepaint();
+                }
 #endif
-                NotifyOutputChanged();
                 return;
             }
 
-#if UNITY_EDITOR
-            if (status == UnitySkiaRenderTextureSurface.RenderSubmissionStatus.Skipped &&
-                !Application.isPlaying &&
-                isActiveAndEnabled &&
-                m_editorSkippedRenderRetries < MaxEditorSkippedRenderRetries)
+            if (!HasOutput && !m_rebuildingResources)
             {
-                ++m_editorSkippedRenderRetries;
-                QueueEditorRebuild();
+                NotifyOutputChanged();
             }
+
+            if (!isActiveAndEnabled)
+            {
+                rebuildRequested = true;
+                return;
+            }
+
+            if (status == UnitySkiaRenderTextureSurface.RenderSubmissionStatus.Skipped)
+            {
+                rebuildRequested = true;
+                RequestPreparation();
+#if UNITY_EDITOR
+                if (!Application.isPlaying && m_editorSkippedRenderRetries < MaxEditorSkippedRenderRetries)
+                {
+                    ++m_editorSkippedRenderRetries;
+                    QueueEditorRebuild();
+                }
 #endif
+                return;
+            }
+
+            if (status == UnitySkiaRenderTextureSurface.RenderSubmissionStatus.Failed)
+            {
+                var currentEpoch = UnityAutoRenderTextureSurface.ReadCurrentDeviceEpoch();
+                if (m_consecutiveFailedRenderRetries > 0 && currentEpoch != m_failedRetryDeviceEpoch)
+                {
+                    m_consecutiveFailedRenderRetries = 0;
+                }
+                m_failedRetryDeviceEpoch = currentEpoch;
+                ++m_consecutiveFailedRenderRetries;
+                if (m_consecutiveFailedRenderRetries <= MaxConsecutiveFailedRenderRetries)
+                {
+                    rebuildRequested = true;
+                    RequestPreparation();
+#if UNITY_EDITOR
+                    QueueEditorRebuild();
+#endif
+                }
+            }
         }
 
         private void MarkPropertiesChanged()
         {
             fixedSizingValid = false;
             rebuildRequested = true;
-#if UNITY_EDITOR
-            m_editorSkippedRenderRetries = 0;
-#endif
+            ResetRenderRetryState();
             intrinsicMeasurement?.Dispose();
             intrinsicMeasurement = null;
             SetLayoutDirty();
@@ -1050,9 +1218,7 @@ namespace Milestro.Components.Internal
                 RenderTarget.Freshness.Request(Time.frameCount);
             }
             rebuildRequested = true;
-#if UNITY_EDITOR
-            m_editorSkippedRenderRetries = 0;
-#endif
+            ResetRenderRetryState();
             intrinsicMeasurement?.Dispose();
             intrinsicMeasurement = null;
             if (m_widthMode != TextWidthMode.Fixed ||
@@ -1074,9 +1240,7 @@ namespace Milestro.Components.Internal
         private void MarkPaintChanged()
         {
             rebuildRequested = true;
-#if UNITY_EDITOR
-            m_editorSkippedRenderRetries = 0;
-#endif
+            ResetRenderRetryState();
             renderTarget?.MarkPaintChanged();
             RequestPreparation();
 #if UNITY_EDITOR

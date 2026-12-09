@@ -55,6 +55,38 @@ IntPtr submission);
 
 
 
+        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroUnityRenderCreateDrain")]
+        internal static extern unsafe long UnityRenderCreateDrain(int graphicsBackend,
+int vulkanBackend,
+ulong batchToken,
+out IntPtr drain);
+
+
+
+        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroUnityRenderGetDrainState")]
+        internal static extern unsafe long UnityRenderGetDrainState(IntPtr drain,
+out int queuePopped,
+out int completed);
+
+
+
+        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroUnityRenderReleaseDrain")]
+        internal static extern unsafe long UnityRenderReleaseDrain(ref IntPtr drain);
+
+
+
+        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroUnityRenderCancelUnissuedDrain")]
+        internal static extern unsafe long UnityRenderCancelUnissuedDrain(ref IntPtr drain);
+
+
+
+        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroUnityRenderRecordDrawCommands")]
+        internal static extern unsafe long UnityRenderRecordDrawCommands(out IntPtr ret,
+IntPtr commands,
+int commandCount);
+
+
+
         [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroUnityRenderCreateVulkanTarget")]
         internal static extern unsafe long UnityRenderCreateVulkanTarget(IntPtr nativeTexture,
 int width,
@@ -498,6 +530,16 @@ out float advanceX);
 
         [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaReusableTextDrawSnapshotDestroy")]
         internal static extern unsafe long SkiaReusableTextDrawSnapshotDestroy(ref IntPtr ret);
+
+
+
+        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaPictureDrawSnapshotRetain")]
+        internal static extern unsafe long SkiaPictureDrawSnapshotRetain(IntPtr snapshot);
+
+
+
+        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaPictureDrawSnapshotDestroy")]
+        internal static extern unsafe long SkiaPictureDrawSnapshotDestroy(ref IntPtr ret);
 
 
 

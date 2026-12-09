@@ -1,129 +1,100 @@
+using System.Collections.Generic;
 using Milestro.Skia;
 
 namespace Milestro.Components.Internal
 {
     internal struct TextBlockLinkGeometryPublication
     {
+        private const int InlineTokenCapacity = 4;
+
         private long nextToken;
         private long generation;
-        private long pendingToken;
-        private bool pending;
-        private bool pendingHasGeometry;
-        private bool rebuildRequested;
-        private TextBlockLinkGeometrySnapshot pendingSnapshot;
-        private int ordinarySubmissionsPending;
-        private bool controlledSubmissionRequired;
+        private long latestSubmittedToken;
+        private long inFlightToken0;
+        private long inFlightToken1;
+        private long inFlightToken2;
+        private long inFlightToken3;
+        private int inlineHead;
+        private int inlineCount;
+        private Queue<long>? overflowTokens;
         private bool published;
         private TextBlockLinkGeometrySnapshot publishedSnapshot;
 
-        internal bool HasPending => pending;
-        internal bool RequiresControlledSubmission => controlledSubmissionRequired;
-        internal bool CanBeginControlledSubmission => !pending && ordinarySubmissionsPending == 0;
+        internal bool HasInFlight => InFlightCount > 0;
+        internal int InFlightCount => inlineCount + (overflowTokens?.Count ?? 0);
+        internal long LatestSubmittedToken => latestSubmittedToken;
 
-        internal void RequireControlledSubmission()
+        internal void PublishImmediate(TextBlockLinkGeometrySnapshot snapshot)
         {
-            controlledSubmissionRequired = true;
+            AdvanceGeneration();
+            publishedSnapshot = snapshot;
+            published = true;
         }
 
-        internal void TrackOrdinarySubmission()
-        {
-            if (controlledSubmissionRequired || pending)
-            {
-                throw new System.InvalidOperationException(
-                    "Ordinary TextBlock submissions cannot overlap controlled link publication.");
-            }
-
-            ++ordinarySubmissionsPending;
-        }
-
-        internal bool CompleteOrdinarySubmission()
-        {
-            if (ordinarySubmissionsPending <= 0)
-            {
-                return false;
-            }
-
-            --ordinarySubmissionsPending;
-            return true;
-        }
-
-        internal bool TryBegin(bool hasGeometry,
+        internal long Submit(bool hasGeometry,
             TextBlockLinkGeometrySnapshot snapshot,
-            out long token)
+            bool replaceLastInFlight = false)
         {
-            token = 0;
+            var token = NextToken();
+            latestSubmittedToken = token;
+            if (replaceLastInFlight && HasInFlight)
+            {
+                ReplaceTailToken(token);
+            }
+            else
+            {
+                EnqueueToken(token);
+            }
+
             if (hasGeometry)
             {
-                controlledSubmissionRequired = true;
+                PublishImmediate(snapshot);
             }
-            if (!CanBeginControlledSubmission)
-            {
-                return false;
-            }
-
-            token = NextToken();
-            pending = true;
-            pendingToken = token;
-            pendingHasGeometry = hasGeometry;
-            pendingSnapshot = hasGeometry ? snapshot : default;
-            rebuildRequested = false;
-            return true;
-        }
-
-        internal void RequestRebuild()
-        {
-            if (pending)
-            {
-                rebuildRequested = true;
-            }
-        }
-
-        internal bool Complete(long token,
-            UnitySkiaRenderTextureSurface.RenderSubmissionStatus status,
-            out bool needsRebuild)
-        {
-            needsRebuild = false;
-            if (!pending || token == 0 || token != pendingToken)
-            {
-                return false;
-            }
-
-            needsRebuild = rebuildRequested;
-            var completedWithGeometry = pendingHasGeometry;
-            var publish = status == UnitySkiaRenderTextureSurface.RenderSubmissionStatus.Drawn &&
-                          completedWithGeometry;
-            var snapshot = pendingSnapshot;
-            ClearPending();
-            if (publish)
-            {
-                AdvanceGeneration();
-                publishedSnapshot = snapshot;
-                published = true;
-            }
-            else if (status == UnitySkiaRenderTextureSurface.RenderSubmissionStatus.Drawn &&
-                     !completedWithGeometry)
+            else
             {
                 InvalidatePublished();
-                if (!needsRebuild)
-                {
-                    controlledSubmissionRequired = false;
-                }
             }
 
+            return token;
+        }
+
+        internal bool TryCompleteNext(UnitySkiaRenderTextureSurface.RenderSubmissionStatus status,
+            out long completedToken,
+            out bool isLatest)
+        {
+            _ = status;
+            if (!TryDequeueToken(out completedToken))
+            {
+                isLatest = false;
+                return false;
+            }
+
+            isLatest = completedToken != 0 && completedToken == latestSubmittedToken;
             return true;
         }
 
-        internal bool Cancel(long token, out bool needsRebuild)
+        internal bool TryComplete(long token,
+            UnitySkiaRenderTextureSurface.RenderSubmissionStatus status,
+            out bool isLatest)
         {
-            needsRebuild = false;
-            if (!pending || token == 0 || token != pendingToken)
+            _ = status;
+            isLatest = false;
+            if (token == 0 || !TryPeekHeadToken(out var headToken) || headToken != token)
             {
                 return false;
             }
 
-            needsRebuild = rebuildRequested;
-            ClearPending();
+            TryDequeueToken(out _);
+            isLatest = token == latestSubmittedToken;
             return true;
+        }
+
+        internal void ClearInFlight()
+        {
+            inlineHead = 0;
+            inlineCount = 0;
+            overflowTokens?.Clear();
+            latestSubmittedToken = 0;
         }
 
         internal void InvalidatePublished()
@@ -147,12 +118,6 @@ namespace Milestro.Components.Internal
 
         internal bool TryGetPresentation(out TextBlockLinkGeometrySnapshot snapshot)
         {
-            if (pending)
-            {
-                snapshot = pendingSnapshot;
-                return pendingHasGeometry;
-            }
-
             snapshot = publishedSnapshot;
             return published;
         }
@@ -160,9 +125,7 @@ namespace Milestro.Components.Internal
         internal void Reset()
         {
             InvalidatePublished();
-            ClearPending();
-            ordinarySubmissionsPending = 0;
-            controlledSubmissionRequired = false;
+            ClearInFlight();
         }
 
         private long NextToken()
@@ -191,13 +154,118 @@ namespace Milestro.Components.Internal
             }
         }
 
-        private void ClearPending()
+        private void EnqueueToken(long token)
         {
-            pending = false;
-            pendingToken = 0;
-            pendingHasGeometry = false;
-            pendingSnapshot = default;
-            rebuildRequested = false;
+            if (inlineCount < InlineTokenCapacity && (overflowTokens == null || overflowTokens.Count == 0))
+            {
+                var slot = (inlineHead + inlineCount) % InlineTokenCapacity;
+                WriteInlineToken(slot, token);
+                ++inlineCount;
+                return;
+            }
+
+            overflowTokens ??= new Queue<long>();
+            overflowTokens.Enqueue(token);
+        }
+
+        private void ReplaceTailToken(long token)
+        {
+            if (overflowTokens != null && overflowTokens.Count > 0)
+            {
+                var count = overflowTokens.Count;
+                for (var i = 0; i < count - 1; ++i)
+                {
+                    overflowTokens.Enqueue(overflowTokens.Dequeue());
+                }
+                overflowTokens.Dequeue();
+                overflowTokens.Enqueue(token);
+                return;
+            }
+
+            if (inlineCount > 0)
+            {
+                var tailSlot = (inlineHead + inlineCount - 1) % InlineTokenCapacity;
+                WriteInlineToken(tailSlot, token);
+            }
+        }
+
+        private bool TryPeekHeadToken(out long token)
+        {
+            if (inlineCount > 0)
+            {
+                token = ReadInlineToken(inlineHead);
+                return true;
+            }
+
+            if (overflowTokens != null && overflowTokens.Count > 0)
+            {
+                token = overflowTokens.Peek();
+                return true;
+            }
+
+            token = 0;
+            return false;
+        }
+
+        private bool TryDequeueToken(out long token)
+        {
+            if (inlineCount > 0)
+            {
+                token = ReadInlineToken(inlineHead);
+                inlineHead = (inlineHead + 1) % InlineTokenCapacity;
+                --inlineCount;
+                if (overflowTokens != null && overflowTokens.Count > 0)
+                {
+                    var next = overflowTokens.Dequeue();
+                    var tailSlot = (inlineHead + inlineCount) % InlineTokenCapacity;
+                    WriteInlineToken(tailSlot, next);
+                    ++inlineCount;
+                }
+                return true;
+            }
+
+            if (overflowTokens != null && overflowTokens.Count > 0)
+            {
+                token = overflowTokens.Dequeue();
+                return true;
+            }
+
+            token = 0;
+            return false;
+        }
+
+        private void WriteInlineToken(int slot, long token)
+        {
+            switch (slot)
+            {
+                case 0:
+                    inFlightToken0 = token;
+                    break;
+                case 1:
+                    inFlightToken1 = token;
+                    break;
+                case 2:
+                    inFlightToken2 = token;
+                    break;
+                default:
+                    inFlightToken3 = token;
+                    break;
+            }
+        }
+
+        private long ReadInlineToken(int slot)
+        {
+            switch (slot)
+            {
+                case 0:
+                    return inFlightToken0;
+                case 1:
+                    return inFlightToken1;
+                case 2:
+                    return inFlightToken2;
+                default:
+                    return inFlightToken3;
+            }
         }
     }
 }

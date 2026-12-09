@@ -128,13 +128,104 @@ namespace Milestro.RichTextParser
                 return GetPlainText(list[0]);
             }
 
+            var sortedPlaceholders = EnsureSortedPlaceholders();
+            var blocksSorted = AreBlocksSorted(list);
+            var placeholderCursor = 0;
             var builder = new StringBuilder();
-            for (var index = 0; index < list.Count; ++index)
+            for (var blockIndex = 0; blockIndex < list.Count; ++blockIndex)
             {
-                builder.Append(GetPlainText(list[index]));
+                var block = list[blockIndex];
+                if (!blocksSorted || sortedPlaceholders.Count == 0)
+                {
+                    if (sortedPlaceholders.Count == 0)
+                    {
+                        for (var segIndex = 0; segIndex < block.Segments.Count; ++segIndex)
+                        {
+                            builder.Append(block.Segments[segIndex].Content);
+                        }
+                    }
+                    else
+                    {
+                        builder.Append(GetPlainText(block));
+                    }
+                    continue;
+                }
+
+                var nextBlockStart = blockIndex + 1 < list.Count
+                    ? list[blockIndex + 1].StartUtf16
+                    : int.MaxValue;
+                ResolveBlockPlaceholderSlice(block,
+                    nextBlockStart,
+                    sortedPlaceholders,
+                    ref placeholderCursor,
+                    out var pStart,
+                    out var pEnd);
+                builder.Append(FormatBlockPlainText(block, sortedPlaceholders, pStart, pEnd));
             }
 
             return builder.ToString();
+        }
+
+        internal string PopulateBlockPlainTexts(List<string> destination)
+        {
+            destination.Clear();
+            var list = Blocks;
+            if (list.Count == 0)
+            {
+                return string.Empty;
+            }
+
+            if (destination.Capacity < list.Count)
+            {
+                destination.Capacity = list.Count;
+            }
+
+            var sortedPlaceholders = EnsureSortedPlaceholders();
+            var blocksSorted = AreBlocksSorted(list);
+            var placeholderCursor = 0;
+            var totalLength = 0;
+            for (var blockIndex = 0; blockIndex < list.Count; ++blockIndex)
+            {
+                var block = list[blockIndex];
+                string blockText;
+                if (sortedPlaceholders.Count == 0)
+                {
+                    blockText = FormatBlockPlainTextNoPlaceholders(block);
+                }
+                else if (blocksSorted)
+                {
+                    var nextBlockStart = blockIndex + 1 < list.Count
+                        ? list[blockIndex + 1].StartUtf16
+                        : int.MaxValue;
+                    ResolveBlockPlaceholderSlice(block,
+                        nextBlockStart,
+                        sortedPlaceholders,
+                        ref placeholderCursor,
+                        out var pStart,
+                        out var pEnd);
+                    blockText = FormatBlockPlainText(block, sortedPlaceholders, pStart, pEnd);
+                }
+                else
+                {
+                    blockText = GetPlainText(block);
+                }
+
+                destination.Add(blockText);
+                totalLength += blockText.Length;
+            }
+
+            if (destination.Count == 1)
+            {
+                return destination[0];
+            }
+
+            var fullBuilder = new StringBuilder(totalLength);
+            for (var index = 0; index < destination.Count; ++index)
+            {
+                fullBuilder.Append(destination[index]);
+            }
+
+            return fullBuilder.ToString();
         }
 
         public string GetPlainText(ParagraphBlock block)
@@ -144,26 +235,13 @@ namespace Milestro.RichTextParser
                 throw new ArgumentNullException(nameof(block));
             }
 
-            var text = new StringBuilder();
-            foreach (var segment in block.Segments)
+            if (placeholders.Count == 0)
             {
-                text.Append(segment.Content);
+                return FormatBlockPlainTextNoPlaceholders(block);
             }
 
-            if (placeholders.Count > 0)
-            {
-                var blockPlaceholders = GetSortedPlaceholdersForBlock(block);
-                for (var index = 0; index < blockPlaceholders.Count; ++index)
-                {
-                    var insertOffset = blockPlaceholders[index].StartUtf16 - block.StartUtf16;
-                    if (insertOffset >= 0 && insertOffset <= text.Length)
-                    {
-                        text.Insert(insertOffset, '\uFFFC');
-                    }
-                }
-            }
-
-            return text.ToString();
+            var blockPlaceholders = GetSortedPlaceholdersForBlock(block);
+            return FormatBlockPlainText(block, blockPlaceholders, 0, blockPlaceholders.Count);
         }
 
         public ParagraphStyleState ParagraphStyle { get; set; } = new ParagraphStyleState();
@@ -818,9 +896,194 @@ namespace Milestro.RichTextParser
             return ret;
         }
 
+        private static string FormatBlockPlainTextNoPlaceholders(ParagraphBlock block)
+        {
+            var segmentCount = block.Segments.Count;
+            if (segmentCount == 0)
+            {
+                return string.Empty;
+            }
+
+            if (segmentCount == 1)
+            {
+                return block.Segments[0].Content ?? string.Empty;
+            }
+
+            var text = new StringBuilder();
+            for (var segIndex = 0; segIndex < segmentCount; ++segIndex)
+            {
+                text.Append(block.Segments[segIndex].Content);
+            }
+
+            return text.ToString();
+        }
+
+        private static string FormatBlockPlainText(ParagraphBlock block,
+            IReadOnlyList<PlaceholderAnnotation> sortedPlaceholders,
+            int placeholderStart,
+            int placeholderEnd)
+        {
+            if (placeholderStart >= placeholderEnd)
+            {
+                return FormatBlockPlainTextNoPlaceholders(block);
+            }
+
+            var text = new StringBuilder();
+            for (var segIndex = 0; segIndex < block.Segments.Count; ++segIndex)
+            {
+                text.Append(block.Segments[segIndex].Content);
+            }
+
+            for (var index = placeholderStart; index < placeholderEnd; ++index)
+            {
+                var insertOffset = sortedPlaceholders[index].StartUtf16 - block.StartUtf16;
+                if (insertOffset >= 0 && insertOffset <= text.Length)
+                {
+                    text.Insert(insertOffset, '\uFFFC');
+                }
+            }
+
+            return text.ToString();
+        }
+
+        private static bool AreBlocksSorted(IReadOnlyList<ParagraphBlock> list)
+        {
+            for (var index = 1; index < list.Count; ++index)
+            {
+                if (list[index].StartUtf16 < list[index - 1].StartUtf16)
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        private IReadOnlyList<PlaceholderAnnotation> EnsureSortedPlaceholders()
+        {
+            if (placeholders.Count <= 1)
+            {
+                return placeholders;
+            }
+
+            for (var index = 1; index < placeholders.Count; ++index)
+            {
+                if (placeholders[index].StartUtf16 < placeholders[index - 1].StartUtf16)
+                {
+                    var copy = new (int Start, int Index, PlaceholderAnnotation Item)[placeholders.Count];
+                    for (var i = 0; i < placeholders.Count; ++i)
+                    {
+                        var item = placeholders[i];
+                        copy[i] = (item.StartUtf16, i, item);
+                    }
+
+                    Array.Sort(copy, (left, right) =>
+                    {
+                        var cmp = left.Start.CompareTo(right.Start);
+                        return cmp != 0 ? cmp : left.Index.CompareTo(right.Index);
+                    });
+
+                    var sorted = new PlaceholderAnnotation[placeholders.Count];
+                    for (var i = 0; i < copy.Length; ++i)
+                    {
+                        sorted[i] = copy[i].Item;
+                    }
+
+                    return sorted;
+                }
+            }
+
+            return placeholders;
+        }
+
+        private static void ResolveBlockPlaceholderSlice(ParagraphBlock block,
+            int nextBlockStart,
+            IReadOnlyList<PlaceholderAnnotation> sortedPlaceholders,
+            ref int cursor,
+            out int startIndex,
+            out int endIndex)
+        {
+            var blockStart = block.StartUtf16;
+            var blockEnd = block.EndUtf16;
+            if (blockEnd <= blockStart || sortedPlaceholders.Count == 0)
+            {
+                startIndex = 0;
+                endIndex = 0;
+                return;
+            }
+
+            while (cursor < sortedPlaceholders.Count && sortedPlaceholders[cursor].StartUtf16 < blockStart)
+            {
+                ++cursor;
+            }
+
+            startIndex = cursor;
+            endIndex = startIndex;
+            while (endIndex < sortedPlaceholders.Count && sortedPlaceholders[endIndex].StartUtf16 < blockEnd)
+            {
+                ++endIndex;
+            }
+
+            if (nextBlockStart >= blockEnd)
+            {
+                cursor = endIndex;
+            }
+            else
+            {
+                while (cursor < endIndex && sortedPlaceholders[cursor].StartUtf16 < nextBlockStart)
+                {
+                    ++cursor;
+                }
+            }
+        }
+
         private List<PlaceholderAnnotation> GetSortedPlaceholdersForBlock(ParagraphBlock block)
         {
             var result = new List<PlaceholderAnnotation>();
+            if (placeholders.Count == 0 || block.EndUtf16 <= block.StartUtf16)
+            {
+                return result;
+            }
+
+            var isSorted = true;
+            for (var index = 1; index < placeholders.Count; ++index)
+            {
+                if (placeholders[index].StartUtf16 < placeholders[index - 1].StartUtf16)
+                {
+                    isSorted = false;
+                    break;
+                }
+            }
+
+            if (isSorted)
+            {
+                var low = 0;
+                var high = placeholders.Count;
+                while (low < high)
+                {
+                    var mid = low + ((high - low) >> 1);
+                    if (placeholders[mid].StartUtf16 < block.StartUtf16)
+                    {
+                        low = mid + 1;
+                    }
+                    else
+                    {
+                        high = mid;
+                    }
+                }
+
+                for (var index = low; index < placeholders.Count && placeholders[index].StartUtf16 < block.EndUtf16; ++index)
+                {
+                    var placeholder = placeholders[index];
+                    if (block.ContainsRange(placeholder.StartUtf16, placeholder.EndUtf16))
+                    {
+                        result.Add(placeholder);
+                    }
+                }
+
+                return result;
+            }
+
             for (var index = 0; index < placeholders.Count; ++index)
             {
                 var placeholder = placeholders[index];

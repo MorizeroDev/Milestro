@@ -42,6 +42,8 @@ class TextDrawSnapshot;
 
 class ReusableTextDrawSnapshot;
 
+class PictureDrawSnapshot;
+
 class GlyphLayoutSnapshot;
 
 class Path;

@@ -59,7 +59,7 @@ namespace Milestro.Components.Internal
             }
 
             snapshot = new TextBlockTextQuerySnapshot(contentSnapshot.PlainText,
-                paragraphs.ToArray(),
+                cachedParagraphArray,
                 starts,
                 lengths,
                 offsets,

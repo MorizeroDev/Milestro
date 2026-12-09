@@ -265,55 +265,15 @@ namespace Milestro.Components
             out string href,
             out string id)
         {
+            if (snapshot.TryHitLink(normalizedViewportPoint, out var annotation))
+            {
+                href = annotation.Href;
+                id = annotation.Id;
+                return true;
+            }
+
             href = "";
             id = "";
-            if (!FloatUtil.IsFinite(normalizedViewportPoint.x) ||
-                !FloatUtil.IsFinite(normalizedViewportPoint.y) ||
-                normalizedViewportPoint.x < 0f ||
-                normalizedViewportPoint.x > 1f ||
-                normalizedViewportPoint.y < 0f ||
-                normalizedViewportPoint.y > 1f)
-            {
-                return false;
-            }
-
-            var outputPoint = new Vector2(
-                normalizedViewportPoint.x * snapshot.VisibleOutputSize.x,
-                normalizedViewportPoint.y * snapshot.VisibleOutputSize.y);
-            if (!snapshot.ClipRect.Contains(outputPoint))
-            {
-                return false;
-            }
-
-            var fitScale = snapshot.FitScale > 0f && float.IsFinite(snapshot.FitScale) ? snapshot.FitScale : 1f;
-            var paragraphPoint = (outputPoint - snapshot.PaintPosition) / fitScale;
-            foreach (var annotation in snapshot.Links)
-            {
-                if (!snapshot.TryGetGeometry(annotation.Occurrence, out var geometry))
-                {
-                    continue;
-                }
-
-                foreach (var blockRange in geometry.BlockRanges)
-                {
-                    if (blockRange.BlockIndex < 0 || blockRange.BlockIndex >= snapshot.Paragraphs.Count)
-                    {
-                        continue;
-                    }
-
-                    var blockPoint = paragraphPoint - blockRange.FrameOffset;
-                    if (snapshot.Paragraphs[blockRange.BlockIndex].HitTestRange(
-                            blockRange.StartUtf16,
-                            blockRange.EndUtf16,
-                            blockPoint))
-                    {
-                        href = annotation.Href;
-                        id = annotation.Id;
-                        return true;
-                    }
-                }
-            }
-
             return false;
         }
 

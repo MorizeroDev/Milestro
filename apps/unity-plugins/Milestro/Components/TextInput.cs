@@ -30,7 +30,8 @@ namespace Milestro.Components
         IScrollHandler,
         ISelectHandler,
         IDeselectHandler,
-        ITextScrollTarget
+        ITextScrollTarget,
+        ITextPreparationParticipant
     {
         private const char ReplacementCharacter = '\ufffd';
         private const float DefaultScrollWheelStepPixels = 48f;
@@ -183,6 +184,12 @@ namespace Milestro.Components
         [NonSerialized] private bool pointerSelecting;
         [NonSerialized] private bool keyboardScrollInterlockActive;
         [NonSerialized] private float keyboardScrollInterlockUntilTime = -1f;
+        private const int MaxConsecutiveFailedRenderRetries = 3;
+        [NonSerialized] private int m_consecutiveFailedRenderRetries;
+        [NonSerialized] private ulong m_failedRetryDeviceEpoch;
+        [NonSerialized] private bool m_retryPaintPending;
+        [NonSerialized] private bool m_rebuildingResources;
+        [NonSerialized] private int m_inFlightSubmissions;
 #if UNITY_EDITOR
         private const int MaxEditorSkippedRenderRetries = 2;
         [NonSerialized] private bool m_editorRebuildQueued;
@@ -605,6 +612,7 @@ namespace Milestro.Components
             styleDirty = true;
             layoutDirty = true;
             paintDirty = true;
+            ResetRenderRetryState();
             ResetBlink();
             RebuildResources();
             UpdatePlaceholder();
@@ -617,6 +625,7 @@ namespace Milestro.Components
         protected override void OnDisable()
         {
             base.OnDisable();
+            TextPreparationScheduler.Cancel(this);
             ReleaseInputFocus();
             inputRegistration?.Dispose();
             inputRegistration = null;
@@ -626,13 +635,29 @@ namespace Milestro.Components
             CancelScrollTweens();
             scrollAxisLock.Reset();
             ResetKeyboardScrollInterlock();
+            ResetRenderRetryState();
             styleDirty = true;
             layoutDirty = true;
             paintDirty = true;
         }
 
+        bool ITextPreparationParticipant.IsPreparationActive => this && isActiveAndEnabled;
+
+        void ITextPreparationParticipant.PrepareText() => RebuildResources();
+
         private void Update()
         {
+            if (m_rebuildingResources)
+            {
+                return;
+            }
+            if (m_consecutiveFailedRenderRetries > MaxConsecutiveFailedRenderRetries &&
+                UnityAutoRenderTextureSurface.ReadCurrentDeviceEpoch() != m_failedRetryDeviceEpoch)
+            {
+                ResetRenderRetryState();
+                paintDirty = true;
+            }
+
             PollTouchKeyboardSession();
             if (IsDispatcherFocused)
             {
@@ -1512,7 +1537,7 @@ namespace Milestro.Components
                 ? Mathf.Max(0f, m_scrollTweenDurationSeconds)
                 : DefaultScrollTweenDurationSeconds;
             if (surface != null) UvRect = surface.DisplayUvRect;
-            m_editorSkippedRenderRetries = 0;
+            ResetRenderRetryState();
             styleDirty = true;
             layoutDirty = true;
             paintDirty = true;
@@ -1526,9 +1551,7 @@ namespace Milestro.Components
             {
                 layoutDirty = true;
                 paintDirty = true;
-#if UNITY_EDITOR
-                m_editorSkippedRenderRetries = 0;
-#endif
+                ResetRenderRetryState();
                 CancelScrollTweens();
                 scrollAxisLock.Reset();
                 SetVerticesDirty();
@@ -1652,7 +1675,7 @@ namespace Milestro.Components
             }
 
 #if UNITY_EDITOR
-            if (Application.isPlaying)
+            if (Application.isPlaying && HybridInputRuntime.ApplicationFocusOverrideForTests != true)
             {
                 var focusedWindow = EditorWindow.focusedWindow;
                 if (focusedWindow == null || focusedWindow.GetType().Name != "GameView")
@@ -2630,12 +2653,29 @@ namespace Milestro.Components
 
         private void RebuildResources()
         {
-#if UNITY_EDITOR
-            if (styleDirty || layoutDirty)
+            if (m_rebuildingResources)
             {
-                m_editorSkippedRenderRetries = 0;
+                return;
             }
-#endif
+
+            m_rebuildingResources = true;
+            try
+            {
+                RebuildResourcesCore();
+            }
+            finally
+            {
+                m_rebuildingResources = false;
+            }
+        }
+
+        private void RebuildResourcesCore()
+        {
+            if (styleDirty || layoutDirty || (paintDirty && !m_retryPaintPending))
+            {
+                ResetRenderRetryState();
+            }
+
             var sizePixels = CurrentSize();
             var surfaceColorSpace = SurfaceColorSpace();
             var currentSurface = surface;
@@ -2654,10 +2694,13 @@ namespace Milestro.Components
                                    surfaceColorSpace,
                                    this,
                                    out surfaceChanged);
-            if (surfaceReady &&
-                (surfaceChanged || Texture != currentSurface.Texture || UvRect != currentSurface.DisplayUvRect))
+            if (surfaceChanged)
             {
-                ApplySurfaceToGraphic();
+                m_inFlightSubmissions = 0;
+                paintDirty = true;
+            }
+            else if (surfaceReady && !currentSurface.HasPresentableOutput)
+            {
                 paintDirty = true;
             }
 
@@ -2687,19 +2730,33 @@ namespace Milestro.Components
 
             if (!paintDirty)
             {
+                if (surfaceReady && currentSurface.HasPresentableOutput &&
+                    (Texture != currentSurface.Texture || UvRect != currentSurface.DisplayUvRect))
+                {
+                    ApplySurfaceToGraphic();
+                }
                 return;
             }
 
             if (!surfaceReady)
             {
+                if (!currentSurface.HasPresentableOutput && Texture != null)
+                {
+                    Texture = null;
+                }
                 paintDirty = true;
                 return;
             }
 
+            m_retryPaintPending = false;
             editableText.SetCaretVisible(IsDispatcherFocused && caretVisible);
-            var submitted = surface!.TrySubmit(BuildRenderCommands());
+            var submitted = surface!.TrySubmit(BuildRenderCommands(), out var replacedPending);
             if (!submitted)
             {
+                if (!surface.HasPresentableOutput && Texture != null)
+                {
+                    Texture = null;
+                }
                 paintDirty = true;
 #if UNITY_EDITOR
                 QueueEditorRebuild();
@@ -2707,6 +2764,11 @@ namespace Milestro.Components
                 return;
             }
 
+            if (!replacedPending || m_inFlightSubmissions == 0)
+            {
+                ++m_inFlightSubmissions;
+            }
+            ApplySurfaceToGraphic();
             paintDirty = false;
         }
 
@@ -2714,47 +2776,138 @@ namespace Milestro.Components
         {
             surface = nextSurface;
             surface.RenderEventCompleted += OnRenderEventCompleted;
+            surface.SurfaceLost += OnSurfaceLost;
         }
 
         private void DisposeSurface()
         {
+            m_inFlightSubmissions = 0;
             if (surface == null)
             {
                 return;
             }
 
             surface.RenderEventCompleted -= OnRenderEventCompleted;
+            surface.SurfaceLost -= OnSurfaceLost;
             surface.Dispose();
             surface = null;
         }
 
+        private void ResetRenderRetryState()
+        {
+            m_consecutiveFailedRenderRetries = 0;
+            m_retryPaintPending = false;
+#if UNITY_EDITOR
+            m_editorSkippedRenderRetries = 0;
+#endif
+        }
+
+        private void OnSurfaceLost()
+        {
+            if (!this)
+            {
+                return;
+            }
+
+            m_inFlightSubmissions = 0;
+            ResetRenderRetryState();
+            paintDirty = true;
+            if (Texture != null)
+            {
+                Texture = null;
+            }
+            if (!isActiveAndEnabled)
+            {
+                return;
+            }
+
+            TextPreparationScheduler.Request(this);
+#if UNITY_EDITOR
+            QueueEditorRebuild();
+#endif
+        }
+
         private void OnRenderEventCompleted(UnitySkiaRenderTextureSurface.RenderSubmissionStatus status)
         {
+            if (!this)
+            {
+                return;
+            }
+
+            if (m_inFlightSubmissions <= 0)
+            {
+                return;
+            }
+
+            --m_inFlightSubmissions;
+            var isLatest = m_inFlightSubmissions == 0;
             if (status == UnitySkiaRenderTextureSurface.RenderSubmissionStatus.Drawn)
             {
+                ResetRenderRetryState();
 #if UNITY_EDITOR
-                m_editorSkippedRenderRetries = 0;
-                if (!Application.isPlaying && this && isActiveAndEnabled)
+                if (!Application.isPlaying && isActiveAndEnabled)
                 {
                     SetVerticesDirty();
                     SetMaterialDirty();
-                    UnityEditorInternal.InternalEditorUtility.RepaintAllViews();
+                    UnitySkiaRenderTextureSurface.QueueEditorViewRepaint();
                 }
 #endif
                 return;
             }
 
-#if UNITY_EDITOR
-            if (status == UnitySkiaRenderTextureSurface.RenderSubmissionStatus.Skipped &&
-                !Application.isPlaying &&
-                isActiveAndEnabled &&
-                m_editorSkippedRenderRetries < MaxEditorSkippedRenderRetries)
+            if (!isLatest)
             {
-                ++m_editorSkippedRenderRetries;
-                paintDirty = true;
-                QueueEditorRebuild();
+                return;
             }
+
+            if (surface == null || !surface.HasPresentableOutput)
+            {
+                if (Texture != null)
+                {
+                    Texture = null;
+                }
+            }
+
+            if (!isActiveAndEnabled)
+            {
+                paintDirty = true;
+                return;
+            }
+
+            if (status == UnitySkiaRenderTextureSurface.RenderSubmissionStatus.Skipped)
+            {
+                paintDirty = true;
+                m_retryPaintPending = true;
+                TextPreparationScheduler.Request(this);
+#if UNITY_EDITOR
+                if (!Application.isPlaying && m_editorSkippedRenderRetries < MaxEditorSkippedRenderRetries)
+                {
+                    ++m_editorSkippedRenderRetries;
+                    QueueEditorRebuild();
+                }
 #endif
+                return;
+            }
+
+            if (status == UnitySkiaRenderTextureSurface.RenderSubmissionStatus.Failed)
+            {
+                var currentEpoch = UnityAutoRenderTextureSurface.ReadCurrentDeviceEpoch();
+                if (m_consecutiveFailedRenderRetries > 0 && currentEpoch != m_failedRetryDeviceEpoch)
+                {
+                    m_consecutiveFailedRenderRetries = 0;
+                }
+                m_failedRetryDeviceEpoch = currentEpoch;
+                ++m_consecutiveFailedRenderRetries;
+                if (m_consecutiveFailedRenderRetries <= MaxConsecutiveFailedRenderRetries)
+                {
+                    paintDirty = true;
+                    m_retryPaintPending = true;
+                    TextPreparationScheduler.Request(this);
+#if UNITY_EDITOR
+                    QueueEditorRebuild();
+#endif
+                }
+            }
         }
 
         private void RecreateEditableText()

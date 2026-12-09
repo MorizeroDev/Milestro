@@ -106,11 +106,32 @@ namespace Milestro.Components.Internal
             CapturePaintGeometry(paintPosition, clipRect, outputSizePixels,
                 viewport.VisualScrollOffset.x, viewport.SliceOutput ? scrollOffset.y : float.NaN);
             glyphMeshRuns.Clear();
-            for (var index = 0; index < glyphLayouts.Count; ++index)
+            if (TryResolveVisibleHorizontalBlockRange(settings,
+                    viewport,
+                    paintPosition,
+                    clipRect,
+                    out var firstBlock,
+                    out var lastBlock,
+                    out var minBottomThreshold,
+                    out var maxTopThreshold))
             {
-                glyphMeshRuns.Add(new TextGlyphMeshRun(glyphLayouts[index],
-                    ResolveHorizontalBlockPaintPosition(index, paintPosition, viewport.VisualScrollOffset.x),
-                    fitScale));
+                var maxLayoutIndex = System.Math.Min(lastBlock, glyphLayouts.Count - 1);
+                for (var index = firstBlock; index <= maxLayoutIndex; ++index)
+                {
+                    if (index < blockTops.Count && index < blockHeights.Count)
+                    {
+                        var top = blockTops[index];
+                        var bottom = top + Mathf.Max(0f, blockHeights[index]);
+                        if (bottom < minBottomThreshold || top > maxTopThreshold)
+                        {
+                            continue;
+                        }
+                    }
+
+                    glyphMeshRuns.Add(new TextGlyphMeshRun(glyphLayouts[index],
+                        ResolveHorizontalBlockPaintPosition(index, paintPosition, viewport.VisualScrollOffset.x),
+                        fitScale));
+                }
             }
 
             var rasterScale = viewport.UseScreenSpaceRasterization ? viewport.DesiredRasterScale : 1f;
@@ -132,16 +153,14 @@ namespace Milestro.Components.Internal
                 if (hasHitGeometry)
                 {
                     var hitGeometry = new TextBlockLinkGeometrySnapshot(contentVersion,
-                        paragraphs.ToArray(), linkAnnotations,
-                        BuildLinkGeometry(paragraphs, linkAnnotations, viewport.VisualScrollOffset.x),
+                        cachedParagraphArray, linkAnnotations,
+                        ResolveCachedHorizontalLinkGeometry(viewport.VisualScrollOffset.x),
                         paintPosition, clipRect, outputSizePixels, fitScale,
                         BuildPlaceholderGeometry(paintPosition, clipRect, viewport.VisualScrollOffset.x),
                         elementAnnotations,
-                        BuildElementGeometry(paragraphs, elementAnnotations, viewport.VisualScrollOffset.x),
+                        ResolveCachedElementGeometry(viewport.VisualScrollOffset.x),
                         viewport.SliceOutput ? scrollOffset.y : float.NaN);
-                    linkGeometryPublication.TryBegin(true, hitGeometry, out var token);
-                    linkGeometryPublication.Complete(token,
-                        UnitySkiaRenderTextureSurface.RenderSubmissionStatus.Drawn, out _);
+                    linkGeometryPublication.PublishImmediate(hitGeometry);
                 }
             }
             catch

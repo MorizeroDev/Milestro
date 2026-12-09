@@ -1388,7 +1388,7 @@ namespace Milestro.Tests
             target.Rebuild(viewport, ColorSpace.Gamma, valid, true, null);
             yield return WaitForTarget(target, viewport, valid);
             Assert.That(target.HasOutput, Is.True);
-            Assert.That(target.TryGetLinkGeometrySnapshot(out _, out _), Is.True);
+            Assert.That(target.TryGetLinkGeometrySnapshot(out _, out var initialGeneration), Is.True);
             Assert.That(target.TryGetContentSnapshot(out var initialContent), Is.True);
             var initialVersion = target.OutputVersion;
 
@@ -1400,16 +1400,17 @@ namespace Milestro.Tests
             LogAssert.Expect(LogType.Exception, new Regex("textAlign=Left defaulted to Start"));
             Assert.DoesNotThrow(() =>
                 target.Rebuild(viewport, ColorSpace.Gamma, invalid, true, null));
-            Assert.That(target.HasOutput, Is.False);
+            Assert.That(target.HasOutput, Is.True);
             Assert.That(target.OutputVersion, Is.GreaterThan(initialVersion));
             Assert.That(target.LastLayoutError, Is.Null);
-            if (target.TryGetContentSnapshot(out var pendingContent))
-            {
-                Assert.That(pendingContent.ContentVersion,
-                    Is.Not.EqualTo(initialContent.ContentVersion));
-                Assert.That(pendingContent.PlainText, Is.EqualTo(updatedText));
-            }
-            Assert.That(target.TryGetLinkGeometrySnapshot(out _, out _), Is.False);
+            Assert.That(target.TryGetContentSnapshot(out var immediateContent), Is.True);
+            Assert.That(immediateContent.ContentVersion,
+                Is.Not.EqualTo(initialContent.ContentVersion));
+            Assert.That(immediateContent.PlainText, Is.EqualTo(updatedText));
+            Assert.That(target.TryGetLinkGeometrySnapshot(out var immediateLinks, out var immediateGeneration),
+                Is.True);
+            Assert.That(immediateGeneration, Is.GreaterThan(initialGeneration));
+            Assert.That(immediateLinks.Links[0].Href, Is.EqualTo("updated"));
 
             yield return WaitForTarget(target, viewport, invalid);
             Assert.That(target.HasOutput, Is.True);
@@ -1433,7 +1434,7 @@ namespace Milestro.Tests
 
             Assert.That(producer.HasOutput, Is.True);
             Assert.That(textBlock.Texture, Is.Not.Null);
-            Assert.That(producer.TryGetLinkGeometrySnapshot(out _, out _), Is.True);
+            Assert.That(producer.TryGetLinkGeometrySnapshot(out _, out var initialGeneration), Is.True);
             var initialVersion = producer.OutputVersion;
 
             LogAssert.Expect(LogType.Exception, new Regex("lineHeight=NaN defaulted to 0"));
@@ -1441,15 +1442,14 @@ namespace Milestro.Tests
             Assert.DoesNotThrow(() => textBlock.ScrollToPercentX(0.5f));
 
             Assert.That(producer.lastLayoutError, Is.Null);
-            Assert.That(producer.HasOutput, Is.False);
-            Assert.That(textBlock.Texture, Is.Null,
-                "A degraded rebuild must not leave the previous atlas region visible.");
-            Assert.That(textBlock.UvRect, Is.EqualTo(new Rect(0f, 0f, 1f, 1f)));
-            if (producer.TryGetContentSnapshot(out var pendingContent))
-            {
-                Assert.That(pendingContent.PlainText, Is.EqualTo(LongMixedText));
-            }
-            Assert.That(producer.TryGetLinkGeometrySnapshot(out _, out _), Is.False);
+            Assert.That(producer.HasOutput, Is.True);
+            Assert.That(textBlock.Texture, Is.Not.Null,
+                "A degraded rebuild must present the fresh surface on Frame 1 without blank dropout.");
+            Assert.That(producer.OutputVersion, Is.GreaterThan(initialVersion));
+            Assert.That(producer.TryGetContentSnapshot(out var immediateContent), Is.True);
+            Assert.That(immediateContent.PlainText, Is.EqualTo(LongMixedText));
+            Assert.That(producer.TryGetLinkGeometrySnapshot(out _, out var immediateGeneration), Is.True);
+            Assert.That(immediateGeneration, Is.GreaterThan(initialGeneration));
 
             yield return WaitForProducer(producer, true);
             Assert.That(textBlock.Texture, Is.Not.Null);
@@ -1509,7 +1509,7 @@ namespace Milestro.Tests
             Assert.That(producer.TryGetLinkGeometrySnapshot(out _, out _), Is.True);
 
             LogAssert.Expect(LogType.Exception,
-                new Regex("lineHeight=.* could not produce a valid vertical layout"));
+                new Regex("Milestro native call failed"));
             producer.textStyle.size = float.MaxValue;
             producer.textStyle.lineHeight = float.MaxValue;
             Assert.DoesNotThrow(() => producer.RebuildOutput(false));
@@ -1569,12 +1569,12 @@ namespace Milestro.Tests
             Assert.That(hoverEvents, Is.EqualTo(new[] { true }));
             Assert.That(LinkPressCount(textBlock), Is.EqualTo(1));
 
-            LogAssert.Expect(LogType.Exception, new Regex("lineHeight=NaN defaulted to 0"));
-            producer.textStyle.lineHeight = float.NaN;
+            LogAssert.Expect(LogType.Exception, new Regex("Milestro native call failed"));
+            producer.textStyle.size = float.MaxValue;
             Assert.That(LinkPressCount(textBlock), Is.EqualTo(0),
                 "A layout-affecting style change must discard presses against the old geometry.");
             Assert.DoesNotThrow(() => producer.RebuildOutput(forceText: false));
-            Assert.That(producer.lastLayoutError, Is.Null);
+            Assert.That(producer.lastLayoutError, Is.Not.Null);
             Assert.That(producer.HasOutput, Is.False);
             Assert.That(textBlock.Texture, Is.Null);
             Assert.That(indicator.enabled, Is.False,
@@ -1585,6 +1585,7 @@ namespace Milestro.Tests
             Assert.That(HoverPointer(textBlock), Is.Not.Null,
                 "The pointer must be retained so recovery can restore hover without moving it.");
 
+            producer.textStyle.size = 30f;
             yield return WaitForProducer(producer, true);
             for (var frame = 0; frame < 10 && !indicator.enabled; ++frame)
             {

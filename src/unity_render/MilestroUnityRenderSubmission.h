@@ -17,12 +17,14 @@ enum class MilestroUnityDrawCommandKind : int32_t {
     TextLine = 4,
     BeginRegion = 5,
     EndRegion = 6,
+    Picture = 7,
 };
 
 enum class MilestroUnityDrawResourceOwnership : int32_t {
     None = 0,
     Paragraph = 1,
     EditableTextSnapshot = 2,
+    Picture = 3,
 };
 
 enum class MilestroUnityRenderSubmissionStatus : int32_t {

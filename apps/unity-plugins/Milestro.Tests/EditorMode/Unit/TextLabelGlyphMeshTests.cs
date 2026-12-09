@@ -176,7 +176,7 @@ namespace Milestro.Tests
             Assert.That(Rebuild(target, "1234", Color.red), Is.True);
             Assert.That(target.GlyphMeshOutput, Is.Null);
             Assert.That(previous.IsValid, Is.False);
-            Assert.That(target.OutputTexture, Is.TypeOf<RenderTexture>());
+            AssertIsRenderSurfaceTexture(target.OutputTexture);
             Assert.That(TextGlyphAtlas.RasterizedGlyphs, Is.EqualTo(rasterized));
             target.MarkPaintChanged();
             Assert.That(Rebuild(target, "1234"), Is.True);
@@ -700,7 +700,19 @@ namespace Milestro.Tests
             Assert.That(target.Rebuild(new Vector2Int(240, 60), ColorSpace.Gamma,
                 emojiSettings, false, 1f, null, allowGlyphMesh: true), Is.True);
             Assert.That(target.GlyphMeshOutput, Is.Null);
-            Assert.That(target.OutputTexture, Is.TypeOf<RenderTexture>());
+            AssertIsRenderSurfaceTexture(target.OutputTexture);
+        }
+
+        private static void AssertIsRenderSurfaceTexture(Texture texture)
+        {
+            var expectedSurfaceType = SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Direct3D12
+                ? typeof(Texture2D)
+                : typeof(RenderTexture);
+            Assert.That(texture, Is.TypeOf(expectedSurfaceType));
+            if (texture is Texture2D d3d12Surface)
+            {
+                Assert.That(d3d12Surface.format, Is.Not.EqualTo(TextureFormat.Alpha8));
+            }
         }
 
         private static void RegisterTestFont(string fileName)

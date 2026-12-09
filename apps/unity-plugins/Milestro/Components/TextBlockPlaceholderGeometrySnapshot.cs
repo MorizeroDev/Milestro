@@ -30,7 +30,8 @@ namespace Milestro.Components
     public readonly struct TextBlockPlaceholderGeometrySnapshot
     {
         internal TextBlockPlaceholderGeometrySnapshot(long contentVersion, long generation,
-            IReadOnlyList<TextBlockPlaceholderGeometry> geometry, Vector2 paintPosition, Rect clipRect, float fitScale)
+            IReadOnlyList<TextBlockPlaceholderGeometry> geometry, Vector2 paintPosition, Rect clipRect, float fitScale,
+            Vector2Int visibleOutputSize = default, float flowStartY = float.NaN)
         {
             ContentVersion = contentVersion;
             Generation = generation;
@@ -38,6 +39,8 @@ namespace Milestro.Components
             PaintPosition = paintPosition;
             ClipRect = clipRect;
             FitScale = fitScale;
+            VisibleOutputSize = visibleOutputSize;
+            FlowStartY = float.IsFinite(flowStartY) ? flowStartY : float.NaN;
         }
 
         public long ContentVersion { get; }
@@ -46,5 +49,7 @@ namespace Milestro.Components
         public Vector2 PaintPosition { get; }
         public Rect ClipRect { get; }
         public float FitScale { get; }
+        public Vector2Int VisibleOutputSize { get; }
+        public float FlowStartY { get; }
     }
 }

@@ -19,6 +19,14 @@ static_assert(__atomic_always_lock_free(sizeof(int32_t), nullptr));
 #error "Milestro requires atomic_ref or compiler atomics for shared int32_t words"
 #endif
 
+inline int32_t AtomicLoadAcquire(int32_t& word) noexcept {
+#if defined(__cpp_lib_atomic_ref) && __cpp_lib_atomic_ref >= 201806L
+    return std::atomic_ref<int32_t>(word).load(std::memory_order_acquire);
+#else
+    return __atomic_load_n(&word, __ATOMIC_ACQUIRE);
+#endif
+}
+
 inline void AtomicStoreRelease(int32_t& word, int32_t value) noexcept {
 #if defined(__cpp_lib_atomic_ref) && __cpp_lib_atomic_ref >= 201806L
     std::atomic_ref<int32_t>(word).store(value, std::memory_order_release);

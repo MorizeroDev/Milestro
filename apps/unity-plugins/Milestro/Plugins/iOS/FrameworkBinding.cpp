@@ -38,6 +38,33 @@ int64_t FrameworkBindingMilestroUnityRenderEnqueueSubmission (int32_t graphicsBa
     return MilestroUnityRenderEnqueueSubmission(graphicsBackend, submission);
 }
 
+int64_t FrameworkBindingMilestroUnityRenderCreateDrain (int32_t graphicsBackend,
+                                        int32_t vulkanBackend,
+                                        uint64_t batchToken,
+                                        [[milize::CSharpType("IntPtr")]] void*& drain) {
+    return MilestroUnityRenderCreateDrain(graphicsBackend, vulkanBackend, batchToken, drain);
+}
+
+int64_t FrameworkBindingMilestroUnityRenderGetDrainState ([[milize::CSharpType("IntPtr")]] void* drain,
+                                          int32_t& queuePopped,
+                                          int32_t& completed) {
+    return MilestroUnityRenderGetDrainState(drain, queuePopped, completed);
+}
+
+int64_t FrameworkBindingMilestroUnityRenderReleaseDrain ([[milize::RefType("ref")]] [[milize::CSharpType("IntPtr")]] void*& drain) {
+    return MilestroUnityRenderReleaseDrain(drain);
+}
+
+int64_t FrameworkBindingMilestroUnityRenderCancelUnissuedDrain ([[milize::RefType("ref")]] [[milize::CSharpType("IntPtr")]] void*& drain) {
+    return MilestroUnityRenderCancelUnissuedDrain(drain);
+}
+
+int64_t FrameworkBindingMilestroUnityRenderRecordDrawCommands (milestro::skia::PictureDrawSnapshot*& ret,
+                                               [[milize::CSharpType("IntPtr")]] void* commands,
+                                               int32_t commandCount) {
+    return MilestroUnityRenderRecordDrawCommands(ret, commands, commandCount);
+}
+
 int64_t FrameworkBindingMilestroUnityRenderCreateVulkanTarget ([[milize::CSharpType("IntPtr")]] void* nativeTexture,
                                                int32_t width,
                                                int32_t height,
@@ -409,6 +436,14 @@ int64_t FrameworkBindingMilestroSkiaReusableTextDrawSnapshotMeasureText (milestr
 
 int64_t FrameworkBindingMilestroSkiaReusableTextDrawSnapshotDestroy ([[milize::RefType("ref")]] milestro::skia::TextLineDrawSnapshot*& ret) {
     return MilestroSkiaReusableTextDrawSnapshotDestroy(ret);
+}
+
+int64_t FrameworkBindingMilestroSkiaPictureDrawSnapshotRetain (milestro::skia::PictureDrawSnapshot* snapshot) {
+    return MilestroSkiaPictureDrawSnapshotRetain(snapshot);
+}
+
+int64_t FrameworkBindingMilestroSkiaPictureDrawSnapshotDestroy ([[milize::RefType("ref")]] milestro::skia::PictureDrawSnapshot*& ret) {
+    return MilestroSkiaPictureDrawSnapshotDestroy(ret);
 }
 
 int64_t FrameworkBindingMilestroSkiaGlyphLayoutSnapshotCreateFromText (milestro::skia::TextLineDrawSnapshot* source,

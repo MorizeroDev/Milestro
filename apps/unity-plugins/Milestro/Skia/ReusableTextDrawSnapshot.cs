@@ -38,6 +38,7 @@ namespace Milestro.Skia
         internal int TextLength => textLength;
         internal ulong LayoutVersion { get; private set; }
         internal bool IsAlive => ptr != IntPtr.Zero;
+        internal int AtlasInFlightCount { get; set; }
 
         internal unsafe void UpdateText(byte[] buffer, int offset, int length)
         {

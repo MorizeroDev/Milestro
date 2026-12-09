@@ -55,30 +55,76 @@ constexpr int32_t kRenderDrainMagic = 0x4D524451; // MRDQ
 constexpr int kSubmissionQueueCount = 6;
 constexpr std::size_t kMaximumQueuedSubmissionsPerRoute = 256;
 
+constexpr int32_t kDirectDrainPhaseCreated = 0;
+constexpr int32_t kDirectDrainPhasePreparing = 1;
+constexpr int32_t kDirectDrainPhasePrepared = 2;
+constexpr int32_t kDirectDrainPhaseCompleted = 3;
+
 IUnityInterfaces* gUnityInterfaces = nullptr;
 IUnityGraphics* gUnityGraphics = nullptr;
 UnityGfxRenderer gRenderer = kUnityGfxRendererNull;
 int gEventBase = -1;
 std::mutex gSubmissionQueueMutex;
+bool gDeviceTransitionActive = false;
 std::array<std::vector<MilestroUnityRenderSubmission*>, kSubmissionQueueCount> gSubmissionQueues;
 std::mutex gRenderSystemMutex;
 std::atomic<uint64_t> gDeviceEpoch{1};
+std::atomic<int64_t> gAllocatedDrainCount{0};
 MilestroUnityRenderDiagnostics gDiagnostics;
 
 struct MilestroUnityRenderDrain {
-    int32_t magic = 0;
+    int32_t magic = kRenderDrainMagic;
     int32_t graphicsBackend = 0;
     int32_t vulkanBackend = 0;
     int32_t completed = 0;
     uint64_t batchToken = 0;
-    int32_t phase = 0;
-    int32_t reserved = 0;
+    int32_t phase = kDirectDrainPhaseCreated;
+    int32_t queuePopped = 0;
+    // Two initial references: 1 owned by managed tracking, 1 owned by the issued render-thread callback.
+    std::atomic<int32_t> refCount{2};
+    std::atomic<int32_t> managedReleased{0};
+    std::atomic<int32_t> callbackConsumed{0};
+
+    MilestroUnityRenderDrain() noexcept {
+        gAllocatedDrainCount.fetch_add(1, std::memory_order_relaxed);
+    }
+
+    ~MilestroUnityRenderDrain() {
+        gAllocatedDrainCount.fetch_sub(1, std::memory_order_relaxed);
+    }
 };
 
-constexpr int32_t kDirectDrainPhaseCreated = 0;
-constexpr int32_t kDirectDrainPhasePreparing = 1;
-constexpr int32_t kDirectDrainPhasePrepared = 2;
-constexpr int32_t kDirectDrainPhaseCompleted = 3;
+void ReleaseDrainRefs(MilestroUnityRenderDrain* drain, int32_t count) noexcept {
+    if (drain == nullptr || count <= 0) {
+        return;
+    }
+
+    if (drain->refCount.fetch_sub(count, std::memory_order_acq_rel) == count) {
+        drain->magic = 0;
+        delete drain;
+    }
+}
+
+class CallbackDrainRefGuard {
+public:
+    explicit CallbackDrainRefGuard(MilestroUnityRenderDrain* drain) noexcept : drain_(drain) {}
+
+    ~CallbackDrainRefGuard() {
+        if (drain_ != nullptr) {
+            ReleaseDrainRefs(drain_, 1);
+        }
+    }
+
+    CallbackDrainRefGuard(const CallbackDrainRefGuard&) = delete;
+    CallbackDrainRefGuard& operator=(const CallbackDrainRefGuard&) = delete;
+
+    void transferOwnership() noexcept {
+        drain_ = nullptr;
+    }
+
+private:
+    MilestroUnityRenderDrain* drain_;
+};
 
 #if defined(MILESTRO_ENABLE_UNITY_VULKAN_RENDER)
 // Managed lifetime polling issues the collector event while a direct drain is pending.
@@ -180,6 +226,7 @@ void MarkDrainCompleted(MilestroUnityRenderDrain* drain, int32_t value = 1) {
         return;
     }
 
+    AtomicStoreRelease(drain->queuePopped, 1);
     AtomicStoreRelease(drain->completed, value);
 }
 
@@ -272,25 +319,28 @@ bool RegisterDirectDrain(MilestroUnityRenderDrain* drain) {
     return true;
 }
 
-void ForgetDirectDrain(DirectDrainRegistration& registration) {
+void FinishRegisteredDirectDrain(DirectDrainRegistration& registration) {
+    MilestroUnityRenderDrain* drain = registration.drain;
+    RememberRetiredDirectSubmitToken(registration.batchToken);
     registration = {};
+    if (drain != nullptr) {
+        MarkDrainCompleted(drain);
+        ReleaseDrainRefs(drain, 1);
+    }
 }
 
 void CompleteDirectDrain(DirectDrainRegistration& registration, bool submit) {
     MilestroUnityRenderDrain* drain = registration.drain;
     const uint64_t batchToken = registration.batchToken;
     if (drain == nullptr) {
-        RememberRetiredDirectSubmitToken(batchToken);
-        ForgetDirectDrain(registration);
+        FinishRegisteredDirectDrain(registration);
         return;
     }
 
     int32_t expected = kDirectDrainPhasePrepared;
     if (!AtomicCompareExchangeAcquireRelease(drain->phase, expected, kDirectDrainPhaseCompleted)) {
         vulkan::FailDirectPrepared(batchToken, MarkSubmissionCompleted);
-        RememberRetiredDirectSubmitToken(batchToken);
-        ForgetDirectDrain(registration);
-        MarkDrainCompleted(drain);
+        FinishRegisteredDirectDrain(registration);
         return;
     }
 
@@ -301,9 +351,7 @@ void CompleteDirectDrain(DirectDrainRegistration& registration, bool submit) {
     } else {
         vulkan::FailDirectPrepared(batchToken, MarkSubmissionCompleted);
     }
-    RememberRetiredDirectSubmitToken(batchToken);
-    ForgetDirectDrain(registration);
-    MarkDrainCompleted(drain);
+    FinishRegisteredDirectDrain(registration);
 }
 
 bool SweepExpiredDirectDrains() {
@@ -347,9 +395,7 @@ void CompleteOrphanedDirectDrains() {
                 int32_t expected = kDirectDrainPhasePrepared;
                 AtomicCompareExchangeAcquireRelease(drain->phase, expected, kDirectDrainPhaseCompleted);
             }
-            RememberRetiredDirectSubmitToken(registration.batchToken);
-            ForgetDirectDrain(registration);
-            MarkDrainCompleted(drain);
+            FinishRegisteredDirectDrain(registration);
         }
     }
 }
@@ -410,53 +456,69 @@ int SubmissionQueueIndex(int32_t graphicsBackend, int32_t vulkanBackend = 0) {
     }
 }
 
-std::vector<MilestroUnityRenderSubmission*> DrainQueuedSubmissions(int32_t graphicsBackend, int32_t vulkanBackend) {
+std::vector<MilestroUnityRenderSubmission*> DrainQueuedSubmissions(MilestroUnityRenderDrain* drain) {
     std::lock_guard lock(gSubmissionQueueMutex);
 
-    const int queueIndex = SubmissionQueueIndex(graphicsBackend, vulkanBackend);
+    const int queueIndex = SubmissionQueueIndex(drain->graphicsBackend, drain->vulkanBackend);
     if (queueIndex < 0) {
-        MILESTROLOG_ERROR("Milestro Unity render drain received unknown backend {}.", graphicsBackend);
+        AtomicStoreRelease(drain->queuePopped, 1);
+        MILESTROLOG_ERROR("Milestro Unity render drain received unknown backend {}.", drain->graphicsBackend);
         return {};
     }
 
     std::vector<MilestroUnityRenderSubmission*> drained;
     drained.swap(gSubmissionQueues[queueIndex]);
+    AtomicStoreRelease(drain->queuePopped, 1);
     return drained;
 }
 
 #if defined(MILESTRO_ENABLE_UNITY_VULKAN_RENDER)
 void CancelQueuedSubmissionsForVulkanTarget(void* target, uint64_t generation, uint64_t deviceEpoch) {
-    std::lock_guard lock(gSubmissionQueueMutex);
-    for (std::vector<MilestroUnityRenderSubmission*>& queue: gSubmissionQueues) {
-        auto write = queue.begin();
-        for (auto read = queue.begin(); read != queue.end(); ++read) {
-            MilestroUnityRenderSubmission* submission = *read;
-            const MilestroUnityRenderTargetPayload& payload = submission->target;
-            if (payload.graphicsBackend == static_cast<int32_t>(MilestroUnityGraphicsBackend::Vulkan) &&
-                payload.vulkanTarget == target && payload.vulkanTargetGeneration == generation &&
-                payload.deviceEpoch == deviceEpoch) {
-                MarkSubmissionCompleted(submission, MilestroUnityRenderSubmissionStatus::Failed);
-                continue;
+    if (target == nullptr) {
+        return;
+    }
+
+    std::vector<MilestroUnityRenderSubmission*> cancelled;
+    {
+        std::lock_guard lock(gSubmissionQueueMutex);
+        for (std::vector<MilestroUnityRenderSubmission*>& queue: gSubmissionQueues) {
+            auto write = queue.begin();
+            for (auto read = queue.begin(); read != queue.end(); ++read) {
+                MilestroUnityRenderSubmission* submission = *read;
+                const MilestroUnityRenderTargetPayload& payload = submission->target;
+                if (payload.graphicsBackend == static_cast<int32_t>(MilestroUnityGraphicsBackend::Vulkan) &&
+                    payload.vulkanTarget == target && payload.vulkanTargetGeneration == generation &&
+                    payload.deviceEpoch == deviceEpoch) {
+                    cancelled.push_back(submission);
+                    continue;
+                }
+                *write = submission;
+                ++write;
             }
-            *write = submission;
-            ++write;
+            queue.erase(write, queue.end());
         }
-        queue.erase(write, queue.end());
+    }
+
+    for (MilestroUnityRenderSubmission* submission: cancelled) {
+        MarkSubmissionCompleted(submission, MilestroUnityRenderSubmissionStatus::Failed);
     }
 }
 #endif
 
-void CompleteQueuedSubmissions() {
-    std::vector<MilestroUnityRenderSubmission*> submissions;
-    for (std::vector<MilestroUnityRenderSubmission*>& queue: gSubmissionQueues) {
-        {
-            std::lock_guard lock(gSubmissionQueueMutex);
-            submissions.swap(queue);
+void BeginDeviceEpochTransitionAndCompleteQueuedSubmissions() {
+    std::array<std::vector<MilestroUnityRenderSubmission*>, kSubmissionQueueCount> drainedQueues;
+    {
+        std::lock_guard lock(gSubmissionQueueMutex);
+        gDeviceTransitionActive = true;
+        for (std::size_t i = 0; i < gSubmissionQueues.size(); ++i) {
+            drainedQueues[i].swap(gSubmissionQueues[i]);
         }
+    }
+
+    for (std::vector<MilestroUnityRenderSubmission*>& submissions: drainedQueues) {
         for (MilestroUnityRenderSubmission* submission: submissions) {
             MarkSubmissionCompleted(submission, MilestroUnityRenderSubmissionStatus::Failed);
         }
-        submissions.clear();
     }
 #if defined(MILESTRO_ENABLE_UNITY_VULKAN_RENDER)
     CancelAllDirectDrains();
@@ -464,14 +526,35 @@ void CompleteQueuedSubmissions() {
 #endif
 }
 
+class ScopedDeviceEpochTransition {
+public:
+    explicit ScopedDeviceEpochTransition(bool active) : active_(active) {
+        if (active_) {
+            BeginDeviceEpochTransitionAndCompleteQueuedSubmissions();
+        }
+    }
+
+    ~ScopedDeviceEpochTransition() {
+        if (active_) {
+            std::lock_guard lock(gSubmissionQueueMutex);
+            AdvanceDeviceEpoch();
+            gDeviceTransitionActive = false;
+        }
+    }
+
+    ScopedDeviceEpochTransition(const ScopedDeviceEpochTransition&) = delete;
+    ScopedDeviceEpochTransition& operator=(const ScopedDeviceEpochTransition&) = delete;
+
+private:
+    bool active_ = false;
+};
+
 int64_t EnqueueSubmission(int32_t graphicsBackend, MilestroUnityRenderSubmission* submission) {
     if (submission == nullptr) {
         gDiagnostics.RecordRejectedSubmission();
         MILESTROLOG_ERROR("Milestro Unity render enqueue received null submission.");
         return MILESTRO_API_RET_FAILED;
     }
-
-    std::lock_guard renderLock(gRenderSystemMutex);
 
     if (!HasCurrentPayloadAbi(submission)) {
         gDiagnostics.RecordRejectedSubmission();
@@ -503,6 +586,9 @@ int64_t EnqueueSubmission(int32_t graphicsBackend, MilestroUnityRenderSubmission
         return MILESTRO_API_RET_FAILED;
     }
 
+    // Snapshot diagnostics fields before publishing submission to the render thread.
+    const MilestroUnityRenderTargetPayload targetSnapshot = submission->target;
+
     std::vector<MilestroUnityRenderSubmission*> supersededSubmissions;
     try {
         supersededSubmissions.reserve(kMaximumQueuedSubmissionsPerRoute);
@@ -513,19 +599,25 @@ int64_t EnqueueSubmission(int32_t graphicsBackend, MilestroUnityRenderSubmission
     int64_t rejectionStatus = MILESTRO_API_RET_OK;
     try {
         std::lock_guard lock(gSubmissionQueueMutex);
+        if (gDeviceTransitionActive || !HasCurrentPayloadAbi(submission)) {
+            gDiagnostics.RecordRejectedSubmission();
+            MILESTROLOG_ERROR("Milestro Unity render enqueue rejected a submission across a device-epoch transition.");
+            return MILESTRO_API_RET_FAILED;
+        }
+#if defined(MILESTRO_ENABLE_UNITY_VULKAN_RENDER)
+        if (static_cast<MilestroUnityGraphicsBackend>(graphicsBackend) == MilestroUnityGraphicsBackend::Vulkan &&
+            !vulkan::IsSubmissionTargetValid(*submission)) {
+            gDiagnostics.RecordRejectedSubmission();
+            MILESTROLOG_ERROR("Milestro Unity render enqueue rejected a retired Vulkan target.");
+            return MILESTRO_API_RET_FAILED;
+        }
+#endif
         const bool isMetal =
                 static_cast<MilestroUnityGraphicsBackend>(graphicsBackend) == MilestroUnityGraphicsBackend::Metal;
         const bool isVulkanStaging =
                 static_cast<MilestroUnityGraphicsBackend>(graphicsBackend) == MilestroUnityGraphicsBackend::Vulkan &&
                 submission->target.vulkanBackend == static_cast<int32_t>(vulkan::VulkanBackendKind::StagingCopy);
-#if defined(__APPLE__)
-        if (isMetal) {
-            DropSupersededQueuedSubmissionsLocked(queueIndex, submission, supersededSubmissions);
-        }
-#else
-        (void) isMetal;
-#endif
-        if (isVulkanStaging && MilestroUnityRenderSubmissionCanReplaceQueuedContent(submission)) {
+        if ((isMetal || isVulkanStaging) && MilestroUnityRenderSubmissionCanReplaceQueuedContent(submission)) {
             DropSupersededQueuedSubmissionsLocked(queueIndex, submission, supersededSubmissions);
         }
         if (gSubmissionQueues[queueIndex].size() >= kMaximumQueuedSubmissionsPerRoute) {
@@ -553,12 +645,11 @@ int64_t EnqueueSubmission(int32_t graphicsBackend, MilestroUnityRenderSubmission
     if (rejectionStatus != MILESTRO_API_RET_OK) {
         return rejectionStatus;
     }
-    const MilestroUnityRenderTargetPayload& target = submission->target;
     gDiagnostics.RecordAcceptedSubmission(graphicsBackend,
-                                          target.width,
-                                          target.height,
-                                          target.effectiveScale,
-                                          target.deviceEpoch);
+                                          targetSnapshot.width,
+                                          targetSnapshot.height,
+                                          targetSnapshot.effectiveScale,
+                                          targetSnapshot.deviceEpoch);
     return MILESTRO_API_RET_OK;
 }
 
@@ -762,6 +853,13 @@ void DrainRenderQueue(int eventOffset, MilestroUnityRenderDrain* drain) {
         return;
     }
 
+    int32_t expectedConsumed = 0;
+    if (!drain->callbackConsumed.compare_exchange_strong(
+                expectedConsumed, 1, std::memory_order_acq_rel, std::memory_order_acquire)) {
+        return;
+    }
+    CallbackDrainRefGuard callbackRef(drain);
+
     std::lock_guard renderLock(gRenderSystemMutex);
 
 #if defined(MILESTRO_ENABLE_UNITY_VULKAN_RENDER)
@@ -771,8 +869,7 @@ void DrainRenderQueue(int eventOffset, MilestroUnityRenderDrain* drain) {
             return;
         }
 
-        std::vector<MilestroUnityRenderSubmission*> submissions =
-                DrainQueuedSubmissions(drain->graphicsBackend, drain->vulkanBackend);
+        std::vector<MilestroUnityRenderSubmission*> submissions = DrainQueuedSubmissions(drain);
         const bool validRoute = drain->graphicsBackend == static_cast<int32_t>(MilestroUnityGraphicsBackend::Vulkan) &&
                                 drain->vulkanBackend == static_cast<int32_t>(vulkan::VulkanBackendKind::Direct) &&
                                 drain->batchToken != 0 &&
@@ -807,6 +904,7 @@ void DrainRenderQueue(int eventOffset, MilestroUnityRenderDrain* drain) {
             return;
         }
         AtomicStoreRelease(drain->phase, kDirectDrainPhasePrepared);
+        callbackRef.transferOwnership();
         return;
     }
 
@@ -821,8 +919,7 @@ void DrainRenderQueue(int eventOffset, MilestroUnityRenderDrain* drain) {
     }
 #endif
 
-    std::vector<MilestroUnityRenderSubmission*> submissions =
-            DrainQueuedSubmissions(drain->graphicsBackend, drain->vulkanBackend);
+    std::vector<MilestroUnityRenderSubmission*> submissions = DrainQueuedSubmissions(drain);
     for (MilestroUnityRenderSubmission* submission: submissions) {
         RenderQueuedSubmission(eventOffset, submission);
     }
@@ -832,10 +929,10 @@ void DrainRenderQueue(int eventOffset, MilestroUnityRenderDrain* drain) {
 void UNITY_INTERFACE_API OnGraphicsDeviceEvent(UnityGfxDeviceEventType eventType) {
     std::lock_guard renderLock(gRenderSystemMutex);
 
-    if (eventType == kUnityGfxDeviceEventInitialize || eventType == kUnityGfxDeviceEventBeforeReset ||
-        eventType == kUnityGfxDeviceEventShutdown) {
-        CompleteQueuedSubmissions();
-    }
+    const bool isEpochTransition = eventType == kUnityGfxDeviceEventInitialize ||
+                                   eventType == kUnityGfxDeviceEventBeforeReset ||
+                                   eventType == kUnityGfxDeviceEventShutdown;
+    ScopedDeviceEpochTransition transition(isEpochTransition);
 
     if (eventType == kUnityGfxDeviceEventInitialize && gUnityGraphics != nullptr) {
         gRenderer = gUnityGraphics->GetRenderer();
@@ -869,11 +966,6 @@ void UNITY_INTERFACE_API OnGraphicsDeviceEvent(UnityGfxDeviceEventType eventType
                                   gEventBase >= 0 ? gEventBase + kVulkanDirectPrepareEventOffset : -1,
                                   gEventBase >= 0 ? gEventBase + kVulkanDirectSubmitEventOffset : -1);
 #endif
-
-    if (eventType == kUnityGfxDeviceEventInitialize || eventType == kUnityGfxDeviceEventBeforeReset ||
-        eventType == kUnityGfxDeviceEventShutdown) {
-        AdvanceDeviceEpoch();
-    }
 }
 
 void UNITY_INTERFACE_API OnRenderEvent(int eventId, void* data) {
@@ -888,13 +980,19 @@ void UNITY_INTERFACE_API OnRenderEvent(int eventId, void* data) {
     }
 
     const int eventOffset = eventId - gEventBase;
-#if defined(MILESTRO_ENABLE_UNITY_VULKAN_RENDER)
-    if (eventOffset == kVulkanDirectSubmitEventOffset) {
-        std::lock_guard renderLock(gRenderSystemMutex);
-        SubmitDirectTicket(static_cast<uint64_t>(reinterpret_cast<uintptr_t>(data)));
+    if (eventOffset < 0 || eventOffset >= kReservedEventCount) {
+        MILESTRO_RENDER_LOG_WARN("Ignoring out-of-range Milestro Unity render event: {}", eventId);
         return;
     }
+
+    if (eventOffset == kVulkanDirectSubmitEventOffset) {
+#if defined(MILESTRO_ENABLE_UNITY_VULKAN_RENDER)
+        std::lock_guard renderLock(gRenderSystemMutex);
+        SubmitDirectTicket(static_cast<uint64_t>(reinterpret_cast<uintptr_t>(data)));
 #endif
+        return;
+    }
+
     if (!IsRenderDrainPayload(data)) {
         MILESTROLOG_ERROR("Milestro Unity render event received non-drain payload.");
         return;
@@ -1010,6 +1108,86 @@ int64_t EnqueueSubmissionForExport(int32_t graphicsBackend, void* submission) {
     return EnqueueSubmission(graphicsBackend, static_cast<MilestroUnityRenderSubmission*>(submission));
 }
 
+int64_t CreateDrainForExport(int32_t graphicsBackend, int32_t vulkanBackend, uint64_t batchToken, void*& drain) {
+    drain = nullptr;
+    auto* created = new (std::nothrow) MilestroUnityRenderDrain();
+    if (created == nullptr) {
+        return MILESTRO_API_RET_FAILED;
+    }
+
+    created->graphicsBackend = graphicsBackend;
+    created->vulkanBackend = vulkanBackend;
+    created->batchToken = batchToken;
+    drain = created;
+    return MILESTRO_API_RET_OK;
+}
+
+int64_t GetDrainStateForExport(void* drain, int32_t& queuePopped, int32_t& completed) {
+    queuePopped = 0;
+    completed = 0;
+    if (!IsRenderDrainPayload(drain)) {
+        return MILESTRO_API_RET_FAILED;
+    }
+
+    auto* typed = static_cast<MilestroUnityRenderDrain*>(drain);
+    completed = AtomicLoadAcquire(typed->completed);
+    queuePopped = AtomicLoadAcquire(typed->queuePopped);
+    return MILESTRO_API_RET_OK;
+}
+
+int64_t ReleaseDrainForExport(void*& drain) {
+    void* raw = drain;
+    drain = nullptr;
+    if (raw == nullptr) {
+        return MILESTRO_API_RET_OK;
+    }
+    if (!IsRenderDrainPayload(raw)) {
+        return MILESTRO_API_RET_FAILED;
+    }
+
+    auto* typed = static_cast<MilestroUnityRenderDrain*>(raw);
+    if (typed->managedReleased.exchange(1, std::memory_order_acq_rel) == 0) {
+        ReleaseDrainRefs(typed, 1);
+    }
+    return MILESTRO_API_RET_OK;
+}
+
+int64_t CancelUnissuedDrainForExport(void*& drain) {
+    void* raw = drain;
+    drain = nullptr;
+    if (raw == nullptr) {
+        return MILESTRO_API_RET_OK;
+    }
+    if (!IsRenderDrainPayload(raw)) {
+        return MILESTRO_API_RET_FAILED;
+    }
+
+    auto* typed = static_cast<MilestroUnityRenderDrain*>(raw);
+    int32_t refsToRelease = 0;
+    int32_t expectedConsumed = 0;
+    if (typed->callbackConsumed.compare_exchange_strong(
+                expectedConsumed, 1, std::memory_order_acq_rel, std::memory_order_acquire)) {
+        ++refsToRelease;
+    }
+    if (typed->managedReleased.exchange(1, std::memory_order_acq_rel) == 0) {
+        ++refsToRelease;
+    }
+    if (refsToRelease > 0) {
+        ReleaseDrainRefs(typed, refsToRelease);
+    }
+    return MILESTRO_API_RET_OK;
+}
+
+int64_t RecordDrawCommandsForExport(milestro::skia::PictureDrawSnapshot*& snapshot,
+                                    void* commands,
+                                    int32_t commandCount) try {
+    snapshot = RecordDrawCommands(static_cast<const MilestroUnityDrawCommand*>(commands), commandCount);
+    return snapshot != nullptr ? MILESTRO_API_RET_OK : MILESTRO_API_RET_FAILED;
+} catch (...) {
+    snapshot = nullptr;
+    return MILESTRO_API_RET_FAILED;
+}
+
 int64_t CreateVulkanTargetForExport(void* nativeTexture,
                                     int32_t width,
                                     int32_t height,
@@ -1041,10 +1219,12 @@ int64_t
 DestroyVulkanTargetForExport(void*& target, uint64_t generation, uint64_t deviceEpoch, int32_t& retirementPending) {
 #if defined(MILESTRO_ENABLE_UNITY_VULKAN_RENDER)
     std::lock_guard renderLock(gRenderSystemMutex);
-    CancelQueuedSubmissionsForVulkanTarget(target, generation, deviceEpoch);
-    vulkan::FailDirectPreparedForTarget(target, generation, deviceEpoch, MarkSubmissionCompleted);
+    void* const targetHandle = target;
+    vulkan::FailDirectPreparedForTarget(targetHandle, generation, deviceEpoch, MarkSubmissionCompleted);
     CompleteOrphanedDirectDrains();
-    return vulkan::DestroyTarget(target, generation, deviceEpoch, retirementPending);
+    const int64_t status = vulkan::DestroyTarget(target, generation, deviceEpoch, retirementPending);
+    CancelQueuedSubmissionsForVulkanTarget(targetHandle, generation, deviceEpoch);
+    return status;
 #else
     (void) generation;
     (void) deviceEpoch;
@@ -1089,7 +1269,6 @@ int64_t GetDiagnosticsSnapshotForExport(uint32_t& abiVersion,
                                         float& lastAcceptedEffectiveScale,
                                         uint64_t& lastAcceptedDeviceEpoch,
                                         uint64_t& currentDeviceEpoch) {
-    std::lock_guard renderLock(gRenderSystemMutex);
     const MilestroUnityRenderDiagnosticsSnapshot snapshot = gDiagnostics.Snapshot(CurrentDeviceEpoch());
     abiVersion = snapshot.abiVersion;
     structSize = snapshot.structSize;
@@ -1151,6 +1330,19 @@ int64_t DestroyD3D11TargetForExport(void* nativeTexture) {
     (void) nativeTexture;
     return MILESTRO_API_RET_OK;
 #endif
+}
+
+int64_t GetAllocatedDrainCountForTesting() noexcept {
+    return gAllocatedDrainCount.load(std::memory_order_acquire);
+}
+
+int32_t GetDrainPhaseForTesting(void* drain) noexcept {
+    if (!IsRenderDrainPayload(drain)) {
+        return -1;
+    }
+
+    auto* typed = static_cast<MilestroUnityRenderDrain*>(drain);
+    return AtomicLoadAcquire(typed->phase);
 }
 
 void Load(IUnityInterfaces* unityInterfaces) {

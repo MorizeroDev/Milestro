@@ -118,6 +118,7 @@ namespace Milestro.Components.Internal
         [NonSerialized] private TextBlockRenderTextureProducer? m_lastPropagatedTarget;
         [NonSerialized] private bool m_preparingLayout;
         [NonSerialized] private bool m_evaluatingEditModePresentation;
+        [NonSerialized] private bool m_rebuildingResources;
 
         private static readonly IReadOnlyList<Milestro.Components.TextBlockPageInfo> DefaultSingleEmptyPage =
             new[] { new Milestro.Components.TextBlockPageInfo(0, 0, 0, 0, 0, 0f, 0f) };
@@ -350,6 +351,9 @@ namespace Milestro.Components.Internal
 #if MILESTRO_FLOW_TEXTBLOCK_DEBUG
         [NonSerialized] private bool m_flowDiagnosticsEnabled;
 #endif
+        private const int MaxConsecutiveFailedRenderRetries = 3;
+        [NonSerialized] private int m_consecutiveFailedRenderRetries;
+        [NonSerialized] private ulong m_failedRetryDeviceEpoch;
 #if UNITY_EDITOR
         private const int MaxEditorSkippedRenderRetries = 2;
         [NonSerialized] private bool m_editorRebuildQueued;
@@ -1032,6 +1036,7 @@ namespace Milestro.Components.Internal
             CaptureObservedRectSize();
             worldSpaceConsumer = GetComponent<Milestro.Components.WorldSpaceTextBlock>() != null;
             ResetRasterizationContext();
+            ResetRenderRetryState();
             if (worldSpaceConsumer)
             {
                 m_screenSpaceRasterization = false;
@@ -1164,6 +1169,7 @@ namespace Milestro.Components.Internal
         private void HandleHierarchyChanged()
         {
             ResetRasterizationContext();
+            ResetRenderRetryState();
             if (!isActiveAndEnabled)
             {
                 return;
@@ -1255,6 +1261,10 @@ namespace Milestro.Components.Internal
 
         private void Update()
         {
+            if (m_rebuildingResources)
+            {
+                return;
+            }
             if (InlineImages.Changed)
             {
                 InlineImages.Changed = false;
@@ -1263,8 +1273,13 @@ namespace Milestro.Components.Internal
             UpdateGlyphMeshPresentationCapability();
             ObserveMarginChanges();
             ObserveVerticalLayoutChanges();
-            if (preparationForceText || renderTarget == null || renderTarget.HasPendingWork ||
-                RasterizationContextChanged())
+            var rasterChanged = RasterizationContextChanged();
+            if (rasterChanged)
+            {
+                ResetRenderRetryState();
+            }
+            if (!IsFailedRetrySuppressed() &&
+                (preparationForceText || renderTarget == null || renderTarget.HasPendingWork || rasterChanged))
             {
                 if (worldSpaceConsumer || CanvasPresenterComponent() == null)
                 {
@@ -1362,6 +1377,7 @@ namespace Milestro.Components.Internal
 
             rasterContextValid = false;
             m_hasObservedVerticalMarginContext = false;
+            ResetRenderRetryState();
             if (!heightChanged && widthChanged &&
                 renderTarget != null && renderTarget.IsVertical)
             {
@@ -1431,6 +1447,24 @@ namespace Milestro.Components.Internal
 #endif
 
         private void RebuildResources(bool forceText)
+        {
+            if (m_rebuildingResources)
+            {
+                return;
+            }
+
+            m_rebuildingResources = true;
+            try
+            {
+                RebuildResourcesCore(forceText);
+            }
+            finally
+            {
+                m_rebuildingResources = false;
+            }
+        }
+
+        private void RebuildResourcesCore(bool forceText)
         {
             UpdateGlyphMeshPresentationCapability();
             var previousOutputVersion = OutputVersion;
@@ -1585,6 +1619,10 @@ namespace Milestro.Components.Internal
         public void RebuildOutput(bool forceText)
         {
             forceText |= preparationForceText;
+            if (forceText)
+            {
+                ResetRenderRetryState();
+            }
             preparationForceText = false;
             TextPreparationScheduler.Cancel(this);
             RebuildResources(forceText);
@@ -1634,6 +1672,7 @@ namespace Milestro.Components.Internal
 
             if (!Application.isPlaying &&
                 !m_evaluatingEditModePresentation &&
+                !m_rebuildingResources &&
                 renderTarget is TextBlockRenderTarget concreteTarget &&
                 concreteTarget.NeedsImmediatePresentationEvaluation)
             {
@@ -1664,7 +1703,7 @@ namespace Milestro.Components.Internal
 
         internal void EnsureEditModePresentationPrepared()
         {
-            if (Application.isPlaying || m_evaluatingEditModePresentation)
+            if (Application.isPlaying || m_evaluatingEditModePresentation || m_rebuildingResources)
             {
                 return;
             }
@@ -1828,6 +1867,7 @@ namespace Milestro.Components.Internal
                     renderTarget.SetActivePageIndex(m_requestedPage);
                     UpdateGlyphMeshPresentationCapability();
                     renderTarget.RenderEventCompleted += OnRenderEventCompleted;
+                    renderTarget.SurfaceLost += OnSurfaceLost;
                 }
 
                 return renderTarget;
@@ -1841,7 +1881,7 @@ namespace Milestro.Components.Internal
 
         private void EnsureLayoutPrepared(bool fromUpstream)
         {
-            if (m_preparingLayout)
+            if (m_preparingLayout || m_rebuildingResources)
             {
                 return;
             }
@@ -1993,12 +2033,57 @@ namespace Milestro.Components.Internal
             }
 
             renderTarget.RenderEventCompleted -= OnRenderEventCompleted;
+            renderTarget.SurfaceLost -= OnSurfaceLost;
             renderTarget.Dispose();
             if (TextPipelineDiagnostics.FreshnessEnabled && renderTarget is TextBlockRenderTarget target)
             {
                 retiredFreshness = target.Freshness;
             }
             renderTarget = null;
+        }
+
+        private void ResetRenderRetryState()
+        {
+            m_consecutiveFailedRenderRetries = 0;
+#if UNITY_EDITOR
+            m_editorSkippedRenderRetries = 0;
+#endif
+        }
+
+        private bool IsFailedRetrySuppressed()
+        {
+            if (m_consecutiveFailedRenderRetries <= MaxConsecutiveFailedRenderRetries)
+            {
+                return false;
+            }
+
+            if (UnityAutoRenderTextureSurface.ReadCurrentDeviceEpoch() != m_failedRetryDeviceEpoch)
+            {
+                m_consecutiveFailedRenderRetries = 0;
+                return false;
+            }
+
+            return true;
+        }
+
+        private void OnSurfaceLost()
+        {
+            if (!this)
+            {
+                return;
+            }
+
+            ResetRenderRetryState();
+            NotifyOutputChanged();
+            if (!isActiveAndEnabled)
+            {
+                return;
+            }
+
+            RequestPreparation();
+#if UNITY_EDITOR
+            QueueEditorRebuild();
+#endif
         }
 
         private void OnRenderEventCompleted(UnitySkiaRenderTextureSurface.RenderSubmissionStatus status)
@@ -2010,30 +2095,65 @@ namespace Milestro.Components.Internal
 
             if (status == UnitySkiaRenderTextureSurface.RenderSubmissionStatus.Drawn)
             {
+                ResetRenderRetryState();
+                if (!m_rebuildingResources)
+                {
+                    NotifyOutputChanged();
+                }
 #if UNITY_EDITOR
-                m_editorSkippedRenderRetries = 0;
+                if (!Application.isPlaying && isActiveAndEnabled)
+                {
+                    UnitySkiaRenderTextureSurface.QueueEditorViewRepaint();
+                }
 #endif
-                NotifyOutputChanged();
                 return;
             }
 
-#if UNITY_EDITOR
-            if (status == UnitySkiaRenderTextureSurface.RenderSubmissionStatus.Skipped &&
-                !Application.isPlaying &&
-                isActiveAndEnabled &&
-                m_editorSkippedRenderRetries < MaxEditorSkippedRenderRetries)
+            if (!HasOutput && !m_rebuildingResources)
             {
-                ++m_editorSkippedRenderRetries;
-                QueueEditorRebuild();
+                NotifyOutputChanged();
             }
+
+            if (!isActiveAndEnabled)
+            {
+                return;
+            }
+
+            if (status == UnitySkiaRenderTextureSurface.RenderSubmissionStatus.Skipped)
+            {
+                RequestPreparation();
+#if UNITY_EDITOR
+                if (!Application.isPlaying && m_editorSkippedRenderRetries < MaxEditorSkippedRenderRetries)
+                {
+                    ++m_editorSkippedRenderRetries;
+                    QueueEditorRebuild();
+                }
 #endif
+                return;
+            }
+
+            if (status == UnitySkiaRenderTextureSurface.RenderSubmissionStatus.Failed)
+            {
+                var currentEpoch = UnityAutoRenderTextureSurface.ReadCurrentDeviceEpoch();
+                if (m_consecutiveFailedRenderRetries > 0 && currentEpoch != m_failedRetryDeviceEpoch)
+                {
+                    m_consecutiveFailedRenderRetries = 0;
+                }
+                m_failedRetryDeviceEpoch = currentEpoch;
+                ++m_consecutiveFailedRenderRetries;
+                if (m_consecutiveFailedRenderRetries <= MaxConsecutiveFailedRenderRetries)
+                {
+                    RequestPreparation();
+#if UNITY_EDITOR
+                    QueueEditorRebuild();
+#endif
+                }
+            }
         }
 
         private void MarkPropertiesChanged()
         {
-#if UNITY_EDITOR
-            m_editorSkippedRenderRetries = 0;
-#endif
+            ResetRenderRetryState();
             var writingMode = m_paragraphStyle?.writingMode ?? WritingMode.HorizontalTb;
             if (m_hasObservedWritingMode && writingMode != m_observedWritingMode)
             {
@@ -2162,9 +2282,7 @@ namespace Milestro.Components.Internal
                     target.Freshness.Request(Time.frameCount);
                 }
             }
-#if UNITY_EDITOR
-            m_editorSkippedRenderRetries = 0;
-#endif
+            ResetRenderRetryState();
             intrinsicMeasurement?.Dispose();
             intrinsicMeasurement = null;
             horizontalFallbackMeasurement?.Dispose();
@@ -2187,9 +2305,7 @@ namespace Milestro.Components.Internal
             }
 
             m_scrollX = nextScrollX;
-#if UNITY_EDITOR
-            m_editorSkippedRenderRetries = 0;
-#endif
+            ResetRenderRetryState();
             renderTarget?.MarkPaintChanged();
             RequestPreparation();
         }
@@ -2211,9 +2327,7 @@ namespace Milestro.Components.Internal
             }
 
             m_scrollY = nextScrollY;
-#if UNITY_EDITOR
-            m_editorSkippedRenderRetries = 0;
-#endif
+            ResetRenderRetryState();
             renderTarget?.MarkPaintChanged();
             RequestPreparation();
         }
@@ -2392,9 +2506,7 @@ namespace Milestro.Components.Internal
 
         private void MarkPaintChanged()
         {
-#if UNITY_EDITOR
-            m_editorSkippedRenderRetries = 0;
-#endif
+            ResetRenderRetryState();
             renderTarget?.MarkPaintChanged();
             RequestPreparation();
         }

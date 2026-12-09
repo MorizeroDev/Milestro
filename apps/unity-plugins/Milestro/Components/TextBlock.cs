@@ -492,7 +492,54 @@ namespace Milestro.Components
                 !producer.TryGetLinkGeometrySnapshot(out var geometry, out var generation) ||
                 content.ContentVersion != geometry.ContentVersion) return false;
             snapshot = new TextBlockPlaceholderGeometrySnapshot(geometry.ContentVersion, generation,
-                geometry.Placeholders, geometry.PaintPosition, geometry.ClipRect, geometry.FitScale);
+                geometry.Placeholders, geometry.PaintPosition, geometry.ClipRect, geometry.FitScale,
+                geometry.VisibleOutputSize, geometry.FlowStartY);
+            return true;
+        }
+
+        /// <summary>
+        /// Converts a placeholder from <see cref="TryGetPlaceholderGeometrySnapshot"/> into
+        /// <see cref="TextBlock"/>-local space, accounting for auto-fit scale, scroll/paint offsets,
+        /// and flow-mode visible slicing.
+        /// </summary>
+        public bool TryGetPlaceholderLocalRect(in TextBlockPlaceholderGeometrySnapshot snapshot,
+            in TextBlockPlaceholderGeometry placeholder,
+            out Rect localRect,
+            bool clipToViewport = false)
+        {
+            localRect = default;
+            if (!placeholder.Visible)
+            {
+                return false;
+            }
+
+            var fitScale = snapshot.FitScale > 0f && float.IsFinite(snapshot.FitScale)
+                ? snapshot.FitScale
+                : 1f;
+            var outputRect = OffsetRect(ScaleRect(placeholder.Rect, fitScale), snapshot.PaintPosition);
+            if (snapshot.ClipRect.width > 0f && snapshot.ClipRect.height > 0f)
+            {
+                if (!TryClipRect(outputRect, snapshot.ClipRect, out var clippedRect))
+                {
+                    return false;
+                }
+
+                if (clipToViewport)
+                {
+                    outputRect = clippedRect;
+                }
+            }
+
+            var visibleSize = snapshot.VisibleOutputSize;
+            if (visibleSize.x <= 0 || visibleSize.y <= 0)
+            {
+                var fallbackRect = rectTransform.rect;
+                visibleSize = new Vector2Int(
+                    Mathf.Max(1, Mathf.CeilToInt(fallbackRect.width)),
+                    Mathf.Max(1, Mathf.CeilToInt(fallbackRect.height)));
+            }
+
+            localRect = OutputRectToLocal(outputRect, visibleSize, snapshot.FlowStartY);
             return true;
         }
 
@@ -761,7 +808,7 @@ namespace Milestro.Components
             var rect = GetPixelAdjustedRect();
             var top = rect.yMax;
             var bottom = rect.yMin;
-            if (flowModeActive)
+            if (flowModeActive || float.IsFinite(flowStartY))
             {
                 // A published geometry snapshot carries the flow range it was rendered
                 // with. Re-anchoring it to the live range makes it drift by one frame

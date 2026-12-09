@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Runtime.ExceptionServices;
-using System.Text;
 using Milestro.Extensions;
 using Milestro.Model;
 using Milestro.Skia;
@@ -17,7 +16,13 @@ namespace Milestro.Components.Internal
 
         private ManagedRenderTextureSurface? surface;
         private readonly List<Paragraph> paragraphs = new List<Paragraph>();
+        private Paragraph[] cachedParagraphArray = Array.Empty<Paragraph>();
         private readonly List<int> blockStartsUtf16 = new List<int>();
+        private readonly List<int> blockEndsUtf16 = new List<int>();
+        private readonly List<int> blockMaxEndUtf16Prefix = new List<int>();
+        private bool areBlockUtf16RangesMonotonic = true;
+        private readonly List<int> blockGraphemePrefix = new List<int>();
+        private bool hasBlockGraphemePrefix;
         private readonly List<string> blockPlainTexts = new List<string>();
         private readonly List<MarginValue> blockMarginTopValues = new List<MarginValue>();
         private readonly List<MarginValue> blockMarginRightValues = new List<MarginValue>();
@@ -45,9 +50,39 @@ namespace Milestro.Components.Internal
         private readonly List<float> blockWidths = new List<float>();
         private readonly List<float> blockLayoutWidths = new List<float>();
         private readonly List<float> blockTops = new List<float>();
+        private readonly List<float> blockMaxBottomPrefix = new List<float>();
         private readonly List<float> blockAlignmentOffsetsX = new List<float>();
         private readonly List<float> blockContentWidths = new List<float>();
         private readonly List<float> probeTops = new List<float>();
+        private readonly List<float> verticalBlockWidths = new List<float>();
+        private readonly List<float> verticalPrefixBoundX = new List<float>();
+        private readonly List<float> verticalSuffixBoundX = new List<float>();
+        private float verticalPlaceholderMaxY;
+        private float cachedPayloadVisualOverhangPad = 64f;
+        private bool hasCachedLinkGeometry;
+        private long cachedLinkGeometryLayoutGeneration;
+        private long cachedLinkGeometryContentVersion;
+        private bool cachedLinkGeometryVertical;
+        private WritingMode cachedLinkGeometryWritingMode;
+        private TextOverflow cachedLinkGeometryOverflow;
+        private int cachedLinkGeometryActivePageIndex = -1;
+        private float cachedLinkGeometryFitScale;
+        private float cachedLinkGeometryScrollX;
+        private float cachedLinkGeometryVisualScrollX;
+        private IReadOnlyList<TextBlockLinkGeometry> cachedLinkGeometry = Array.Empty<TextBlockLinkGeometry>();
+        private bool hasCachedElementGeometry;
+        private long cachedElementGeometryLayoutGeneration;
+        private long cachedElementGeometryContentVersion;
+        private bool cachedElementGeometryVertical;
+        private float cachedElementGeometryFitScale;
+        private float cachedElementGeometryScrollX;
+        private float cachedElementGeometryVisualScrollX;
+        private IReadOnlyList<TextBlockElementGeometry> cachedElementGeometry = Array.Empty<TextBlockElementGeometry>();
+        private CachedPlaceholderLayoutTable? cachedPlaceholderLayoutTable;
+        private long cachedPlaceholderLayoutGeneration;
+        private long cachedPlaceholderContentVersion;
+        private bool cachedPlaceholderVertical;
+        private WritingMode cachedPlaceholderWritingMode;
         private bool hasHeightDependentBlockMargins;
         private bool layoutChanged = true;
         private bool paintChanged = true;
@@ -111,11 +146,9 @@ namespace Milestro.Components.Internal
         private string? lastConfigurationDiagnosticKey;
         private bool configurationDegraded;
         private bool failedRebuildSuspended;
+        private bool isRebuilding;
         private TextBlockRenderViewport failedViewport;
         private ColorSpace failedColorSpace;
-        private long pendingCompletionToken;
-        private TextBlockRenderViewport pendingViewport;
-        private ColorSpace pendingColorSpace;
 
         public Texture? OutputTexture => glyphMeshOutput?.Texture ?? surface?.Texture;
         public Rect OutputUvRect => glyphMeshOutput != null ? DefaultUvRect : surface != null
@@ -127,10 +160,9 @@ namespace Milestro.Components.Internal
             : DefaultUvRect;
         public int OutputWidth => glyphMeshOutput != null ? Mathf.CeilToInt(glyphMeshOutput.LogicalSize.x) : surface?.Width ?? 0;
         public int OutputHeight => glyphMeshOutput != null ? Mathf.CeilToInt(glyphMeshOutput.LogicalSize.y) : surface?.Height ?? 0;
-        public bool HasOutput => (glyphMeshOutput?.IsValid ?? false) || (surface?.HasCompletedOutput ?? false);
+        public bool HasOutput => (glyphMeshOutput?.IsValid ?? false) || (surface?.HasPresentableOutput ?? false);
         public bool HasPendingWork => layoutChanged ||
                                       paintChanged ||
-                                      linkGeometryPublication.HasPending ||
                                       !HasOutput || GlyphMeshConfigurationChanged;
         public long OutputVersion => outputVersion;
         public Vector2 ScrollOffset => scrollOffset;
@@ -148,21 +180,11 @@ namespace Milestro.Components.Internal
         public int ActivePageIndex => activePageIndex;
         public RichTextParser.ParagraphPayload? ActivePayload => activePayload;
 
-        public int TotalGraphemeCount
-        {
-            get
-            {
-                var total = 0;
-                for (var index = 0; index < paragraphs.Count; ++index)
-                {
-                    total += paragraphs[index].GetGraphemeCount();
-                }
-
-                return total;
-            }
-        }
+        public int TotalGraphemeCount =>
+            paragraphs.Count == 0 ? 0 : EnsureGraphemePrefix()[paragraphs.Count];
 
         public event Action<UnitySkiaRenderTextureSurface.RenderSubmissionStatus>? RenderEventCompleted;
+        public event Action? SurfaceLost;
 
         public void MarkPropertiesChanged()
         {
@@ -172,7 +194,6 @@ namespace Milestro.Components.Internal
             layoutChanged = true;
             paintChanged = true;
             linkGeometryPublication.InvalidatePublished();
-            linkGeometryPublication.RequestRebuild();
         }
 
         public void MarkContentChanged()
@@ -183,13 +204,11 @@ namespace Milestro.Components.Internal
             layoutChanged = true;
             paintChanged = true;
             linkGeometryPublication.InvalidatePublished();
-            linkGeometryPublication.RequestRebuild();
         }
 
         public void MarkPaintChanged()
         {
             paintChanged = true;
-            linkGeometryPublication.RequestRebuild();
         }
 
         public void SetRevealState(float nextRevealGraphemes,
@@ -236,6 +255,46 @@ namespace Milestro.Components.Internal
             MarkPaintChanged();
         }
 
+        private List<int> EnsureGraphemePrefix()
+        {
+            if (hasBlockGraphemePrefix && blockGraphemePrefix.Count == paragraphs.Count + 1)
+            {
+                return blockGraphemePrefix;
+            }
+
+            blockGraphemePrefix.Clear();
+            if (blockGraphemePrefix.Capacity < paragraphs.Count + 1)
+            {
+                blockGraphemePrefix.Capacity = paragraphs.Count + 1;
+            }
+
+            var cumulative = 0;
+            blockGraphemePrefix.Add(0);
+            for (var index = 0; index < paragraphs.Count; ++index)
+            {
+                cumulative += paragraphs[index].GetGraphemeCount();
+                blockGraphemePrefix.Add(cumulative);
+            }
+
+            hasBlockGraphemePrefix = true;
+            return blockGraphemePrefix;
+        }
+
+        private void InvalidateGraphemePrefix()
+        {
+            hasBlockGraphemePrefix = false;
+            blockGraphemePrefix.Clear();
+        }
+
+        private void InvalidateGeometryCaches()
+        {
+            hasCachedLinkGeometry = false;
+            cachedLinkGeometry = Array.Empty<TextBlockLinkGeometry>();
+            hasCachedElementGeometry = false;
+            cachedElementGeometry = Array.Empty<TextBlockElementGeometry>();
+            cachedPlaceholderLayoutTable = null;
+        }
+
         public int GetGraphemeIndexAtUtf16(int globalUtf16Offset)
         {
             if (globalUtf16Offset <= 0 || paragraphs.Count == 0)
@@ -243,28 +302,64 @@ namespace Milestro.Components.Internal
                 return 0;
             }
 
-            var cumulative = 0;
-            for (var index = 0; index < paragraphs.Count; ++index)
+            var prefix = EnsureGraphemePrefix();
+            var count = paragraphs.Count;
+            if (areBlockUtf16RangesMonotonic &&
+                blockStartsUtf16.Count == count &&
+                blockEndsUtf16.Count == count)
             {
-                var blockStart = index < blockStartsUtf16.Count ? blockStartsUtf16[index] : 0;
-                var blockLength = index < blockPlainTexts.Count ? blockPlainTexts[index].Length : 0;
-                var blockEnd = blockStart + blockLength;
-                var count = paragraphs[index].GetGraphemeCount();
+                // First block index where blockEndsUtf16[index] > globalUtf16Offset
+                var low = 0;
+                var high = count;
+                while (low < high)
+                {
+                    var mid = low + ((high - low) >> 1);
+                    if (blockEndsUtf16[mid] <= globalUtf16Offset)
+                    {
+                        low = mid + 1;
+                    }
+                    else
+                    {
+                        high = mid;
+                    }
+                }
+
+                if (low >= count)
+                {
+                    return prefix[count];
+                }
+
+                var blockStart = blockStartsUtf16[low];
                 if (globalUtf16Offset <= blockStart)
                 {
-                    return cumulative;
+                    return prefix[low];
+                }
+
+                var blockGraphemeCount = prefix[low + 1] - prefix[low];
+                var local = paragraphs[low].GetGraphemeIndexAtUtf16(globalUtf16Offset - blockStart);
+                return prefix[low] + Mathf.Clamp(local, 0, blockGraphemeCount);
+            }
+
+            for (var index = 0; index < count; ++index)
+            {
+                var blockStart = index < blockStartsUtf16.Count ? blockStartsUtf16[index] : 0;
+                var blockEnd = index < blockEndsUtf16.Count
+                    ? blockEndsUtf16[index]
+                    : blockStart + (index < blockPlainTexts.Count ? blockPlainTexts[index].Length : 0);
+                var blockCount = prefix[index + 1] - prefix[index];
+                if (globalUtf16Offset <= blockStart)
+                {
+                    return prefix[index];
                 }
 
                 if (globalUtf16Offset < blockEnd)
                 {
                     var local = paragraphs[index].GetGraphemeIndexAtUtf16(globalUtf16Offset - blockStart);
-                    return cumulative + Mathf.Clamp(local, 0, count);
+                    return prefix[index] + Mathf.Clamp(local, 0, blockCount);
                 }
-
-                cumulative += count;
             }
 
-            return cumulative;
+            return prefix[count];
         }
 
         public bool TryGetGraphemeText(int globalGraphemeIndex, out string text)
@@ -275,32 +370,48 @@ namespace Milestro.Components.Internal
                 return false;
             }
 
-            var cumulative = 0;
-            for (var index = 0; index < paragraphs.Count; ++index)
+            var prefix = EnsureGraphemePrefix();
+            var count = paragraphs.Count;
+            if (globalGraphemeIndex >= prefix[count])
             {
-                var count = paragraphs[index].GetGraphemeCount();
-                if (globalGraphemeIndex < cumulative + count)
-                {
-                    var localIndex = globalGraphemeIndex - cumulative;
-                    if (!paragraphs[index].TryGetGraphemeUtf16Range(localIndex, out var startUtf16, out var endUtf16))
-                    {
-                        return false;
-                    }
-
-                    var blockText = index < blockPlainTexts.Count ? blockPlainTexts[index] : string.Empty;
-                    if (startUtf16 < 0 || endUtf16 < startUtf16 || endUtf16 > blockText.Length)
-                    {
-                        return false;
-                    }
-
-                    text = blockText.Substring(startUtf16, endUtf16 - startUtf16);
-                    return true;
-                }
-
-                cumulative += count;
+                return false;
             }
 
-            return false;
+            // Highest block index where prefix[index] <= globalGraphemeIndex < prefix[index + 1]
+            var low = 0;
+            var high = count;
+            while (low < high)
+            {
+                var mid = low + ((high - low) >> 1);
+                if (prefix[mid + 1] <= globalGraphemeIndex)
+                {
+                    low = mid + 1;
+                }
+                else
+                {
+                    high = mid;
+                }
+            }
+
+            if (low >= count)
+            {
+                return false;
+            }
+
+            var localIndex = globalGraphemeIndex - prefix[low];
+            if (!paragraphs[low].TryGetGraphemeUtf16Range(localIndex, out var startUtf16, out var endUtf16))
+            {
+                return false;
+            }
+
+            var blockText = low < blockPlainTexts.Count ? blockPlainTexts[low] : string.Empty;
+            if (startUtf16 < 0 || endUtf16 < startUtf16 || endUtf16 > blockText.Length)
+            {
+                return false;
+            }
+
+            text = blockText.Substring(startUtf16, endUtf16 - startUtf16);
+            return true;
         }
 
         internal static float EvaluateRevealWeight(int globalGraphemeIndex,
@@ -324,56 +435,16 @@ namespace Milestro.Components.Internal
         {
             hit = default;
             if (!linkGeometryPublication.TryGetPublished(out var snapshot, out var generation) ||
-                !FloatUtil.IsFinite(normalizedViewportPoint.x) ||
-                !FloatUtil.IsFinite(normalizedViewportPoint.y) ||
-                normalizedViewportPoint.x < 0f ||
-                normalizedViewportPoint.x > 1f ||
-                normalizedViewportPoint.y < 0f ||
-                normalizedViewportPoint.y > 1f)
+                !snapshot.TryHitLink(normalizedViewportPoint, out var annotation))
             {
                 return false;
             }
 
-            var outputPoint = new Vector2(normalizedViewportPoint.x * snapshot.VisibleOutputSize.x,
-                normalizedViewportPoint.y * snapshot.VisibleOutputSize.y);
-            if (!snapshot.ClipRect.Contains(outputPoint))
-            {
-                return false;
-            }
-
-            var fitScale = snapshot.FitScale > 0f && float.IsFinite(snapshot.FitScale) ? snapshot.FitScale : 1f;
-            var paragraphPoint = (outputPoint - snapshot.PaintPosition) / fitScale;
-            foreach (var annotation in snapshot.Links)
-            {
-                if (!snapshot.TryGetGeometry(annotation.Occurrence, out var geometry))
-                {
-                    continue;
-                }
-
-                foreach (var blockRange in geometry.BlockRanges)
-                {
-                    if (blockRange.BlockIndex < 0 || blockRange.BlockIndex >= snapshot.Paragraphs.Count)
-                    {
-                        continue;
-                    }
-
-                    var blockPoint = paragraphPoint - blockRange.FrameOffset;
-                    if (!snapshot.Paragraphs[blockRange.BlockIndex].HitTestRange(blockRange.StartUtf16,
-                            blockRange.EndUtf16,
-                            blockPoint))
-                    {
-                        continue;
-                    }
-
-                    hit = new TextBlockLinkHit(annotation.Href,
-                        annotation.Id,
-                        annotation.Occurrence,
-                        generation);
-                    return true;
-                }
-            }
-
-            return false;
+            hit = new TextBlockLinkHit(annotation.Href,
+                annotation.Id,
+                annotation.Occurrence,
+                generation);
+            return true;
         }
 
         public bool TryGetContentSnapshot(out TextBlockContentSnapshot snapshot)
@@ -393,17 +464,22 @@ namespace Milestro.Components.Internal
         }
 
         internal bool NeedsImmediatePresentationEvaluation =>
-            preparationDirty ||
-            contentDirty ||
-            layoutChanged ||
-            paintChanged ||
-            !hasContentSnapshot ||
-            !linkGeometryPublication.TryGetPresentation(out var presented) ||
-            presented.ContentVersion != contentVersion;
+            !isRebuilding &&
+            (preparationDirty ||
+             contentDirty ||
+             layoutChanged ||
+             paintChanged ||
+             !hasContentSnapshot ||
+             !linkGeometryPublication.TryGetPresentation(out var presented) ||
+             presented.ContentVersion != contentVersion);
 
         internal void EvaluateImmediatePresentationLayout(TextBlockRenderViewport viewport,
             TextBlockRenderTargetSettings settings)
         {
+            if (isRebuilding)
+            {
+                return;
+            }
             ValidateMargin(settings.Margin);
             var shouldPrepare = preparationDirty ||
                                 contentDirty ||
@@ -528,16 +604,16 @@ namespace Milestro.Components.Internal
                 CapturePaintGeometry(verticalPaintPosition, verticalClipRect, visibleOutputSizePixels,
                     0f, viewport.SliceOutput ? scrollOffset.y : float.NaN);
                 snapshot = new TextBlockLinkGeometrySnapshot(contentVersion,
-                    paragraphs.ToArray(),
+                    cachedParagraphArray,
                     linkAnnotations,
-                    BuildVerticalLinkGeometry(paragraphs, linkAnnotations),
+                    ResolveCachedVerticalLinkGeometry(),
                     verticalPaintPosition,
                     verticalClipRect,
                     visibleOutputSizePixels,
                     fitScale,
                     BuildPlaceholderGeometry(verticalPaintPosition, verticalClipRect, viewport.VisualScrollOffset.x),
                     elementAnnotations,
-                    BuildElementGeometry(paragraphs, elementAnnotations, 0f),
+                    ResolveCachedElementGeometry(0f),
                     viewport.SliceOutput ? scrollOffset.y : float.NaN);
                 return true;
             }
@@ -556,21 +632,43 @@ namespace Milestro.Components.Internal
             CapturePaintGeometry(paintPosition, clipRect, visibleOutputSizePixels,
                 viewport.VisualScrollOffset.x, viewport.SliceOutput ? scrollOffset.y : float.NaN);
             snapshot = new TextBlockLinkGeometrySnapshot(contentVersion,
-                paragraphs.ToArray(),
+                cachedParagraphArray,
                 linkAnnotations,
-                BuildLinkGeometry(paragraphs, linkAnnotations, viewport.VisualScrollOffset.x),
+                ResolveCachedHorizontalLinkGeometry(viewport.VisualScrollOffset.x),
                 paintPosition,
                 clipRect,
                 visibleOutputSizePixels,
                 fitScale,
                 BuildPlaceholderGeometry(paintPosition, clipRect, viewport.VisualScrollOffset.x),
                 elementAnnotations,
-                BuildElementGeometry(paragraphs, elementAnnotations, viewport.VisualScrollOffset.x),
+                ResolveCachedElementGeometry(viewport.VisualScrollOffset.x),
                 viewport.SliceOutput ? scrollOffset.y : float.NaN);
             return true;
         }
 
         public bool Rebuild(TextBlockRenderViewport viewport,
+            ColorSpace colorSpace,
+            TextBlockRenderTargetSettings settings,
+            bool forceText,
+            UnityEngine.Object? logContext)
+        {
+            if (isRebuilding)
+            {
+                return false;
+            }
+
+            isRebuilding = true;
+            try
+            {
+                return RebuildCore(viewport, colorSpace, settings, forceText, logContext);
+            }
+            finally
+            {
+                isRebuilding = false;
+            }
+        }
+
+        private bool RebuildCore(TextBlockRenderViewport viewport,
             ColorSpace colorSpace,
             TextBlockRenderTargetSettings settings,
             bool forceText,
@@ -903,9 +1001,6 @@ namespace Milestro.Components.Internal
             hasContentSnapshot = false;
             contentSnapshot = default;
             linkGeometryPublication.Reset();
-            pendingCompletionToken = 0;
-            pendingViewport = default;
-            pendingColorSpace = default;
             MarkOutputChanged();
         }
 
@@ -923,16 +1018,6 @@ namespace Milestro.Components.Internal
                 layoutChanged = true;
                 paintChanged = true;
                 linkGeometryPublication.InvalidatePublished();
-            }
-
-            if (linkGeometryPublication.HasPending)
-            {
-                if (forceText || layoutChanged || paintChanged ||
-                    !pendingViewport.Matches(viewport) || pendingColorSpace != colorSpace)
-                {
-                    linkGeometryPublication.RequestRebuild();
-                }
-                return false;
             }
 
             var profiling = TextBlockPipelineProfiler.Enabled;
@@ -958,10 +1043,6 @@ namespace Milestro.Components.Internal
                 }
                 paragraphsRebuilt = true;
                 needsDraw = true;
-            }
-            if (linkAnnotations.Count > 0 || elementAnnotations.Count > 0 || placeholderAnnotations.Count > 0)
-            {
-                linkGeometryPublication.RequireControlledSubmission();
             }
 
             using (profiling ? TextBlockPipelineProfiler.ResizeParagraphsMarker.Auto() : default)
@@ -1024,14 +1105,6 @@ namespace Milestro.Components.Internal
                 return true;
             }
 
-            if (linkGeometryPublication.RequiresControlledSubmission &&
-                !linkGeometryPublication.CanBeginControlledSubmission)
-            {
-                layoutChanged = false;
-                paintChanged = true;
-                return false;
-            }
-
             Vector2 paintPosition;
             Rect clipRect;
             UnitySkiaRenderCommandList commands;
@@ -1054,16 +1127,16 @@ namespace Milestro.Components.Internal
                                  clipRect.height > 0f;
             var hitGeometry = hasHitGeometry
                 ? new TextBlockLinkGeometrySnapshot(contentVersion,
-                    paragraphs.ToArray(),
+                    cachedParagraphArray,
                     linkAnnotations,
-                    BuildLinkGeometry(paragraphs, linkAnnotations, viewport.VisualScrollOffset.x),
+                    ResolveCachedHorizontalLinkGeometry(viewport.VisualScrollOffset.x),
                     paintPosition,
                     clipRect,
                     visibleOutputSizePixels,
                     fitScale,
                     BuildPlaceholderGeometry(paintPosition, clipRect, viewport.VisualScrollOffset.x),
                     elementAnnotations,
-                    BuildElementGeometry(paragraphs, elementAnnotations, viewport.VisualScrollOffset.x),
+                    ResolveCachedElementGeometry(viewport.VisualScrollOffset.x),
                     viewport.SliceOutput ? scrollOffset.y : float.NaN)
                 : default;
             bool submitted;
@@ -1077,8 +1150,6 @@ namespace Milestro.Components.Internal
                 return false;
             }
 
-            pendingViewport = viewport;
-            pendingColorSpace = colorSpace;
             layoutChanged = false;
             paintChanged = false;
             return true;
@@ -1127,9 +1198,6 @@ namespace Milestro.Components.Internal
             activePayload = null;
             ResetPages();
             linkGeometryPublication.Reset();
-            pendingCompletionToken = 0;
-            pendingViewport = default;
-            pendingColorSpace = default;
             MarkOutputChanged();
         }
 
@@ -1150,16 +1218,6 @@ namespace Milestro.Components.Internal
                 linkGeometryPublication.InvalidatePublished();
             }
 
-            if (linkGeometryPublication.HasPending)
-            {
-                if (forceText || layoutChanged || paintChanged ||
-                    !pendingViewport.Matches(viewport) || pendingColorSpace != colorSpace)
-                {
-                    linkGeometryPublication.RequestRebuild();
-                }
-                return false;
-            }
-
             var profiling = TextBlockPipelineProfiler.Enabled;
             var layoutSizePixels = NormalizeSize(viewport.LayoutSizePixels);
             var outputSizePixels = NormalizeSize(viewport.OutputSizePixels);
@@ -1167,7 +1225,7 @@ namespace Milestro.Components.Internal
                 NormalizeSize(viewport.VisibleOutputSizePixels), outputSizePixels);
             outputVisibleSizePixels = visibleOutputSizePixels;
 
-            var needsDraw = false;
+            var needsDraw = !HasOutput;
             var surfaceReady = true;
             if (viewport.DrawOutput)
             {
@@ -1183,7 +1241,7 @@ namespace Milestro.Components.Internal
                 }
                 else
                 {
-                    needsDraw = surfaceChanged;
+                    needsDraw |= surfaceChanged;
                 }
             }
             else
@@ -1208,11 +1266,6 @@ namespace Milestro.Components.Internal
                 }
                 paragraphsRebuilt = true;
                 needsDraw = true;
-            }
-
-            if (linkAnnotations.Count > 0 || elementAnnotations.Count > 0 || placeholderAnnotations.Count > 0)
-            {
-                linkGeometryPublication.RequireControlledSubmission();
             }
 
             var verticalRelaid = ResolveVerticalParagraphs(paragraphs, settings, layoutSizePixels,
@@ -1255,14 +1308,6 @@ namespace Milestro.Components.Internal
                 return true;
             }
 
-            if (linkGeometryPublication.RequiresControlledSubmission &&
-                !linkGeometryPublication.CanBeginControlledSubmission)
-            {
-                layoutChanged = false;
-                paintChanged = true;
-                return false;
-            }
-
             Vector2 paintPosition;
             Rect clipRect;
             UnitySkiaRenderCommandList commands;
@@ -1284,16 +1329,16 @@ namespace Milestro.Components.Internal
                                  clipRect.height > 0f;
             var hitGeometry = hasHitGeometry
                 ? new TextBlockLinkGeometrySnapshot(contentVersion,
-                    paragraphs.ToArray(),
+                    cachedParagraphArray,
                     linkAnnotations,
-                    BuildVerticalLinkGeometry(paragraphs, linkAnnotations),
+                    ResolveCachedVerticalLinkGeometry(),
                     paintPosition,
                     clipRect,
                     visibleOutputSizePixels,
                     fitScale,
                     BuildPlaceholderGeometry(paintPosition, clipRect, viewport.VisualScrollOffset.x),
                     elementAnnotations,
-                    BuildElementGeometry(paragraphs, elementAnnotations, 0f),
+                    ResolveCachedElementGeometry(0f),
                     viewport.SliceOutput ? scrollOffset.y : float.NaN)
                 : default;
             bool submitted;
@@ -1307,8 +1352,6 @@ namespace Milestro.Components.Internal
                 return false;
             }
 
-            pendingViewport = viewport;
-            pendingColorSpace = colorSpace;
             layoutChanged = false;
             paintChanged = false;
             return true;
@@ -1323,6 +1366,11 @@ namespace Milestro.Components.Internal
             {
                 hasVerticalLayoutMetrics = false;
                 verticalLayoutMetrics = default;
+                verticalBlockWidths.Clear();
+                verticalPrefixBoundX.Clear();
+                verticalSuffixBoundX.Clear();
+                verticalPlaceholderMaxY = 0f;
+                InvalidateGeometryCaches();
                 fitScale = 1f;
                 paragraphContentWidth = 0f;
                 paragraphHeight = 0f;
@@ -1412,7 +1460,81 @@ namespace Milestro.Components.Internal
             paragraphHeight = metrics.PhysicalSize.y * scale;
             layoutWidth = CeilToPositiveInt(contentWidth);
             layoutHeight = CeilToPositiveInt(contentHeight);
+            UpdateVerticalBlockBoundsAndPlaceholders(targetParagraphs, settings);
+            InvalidateGeometryCaches();
             return true;
+        }
+
+        private void UpdateVerticalBlockBoundsAndPlaceholders(IReadOnlyList<Paragraph> targetParagraphs,
+            TextBlockRenderTargetSettings settings)
+        {
+            verticalBlockWidths.Clear();
+            verticalPrefixBoundX.Clear();
+            verticalSuffixBoundX.Clear();
+            verticalPlaceholderMaxY = 0f;
+            var count = targetParagraphs.Count;
+            if (count == 0 || !hasVerticalLayoutMetrics)
+            {
+                return;
+            }
+
+            if (verticalBlockWidths.Capacity < count)
+            {
+                verticalBlockWidths.Capacity = count;
+                verticalPrefixBoundX.Capacity = count;
+                verticalSuffixBoundX.Capacity = count;
+            }
+
+            for (var index = 0; index < count; ++index)
+            {
+                verticalBlockWidths.Add(Mathf.Max(0f, targetParagraphs[index].LayoutMetrics.PhysicalSize.x));
+                verticalPrefixBoundX.Add(0f);
+                verticalSuffixBoundX.Add(0f);
+                if (placeholderAnnotations.Count > 0)
+                {
+                    var offsetY = verticalLayoutMetrics.FrameOffsets[index].y;
+                    foreach (var rect in targetParagraphs[index].GetRectsForPlaceholders())
+                    {
+                        verticalPlaceholderMaxY = Mathf.Max(verticalPlaceholderMaxY, rect.yMax + offsetY);
+                    }
+                }
+            }
+
+            var isLeftToRight = settings.ParagraphStyle.writingMode == WritingMode.VerticalLr;
+            if (isLeftToRight)
+            {
+                var runningMax = float.NegativeInfinity;
+                for (var index = 0; index < count; ++index)
+                {
+                    var right = verticalLayoutMetrics.FrameOffsets[index].x + verticalBlockWidths[index];
+                    runningMax = Mathf.Max(runningMax, right);
+                    verticalPrefixBoundX[index] = runningMax;
+                }
+
+                var runningMin = float.PositiveInfinity;
+                for (var index = count - 1; index >= 0; --index)
+                {
+                    runningMin = Mathf.Min(runningMin, verticalLayoutMetrics.FrameOffsets[index].x);
+                    verticalSuffixBoundX[index] = runningMin;
+                }
+            }
+            else
+            {
+                var runningMin = float.PositiveInfinity;
+                for (var index = 0; index < count; ++index)
+                {
+                    runningMin = Mathf.Min(runningMin, verticalLayoutMetrics.FrameOffsets[index].x);
+                    verticalPrefixBoundX[index] = runningMin;
+                }
+
+                var runningMax = float.NegativeInfinity;
+                for (var index = count - 1; index >= 0; --index)
+                {
+                    var right = verticalLayoutMetrics.FrameOffsets[index].x + verticalBlockWidths[index];
+                    runningMax = Mathf.Max(runningMax, right);
+                    verticalSuffixBoundX[index] = runningMax;
+                }
+            }
         }
 
         private static bool MarginsEqual(ResolvedMargin left, ResolvedMargin right)
@@ -1423,7 +1545,7 @@ namespace Milestro.Components.Internal
                    Mathf.Approximately(left.Bottom, right.Bottom);
         }
 
-        private UnitySkiaRenderCommandList BuildVerticalRenderCommands(
+        internal UnitySkiaRenderCommandList BuildVerticalRenderCommands(
             TextBlockRenderTargetSettings settings,
             TextBlockRenderViewport viewport,
             Vector2Int outputSizePixels,
@@ -1444,13 +1566,39 @@ namespace Milestro.Components.Internal
 
             paintPosition = ResolveVerticalPaintOrigin(settings, viewport);
             clipRect = ResolveVerticalClipRect(settings, viewport, outputSizePixels);
+            if (!TryResolveVisibleVerticalBlockRange(settings,
+                    viewport,
+                    paintPosition,
+                    clipRect,
+                    out var firstBlock,
+                    out var lastBlock,
+                    out var minRightThreshold,
+                    out var maxLeftThreshold))
+            {
+                return commands;
+            }
+
             if (revealGraphemes >= 0f)
             {
-                var cumulativeGraphemes = 0;
-                for (var index = 0; index < paragraphs.Count; ++index)
+                var prefix = EnsureGraphemePrefix();
+                for (var index = firstBlock; index <= lastBlock; ++index)
                 {
-                    var count = paragraphs[index].GetGraphemeCount();
-                    var localReveal = Mathf.Max(0f, revealGraphemes - cumulativeGraphemes);
+                    if (index < verticalBlockWidths.Count)
+                    {
+                        var left = verticalLayoutMetrics.FrameOffsets[index].x;
+                        var right = left + verticalBlockWidths[index];
+                        if (right < minRightThreshold || left > maxLeftThreshold)
+                        {
+                            continue;
+                        }
+                    }
+
+                    var localReveal = revealGraphemes - prefix[index];
+                    if (localReveal <= 0f || (revealFadeGraphemes <= 0f && localReveal < 1f))
+                    {
+                        continue;
+                    }
+
                     commands.DrawParagraphRevealed(paragraphs[index],
                         paintPosition + verticalLayoutMetrics.FrameOffsets[index] * fitScale,
                         clipRect,
@@ -1458,18 +1606,166 @@ namespace Milestro.Components.Internal
                         localReveal,
                         revealFadeGraphemes,
                         revealFadeOffsetY);
-                    cumulativeGraphemes += count;
                 }
             }
             else
             {
-                for (var index = 0; index < paragraphs.Count; ++index)
+                for (var index = firstBlock; index <= lastBlock; ++index)
                 {
+                    if (index < verticalBlockWidths.Count)
+                    {
+                        var left = verticalLayoutMetrics.FrameOffsets[index].x;
+                        var right = left + verticalBlockWidths[index];
+                        if (right < minRightThreshold || left > maxLeftThreshold)
+                        {
+                            continue;
+                        }
+                    }
+
                     commands.DrawParagraph(paragraphs[index],
                         paintPosition + verticalLayoutMetrics.FrameOffsets[index] * fitScale, clipRect, fitScale);
                 }
             }
             return commands;
+        }
+
+        private bool TryResolveVisibleVerticalBlockRange(TextBlockRenderTargetSettings settings,
+            TextBlockRenderViewport viewport,
+            Vector2 paintPosition,
+            Rect clipRect,
+            out int firstBlock,
+            out int lastBlock,
+            out float minRightThreshold,
+            out float maxLeftThreshold)
+        {
+            firstBlock = 0;
+            lastBlock = -1;
+            minRightThreshold = float.NegativeInfinity;
+            maxLeftThreshold = float.PositiveInfinity;
+            var count = paragraphs.Count;
+            if (count == 0 || clipRect.width <= 0f || clipRect.height <= 0f)
+            {
+                return false;
+            }
+
+            var scale = fitScale > 0f && FloatUtil.IsFinite(fitScale) ? fitScale : 1f;
+            var visibleMinX = (clipRect.xMin - paintPosition.x) / scale;
+            var visibleMaxX = (clipRect.xMax - paintPosition.x) / scale;
+            if (!FloatUtil.IsFinite(visibleMinX) || !FloatUtil.IsFinite(visibleMaxX) ||
+                verticalPrefixBoundX.Count < count || verticalSuffixBoundX.Count < count)
+            {
+                firstBlock = 0;
+                lastBlock = count - 1;
+                return true;
+            }
+
+            var revealPad = revealGraphemes >= 0f
+                ? Mathf.Max(Mathf.Abs(revealFadeOffsetY), Mathf.Abs(revealFadeOffsetY) / scale)
+                : 0f;
+            var pad = cachedPayloadVisualOverhangPad + revealPad;
+            minRightThreshold = visibleMinX - pad;
+            maxLeftThreshold = visibleMaxX + pad;
+
+            var isLeftToRight = settings.ParagraphStyle.writingMode == WritingMode.VerticalLr;
+            if (isLeftToRight)
+            {
+                var low = 0;
+                var high = count;
+                while (low < high)
+                {
+                    var mid = low + ((high - low) >> 1);
+                    if (verticalPrefixBoundX[mid] < minRightThreshold)
+                    {
+                        low = mid + 1;
+                    }
+                    else
+                    {
+                        high = mid;
+                    }
+                }
+
+                if (low >= count)
+                {
+                    return false;
+                }
+
+                firstBlock = low;
+                low = firstBlock;
+                high = count;
+                while (low < high)
+                {
+                    var mid = low + ((high - low) >> 1);
+                    if (verticalSuffixBoundX[mid] <= maxLeftThreshold)
+                    {
+                        low = mid + 1;
+                    }
+                    else
+                    {
+                        high = mid;
+                    }
+                }
+
+                lastBlock = low - 1;
+            }
+            else
+            {
+                // vertical-rl: verticalPrefixBoundX is non-increasing min left; verticalSuffixBoundX is non-increasing max right
+                var low = 0;
+                var high = count;
+                while (low < high)
+                {
+                    var mid = low + ((high - low) >> 1);
+                    if (verticalPrefixBoundX[mid] > maxLeftThreshold)
+                    {
+                        low = mid + 1;
+                    }
+                    else
+                    {
+                        high = mid;
+                    }
+                }
+
+                if (low >= count)
+                {
+                    return false;
+                }
+
+                firstBlock = low;
+                low = firstBlock;
+                high = count;
+                while (low < high)
+                {
+                    var mid = low + ((high - low) >> 1);
+                    if (verticalSuffixBoundX[mid] >= minRightThreshold)
+                    {
+                        low = mid + 1;
+                    }
+                    else
+                    {
+                        high = mid;
+                    }
+                }
+
+                lastBlock = low - 1;
+            }
+
+            if (lastBlock < firstBlock)
+            {
+                return false;
+            }
+
+            if (IsPagedOverflow(settings.TextOverflow) && !viewport.SliceOutput)
+            {
+                var activePage = ResolveActivePage(settings.TextOverflow);
+                firstBlock = Math.Max(firstBlock, Math.Max(0, activePage.StartBlockIndex));
+                lastBlock = Math.Min(lastBlock, Math.Min(count - 1, activePage.EndBlockIndex));
+                if (lastBlock < firstBlock)
+                {
+                    return false;
+                }
+            }
+
+            return true;
         }
 
         private Vector2 ResolveVerticalPaintOrigin(TextBlockRenderTargetSettings settings,
@@ -1660,29 +1956,208 @@ namespace Milestro.Components.Internal
                 clipHeight);
         }
 
+        private IReadOnlyList<TextBlockLinkGeometry> ResolveCachedVerticalLinkGeometry()
+        {
+            if (linkAnnotations.Count == 0)
+            {
+                return Array.Empty<TextBlockLinkGeometry>();
+            }
+
+            var isPaged = IsPagedOverflow(currentTextOverflow);
+            var resolvedPageIndex = isPaged ? ResolveActivePage(currentTextOverflow).PageIndex : -1;
+            if (hasCachedLinkGeometry &&
+                cachedLinkGeometryLayoutGeneration == layoutGeneration &&
+                cachedLinkGeometryContentVersion == contentVersion &&
+                cachedLinkGeometryVertical &&
+                cachedLinkGeometryWritingMode == requestedWritingMode &&
+                cachedLinkGeometryOverflow == currentTextOverflow &&
+                cachedLinkGeometryActivePageIndex == resolvedPageIndex)
+            {
+                return cachedLinkGeometry;
+            }
+
+            var built = BuildVerticalLinkGeometry(paragraphs, linkAnnotations);
+            cachedLinkGeometry = built;
+            cachedLinkGeometryLayoutGeneration = layoutGeneration;
+            cachedLinkGeometryContentVersion = contentVersion;
+            cachedLinkGeometryVertical = true;
+            cachedLinkGeometryWritingMode = requestedWritingMode;
+            cachedLinkGeometryOverflow = currentTextOverflow;
+            cachedLinkGeometryActivePageIndex = resolvedPageIndex;
+            hasCachedLinkGeometry = true;
+            return built;
+        }
+
+        private IReadOnlyList<TextBlockLinkGeometry> ResolveCachedHorizontalLinkGeometry(float visualScrollOffsetX)
+        {
+            if (linkAnnotations.Count == 0)
+            {
+                return Array.Empty<TextBlockLinkGeometry>();
+            }
+
+            var isPaged = IsPagedOverflow(currentTextOverflow);
+            var resolvedPageIndex = isPaged ? ResolveActivePage(currentTextOverflow).PageIndex : -1;
+            if (hasCachedLinkGeometry &&
+                cachedLinkGeometryLayoutGeneration == layoutGeneration &&
+                cachedLinkGeometryContentVersion == contentVersion &&
+                !cachedLinkGeometryVertical &&
+                cachedLinkGeometryOverflow == currentTextOverflow &&
+                cachedLinkGeometryActivePageIndex == resolvedPageIndex &&
+                BitConverter.SingleToInt32Bits(cachedLinkGeometryFitScale) == BitConverter.SingleToInt32Bits(fitScale) &&
+                BitConverter.SingleToInt32Bits(cachedLinkGeometryScrollX) ==
+                BitConverter.SingleToInt32Bits(scrollOffset.x) &&
+                BitConverter.SingleToInt32Bits(cachedLinkGeometryVisualScrollX) ==
+                BitConverter.SingleToInt32Bits(visualScrollOffsetX))
+            {
+                return cachedLinkGeometry;
+            }
+
+            var built = BuildLinkGeometry(paragraphs, linkAnnotations, visualScrollOffsetX);
+            cachedLinkGeometry = built;
+            cachedLinkGeometryLayoutGeneration = layoutGeneration;
+            cachedLinkGeometryContentVersion = contentVersion;
+            cachedLinkGeometryVertical = false;
+            cachedLinkGeometryOverflow = currentTextOverflow;
+            cachedLinkGeometryActivePageIndex = resolvedPageIndex;
+            cachedLinkGeometryFitScale = fitScale;
+            cachedLinkGeometryScrollX = scrollOffset.x;
+            cachedLinkGeometryVisualScrollX = visualScrollOffsetX;
+            hasCachedLinkGeometry = true;
+            return built;
+        }
+
+        private IReadOnlyList<TextBlockElementGeometry> ResolveCachedElementGeometry(float visualScrollOffsetX)
+        {
+            if (elementAnnotations.Count == 0)
+            {
+                return Array.Empty<TextBlockElementGeometry>();
+            }
+
+            if (hasCachedElementGeometry &&
+                cachedElementGeometryLayoutGeneration == layoutGeneration &&
+                cachedElementGeometryContentVersion == contentVersion &&
+                cachedElementGeometryVertical == verticalLayoutActive &&
+                (verticalLayoutActive ||
+                 (BitConverter.SingleToInt32Bits(cachedElementGeometryFitScale) ==
+                  BitConverter.SingleToInt32Bits(fitScale) &&
+                  BitConverter.SingleToInt32Bits(cachedElementGeometryScrollX) ==
+                  BitConverter.SingleToInt32Bits(scrollOffset.x) &&
+                  BitConverter.SingleToInt32Bits(cachedElementGeometryVisualScrollX) ==
+                  BitConverter.SingleToInt32Bits(visualScrollOffsetX))))
+            {
+                return cachedElementGeometry;
+            }
+
+            var built = BuildElementGeometry(paragraphs, elementAnnotations, visualScrollOffsetX);
+            cachedElementGeometry = built;
+            cachedElementGeometryLayoutGeneration = layoutGeneration;
+            cachedElementGeometryContentVersion = contentVersion;
+            cachedElementGeometryVertical = verticalLayoutActive;
+            cachedElementGeometryFitScale = fitScale;
+            cachedElementGeometryScrollX = scrollOffset.x;
+            cachedElementGeometryVisualScrollX = visualScrollOffsetX;
+            hasCachedElementGeometry = true;
+            return built;
+        }
+
+        private bool TryFindOverlappingUtf16BlockRange(int rangeStartUtf16,
+            int rangeEndUtf16,
+            int blockCount,
+            out int firstBlock,
+            out int lastBlock)
+        {
+            firstBlock = 0;
+            lastBlock = -1;
+            if (blockCount <= 0 || rangeStartUtf16 >= rangeEndUtf16)
+            {
+                return false;
+            }
+
+            if (!areBlockUtf16RangesMonotonic ||
+                blockStartsUtf16.Count < blockCount ||
+                blockMaxEndUtf16Prefix.Count < blockCount)
+            {
+                firstBlock = 0;
+                lastBlock = blockCount - 1;
+                return true;
+            }
+
+            // Lowest i where blockMaxEndUtf16Prefix[i] > rangeStartUtf16
+            var low = 0;
+            var high = blockCount;
+            while (low < high)
+            {
+                var mid = low + ((high - low) >> 1);
+                if (blockMaxEndUtf16Prefix[mid] <= rangeStartUtf16)
+                {
+                    low = mid + 1;
+                }
+                else
+                {
+                    high = mid;
+                }
+            }
+
+            if (low >= blockCount)
+            {
+                return false;
+            }
+
+            firstBlock = low;
+
+            // Highest i where blockStartsUtf16[i] < rangeEndUtf16
+            low = firstBlock;
+            high = blockCount;
+            while (low < high)
+            {
+                var mid = low + ((high - low) >> 1);
+                if (blockStartsUtf16[mid] < rangeEndUtf16)
+                {
+                    low = mid + 1;
+                }
+                else
+                {
+                    high = mid;
+                }
+            }
+
+            lastBlock = low - 1;
+            return lastBlock >= firstBlock;
+        }
+
         private IReadOnlyList<TextBlockLinkGeometry> BuildVerticalLinkGeometry(
             IReadOnlyList<Paragraph> source,
             IReadOnlyList<RichTextParser.LinkAnnotation> links)
         {
+            if (links.Count == 0)
+            {
+                return Array.Empty<TextBlockLinkGeometry>();
+            }
+
             var isPaged = IsPagedOverflow(currentTextOverflow);
             var activePage = isPaged ? ResolveActivePage(currentTextOverflow) : default;
-            var geometry = new List<TextBlockLinkGeometry>(links.Count);
-            foreach (var link in links)
+            var geometry = new TextBlockLinkGeometry[links.Count];
+            for (var linkIndex = 0; linkIndex < links.Count; ++linkIndex)
             {
+                var link = links[linkIndex];
                 var linkStart = isPaged ? Math.Max(link.StartUtf16, activePage.StartUtf16) : link.StartUtf16;
                 var linkEnd = isPaged ? Math.Min(link.EndUtf16, activePage.EndUtf16) : link.EndUtf16;
-                var rects = new List<Rect>();
-                var blockRanges = new List<TextBlockLinkBlockRange>();
-                if (linkStart < linkEnd)
+                List<Rect>? rects = null;
+                List<TextBlockLinkBlockRange>? blockRanges = null;
+                if (TryFindOverlappingUtf16BlockRange(linkStart, linkEnd, source.Count, out var firstBlock, out var lastBlock))
                 {
-                    for (var index = 0; index < source.Count; ++index)
+                    for (var index = firstBlock; index <= lastBlock; ++index)
                     {
                         var blockStart = blockStartsUtf16[index];
-                        var blockEnd = blockStart + blockPlainTexts[index].Length;
+                        var blockEnd = index < blockEndsUtf16.Count
+                            ? blockEndsUtf16[index]
+                            : blockStart + blockPlainTexts[index].Length;
                         var localStart = Math.Max(linkStart, blockStart);
                         var localEnd = Math.Min(linkEnd, blockEnd);
                         if (localStart < localEnd)
                         {
+                            rects ??= new List<Rect>();
+                            blockRanges ??= new List<TextBlockLinkBlockRange>();
                             var offset = verticalLayoutMetrics.FrameOffsets[index];
                             foreach (var rect in source[index].GetRectsForRange(localStart - blockStart,
                                          localEnd - blockStart))
@@ -1697,10 +2172,15 @@ namespace Milestro.Components.Internal
                     }
                 }
 
-                geometry.Add(new TextBlockLinkGeometry(link.Occurrence, rects, blockRanges));
+                geometry[linkIndex] = new TextBlockLinkGeometry(link.Occurrence,
+                    (IReadOnlyList<Rect>?)rects ?? Array.Empty<Rect>(),
+                    (IReadOnlyList<TextBlockLinkBlockRange>?)blockRanges ?? Array.Empty<TextBlockLinkBlockRange>());
             }
 
-            return geometry;
+            var axis = requestedWritingMode == WritingMode.VerticalLr
+                ? TextBlockLinkProgressionAxis.VerticalLrX
+                : TextBlockLinkProgressionAxis.VerticalRlX;
+            return new TextBlockLinkGeometrySearchList(geometry, axis);
         }
 
         private bool EnsureSurface(Vector2Int sizePixels,
@@ -1727,6 +2207,8 @@ namespace Milestro.Components.Internal
                 : currentSurface.EnsureExact(sizePixels, colorSpace, out changed);
             if (changed)
             {
+                Freshness.DiscardAllPending();
+                linkGeometryPublication.ClearInFlight();
                 MarkOutputChanged();
             }
 
@@ -1742,65 +2224,37 @@ namespace Milestro.Components.Internal
                 throw new InvalidOperationException("Milestro TextBlock render target has no surface.");
             }
 
-            if (!linkGeometryPublication.RequiresControlledSubmission && !hasHitGeometry)
+            if (!surface.TrySubmit(commands, out var replacedPending))
             {
-                if (!surface.TrySubmit(commands))
-                {
-                    return false;
-                }
-
-                linkGeometryPublication.TrackOrdinarySubmission();
-                Freshness.Accept(surface.SupportsTextLabelFastSubmit);
-                return true;
+                return false;
             }
 
-            if (!linkGeometryPublication.TryBegin(hasHitGeometry, hitGeometry, out var token))
-            {
-                throw new InvalidOperationException("Milestro TextBlock render target already has a pending submission.");
-            }
-
-            pendingCompletionToken = token;
-            try
-            {
-                if (surface.TrySubmit(commands))
-                {
-                    Freshness.Accept(surface.SupportsTextLabelFastSubmit);
-                    return true;
-                }
-            }
-            catch
-            {
-                linkGeometryPublication.Cancel(token, out _);
-                pendingCompletionToken = 0;
-                throw;
-            }
-
-            linkGeometryPublication.Cancel(token, out _);
-            pendingCompletionToken = 0;
-            return false;
+            linkGeometryPublication.Submit(hasHitGeometry, hitGeometry, replacedPending);
+            Freshness.Accept(surface.SupportsTextLabelFastSubmit, replacedPending);
+            MarkOutputChanged();
+            return true;
         }
 
         private void SetSurface(ManagedRenderTextureSurface nextSurface)
         {
             surface = nextSurface;
             surface.RenderEventCompleted += HandleRenderEventCompleted;
+            surface.SurfaceLost += HandleSurfaceLost;
         }
 
         private void DisposeSurface()
         {
-            Freshness.DiscardPending();
+            Freshness.DiscardAllPending();
             if (surface == null)
             {
                 return;
             }
 
             surface.RenderEventCompleted -= HandleRenderEventCompleted;
+            surface.SurfaceLost -= HandleSurfaceLost;
             surface.Dispose();
             surface = null;
             linkGeometryPublication.Reset();
-            pendingCompletionToken = 0;
-            pendingViewport = default;
-            pendingColorSpace = default;
         }
 
         private void ClearSurfaceOutput()
@@ -1814,47 +2268,43 @@ namespace Milestro.Components.Internal
             MarkOutputChanged();
         }
 
+        private void HandleSurfaceLost()
+        {
+            failedRebuildSuspended = false;
+            Freshness.DiscardAllPending();
+            linkGeometryPublication.Reset();
+            paintChanged = true;
+            MarkOutputChanged();
+            SurfaceLost?.Invoke();
+        }
+
         private void HandleRenderEventCompleted(UnitySkiaRenderTextureSurface.RenderSubmissionStatus status)
         {
-            if (!linkGeometryPublication.HasPending)
+            if (!linkGeometryPublication.TryCompleteNext(status, out _, out var isLatest))
             {
-                if (!linkGeometryPublication.CompleteOrdinarySubmission())
-                {
-                    return;
-                }
+                return;
+            }
 
-                HandleCompletedOutput(status);
+            if (status == UnitySkiaRenderTextureSurface.RenderSubmissionStatus.Drawn)
+            {
+                Freshness.Complete(Time.frameCount);
                 RenderEventCompleted?.Invoke(status);
                 return;
             }
 
-            var token = pendingCompletionToken;
-            if (!linkGeometryPublication.Complete(token, status, out var needsRebuild))
+            Freshness.DiscardPending();
+            if (!isLatest)
             {
                 return;
             }
 
-            pendingCompletionToken = 0;
-            pendingViewport = default;
-            pendingColorSpace = default;
-            paintChanged |= needsRebuild;
-
-            HandleCompletedOutput(status);
-            RenderEventCompleted?.Invoke(status);
-        }
-
-        private void HandleCompletedOutput(UnitySkiaRenderTextureSurface.RenderSubmissionStatus status)
-        {
-            if (status == UnitySkiaRenderTextureSurface.RenderSubmissionStatus.Drawn)
+            paintChanged = true;
+            if (!HasOutput)
             {
-                Freshness.Complete(Time.frameCount);
+                linkGeometryPublication.InvalidatePublished();
                 MarkOutputChanged();
             }
-            else
-            {
-                Freshness.DiscardPending();
-                paintChanged = true;
-            }
+            RenderEventCompleted?.Invoke(status);
         }
 
         private List<Paragraph> BuildParagraphs(TextBlockRenderTargetSettings settings,
@@ -1866,11 +2316,6 @@ namespace Milestro.Components.Internal
             TextPipelineDiagnostics.Record(TextPipelineCounter.ParagraphBuilds);
             var profiling = TextBlockPipelineProfiler.Enabled;
             var result = CreateParagraphs(settings, payload, verticalInlineExtent);
-            string plainText;
-            using (profiling ? TextBlockPipelineProfiler.PlainTextMarker.Auto() : default)
-            {
-                plainText = PlainText(payload);
-            }
             activePayload = payload;
             linkAnnotations = payload.Links.Count == 0
                 ? Array.Empty<RichTextParser.LinkAnnotation>()
@@ -1878,13 +2323,16 @@ namespace Milestro.Components.Internal
             elementAnnotations = payload.Elements.Count == 0
                 ? Array.Empty<RichTextParser.ParagraphPayload.ElementAnnotation>()
                 : new List<RichTextParser.ParagraphPayload.ElementAnnotation>(payload.Elements);
-            placeholderAnnotations = new List<RichTextParser.PlaceholderAnnotation>(payload.Placeholders);
+            placeholderAnnotations = payload.Placeholders.Count == 0
+                ? Array.Empty<RichTextParser.PlaceholderAnnotation>()
+                : new List<RichTextParser.PlaceholderAnnotation>(payload.Placeholders);
             timelineEvents = payload.TimelineEvents.Count == 0
                 ? Array.Empty<RichTextParser.NarrativeTimelineEvent>()
                 : new List<RichTextParser.NarrativeTimelineEvent>(payload.TimelineEvents);
+            string plainText;
             using (profiling ? TextBlockPipelineProfiler.BlockMetadataMarker.Auto() : default)
             {
-                CaptureBlockMetadata(payload, settings);
+                plainText = CaptureBlockMetadata(payload, settings);
             }
             using (profiling ? TextBlockPipelineProfiler.ContentSnapshotMarker.Auto() : default)
             {
@@ -1912,11 +2360,14 @@ namespace Milestro.Components.Internal
             return result;
         }
 
-        private void CaptureBlockMetadata(RichTextParser.ParagraphPayload payload,
+        private string CaptureBlockMetadata(RichTextParser.ParagraphPayload payload,
             TextBlockRenderTargetSettings settings)
         {
+            var plainText = payload.PopulateBlockPlainTexts(blockPlainTexts);
+            var blocks = payload.Blocks;
             blockStartsUtf16.Clear();
-            blockPlainTexts.Clear();
+            blockEndsUtf16.Clear();
+            blockMaxEndUtf16Prefix.Clear();
             blockMarginTopValues.Clear();
             blockMarginRightValues.Clear();
             blockMarginBottomValues.Clear();
@@ -1925,10 +2376,34 @@ namespace Milestro.Components.Internal
             blockPhysicalAligns.Clear();
             blockForcePageBreaks.Clear();
             hasHeightDependentBlockMargins = false;
-            foreach (var block in payload.Blocks)
+            areBlockUtf16RangesMonotonic = true;
+
+            if (blockStartsUtf16.Capacity < blocks.Count)
             {
-                blockStartsUtf16.Add(block.StartUtf16);
-                blockPlainTexts.Add(payload.GetPlainText(block));
+                blockStartsUtf16.Capacity = blocks.Count;
+                blockEndsUtf16.Capacity = blocks.Count;
+                blockMaxEndUtf16Prefix.Capacity = blocks.Count;
+            }
+
+            var runningMaxEnd = 0;
+            for (var index = 0; index < blocks.Count; ++index)
+            {
+                var block = blocks[index];
+                var start = block.StartUtf16;
+                var end = start + (index < blockPlainTexts.Count ? blockPlainTexts[index].Length : 0);
+                if (index > 0 && (start < blockStartsUtf16[index - 1] || end < blockEndsUtf16[index - 1]))
+                {
+                    areBlockUtf16RangesMonotonic = false;
+                }
+
+                if (end > runningMaxEnd)
+                {
+                    runningMaxEnd = end;
+                }
+
+                blockStartsUtf16.Add(start);
+                blockEndsUtf16.Add(end);
+                blockMaxEndUtf16Prefix.Add(runningMaxEnd);
                 blockMarginTopValues.Add(block.Style.MarginTop);
                 blockMarginRightValues.Add(block.Style.MarginRight);
                 blockMarginBottomValues.Add(block.Style.MarginBottom);
@@ -1948,6 +2423,150 @@ namespace Milestro.Components.Internal
                                 settings.ParagraphStyle.textDirection;
                 blockPhysicalAligns.Add(PhysicalAlign(align, direction));
             }
+
+            cachedPayloadVisualOverhangPad = ComputePayloadVisualOverhangPad(payload, settings);
+            return plainText;
+        }
+
+        private static float ComputePayloadVisualOverhangPad(RichTextParser.ParagraphPayload payload,
+            TextBlockRenderTargetSettings settings)
+        {
+            var baseFontSize = FloatUtil.IsFinite(settings.TextStyle.size) && settings.TextStyle.size > 0f
+                ? settings.TextStyle.size
+                : 36f;
+            var maxFontSize = baseFontSize;
+            var maxOutlineWidth = FloatUtil.IsFinite(settings.TextStyle.outlineWidth) &&
+                                  settings.TextStyle.outlineWidth > 0f
+                ? settings.TextStyle.outlineWidth
+                : 0f;
+            var maxGlowExtent = FloatUtil.IsFinite(settings.TextStyle.glowRadius) &&
+                                settings.TextStyle.glowRadius > 0f
+                ? settings.TextStyle.glowRadius * 3.5f
+                : 0f;
+            var maxShadowExtent = ComputeMaxShadowExtent(settings.TextStyle.shadows);
+            var maxDecorationMultiplier = FloatUtil.IsFinite(settings.TextStyle.decorationThickness) &&
+                                          settings.TextStyle.decorationThickness > 1f
+                ? settings.TextStyle.decorationThickness
+                : 1f;
+            var maxBaselineShift = 0f;
+
+            var blocks = payload.Blocks;
+            for (var blockIndex = 0; blockIndex < blocks.Count; ++blockIndex)
+            {
+                var segments = blocks[blockIndex].Segments;
+                for (var segIndex = 0; segIndex < segments.Count; ++segIndex)
+                {
+                    var ts = segments[segIndex].TextStyle;
+                    if (ts == null)
+                    {
+                        continue;
+                    }
+
+                    var unscaledSize = ts.FontSize.HasValue && FloatUtil.IsFinite(ts.FontSize.Value) &&
+                                       ts.FontSize.Value > 0f
+                        ? ts.FontSize.Value
+                        : baseFontSize;
+                    var scaleFactor = ts.FontSizeScale.HasValue && FloatUtil.IsFinite(ts.FontSizeScale.Value) &&
+                                      ts.FontSizeScale.Value > 0f
+                        ? ts.FontSizeScale.Value
+                        : 1f;
+                    var segFontSize = unscaledSize * scaleFactor;
+                    if (FloatUtil.IsFinite(segFontSize) && segFontSize > maxFontSize)
+                    {
+                        maxFontSize = segFontSize;
+                    }
+
+                    if (ts.OutlineWidth.HasValue && FloatUtil.IsFinite(ts.OutlineWidth.Value) &&
+                        ts.OutlineWidth.Value > maxOutlineWidth)
+                    {
+                        maxOutlineWidth = ts.OutlineWidth.Value;
+                    }
+
+                    if (ts.Shadows != null && ts.Shadows.Count > 0)
+                    {
+                        var segShadow = ComputeMaxShadowExtent(ts.Shadows);
+                        if (segShadow > maxShadowExtent)
+                        {
+                            maxShadowExtent = segShadow;
+                        }
+                    }
+
+                    if (ts.DecorationThickness.HasValue && FloatUtil.IsFinite(ts.DecorationThickness.Value) &&
+                        ts.DecorationThickness.Value > maxDecorationMultiplier)
+                    {
+                        maxDecorationMultiplier = ts.DecorationThickness.Value;
+                    }
+
+                    if (ts.BaselineShift.HasValue && FloatUtil.IsFinite(ts.BaselineShift.Value))
+                    {
+                        maxBaselineShift = Mathf.Max(maxBaselineShift, Mathf.Abs(ts.BaselineShift.Value));
+                    }
+                    else if (ts.BaselineShiftEm.HasValue && FloatUtil.IsFinite(ts.BaselineShiftEm.Value))
+                    {
+                        var shift = Mathf.Abs(ts.BaselineShiftEm.Value * unscaledSize);
+                        if (FloatUtil.IsFinite(shift) && shift > maxBaselineShift)
+                        {
+                            maxBaselineShift = shift;
+                        }
+                    }
+                }
+            }
+
+            var maxRubyExtent = 0f;
+            var rubies = payload.RubyAnnotations;
+            for (var rubyIndex = 0; rubyIndex < rubies.Count; ++rubyIndex)
+            {
+                var rubyStyle = rubies[rubyIndex].Style;
+                var mult = rubyStyle != null && FloatUtil.IsFinite(rubyStyle.FontSizeMultiplier) &&
+                           rubyStyle.FontSizeMultiplier > 0f
+                    ? rubyStyle.FontSizeMultiplier
+                    : 0.5f;
+                var gap = rubyStyle != null && FloatUtil.IsFinite(rubyStyle.Gap) && rubyStyle.Gap > 0f
+                    ? rubyStyle.Gap
+                    : 2f;
+                maxRubyExtent = Mathf.Max(maxRubyExtent, maxFontSize * mult * 1.5f + gap);
+            }
+
+            var computed = maxFontSize * 2.5f +
+                           maxOutlineWidth +
+                           maxGlowExtent +
+                           maxShadowExtent +
+                           maxBaselineShift +
+                           maxRubyExtent +
+                           maxDecorationMultiplier * maxFontSize * 0.35f;
+            return FloatUtil.IsFinite(computed) ? Mathf.Max(64f, computed) : 64f;
+        }
+
+        private static float ComputeMaxShadowExtent(IReadOnlyList<TextShadowDescription>? shadows)
+        {
+            if (shadows == null || shadows.Count == 0)
+            {
+                return 0f;
+            }
+
+            var maxExtent = 0f;
+            for (var index = 0; index < shadows.Count; ++index)
+            {
+                var shadow = shadows[index];
+                if (shadow == null)
+                {
+                    continue;
+                }
+
+                var offsetExtent = Mathf.Max(
+                    FloatUtil.IsFinite(shadow.Offset.x) ? Mathf.Abs(shadow.Offset.x) : 0f,
+                    FloatUtil.IsFinite(shadow.Offset.y) ? Mathf.Abs(shadow.Offset.y) : 0f);
+                var sigma = double.IsFinite(shadow.BlurSigma) && shadow.BlurSigma > 0.0
+                    ? (float)shadow.BlurSigma
+                    : 0f;
+                var extent = offsetExtent + 3.5f * sigma;
+                if (FloatUtil.IsFinite(extent) && extent > maxExtent)
+                {
+                    maxExtent = extent;
+                }
+            }
+
+            return maxExtent;
         }
 
         private static TextAlign PhysicalAlign(TextAlign align, TextDirection direction)
@@ -1976,29 +2595,44 @@ namespace Milestro.Components.Internal
             IReadOnlyList<RichTextParser.ParagraphPayload.ElementAnnotation> elements,
             float visualScrollOffsetX)
         {
-            var result = new List<TextBlockElementGeometry>(elements.Count);
-            foreach (var element in elements)
+            if (elements.Count == 0)
             {
+                return Array.Empty<TextBlockElementGeometry>();
+            }
+
+            var result = new TextBlockElementGeometry[elements.Count];
+            for (var elemIndex = 0; elemIndex < elements.Count; ++elemIndex)
+            {
+                var element = elements[elemIndex];
                 var hasGeometry = false;
                 var outputRect = default(Rect);
-                for (var blockIndex = 0; blockIndex < source.Count; ++blockIndex)
+                if (TryFindOverlappingUtf16BlockRange(element.StartUtf16,
+                        element.EndUtf16,
+                        source.Count,
+                        out var firstBlock,
+                        out var lastBlock))
                 {
-                    var blockStart = blockStartsUtf16[blockIndex];
-                    var blockEnd = blockStart + blockPlainTexts[blockIndex].Length;
-                    var localStart = Math.Max(element.StartUtf16, blockStart);
-                    var localEnd = Math.Min(element.EndUtf16, blockEnd);
-                    if (localStart >= localEnd)
+                    for (var blockIndex = firstBlock; blockIndex <= lastBlock; ++blockIndex)
                     {
-                        continue;
-                    }
+                        var blockStart = blockStartsUtf16[blockIndex];
+                        var blockEnd = blockIndex < blockEndsUtf16.Count
+                            ? blockEndsUtf16[blockIndex]
+                            : blockStart + blockPlainTexts[blockIndex].Length;
+                        var localStart = Math.Max(element.StartUtf16, blockStart);
+                        var localEnd = Math.Min(element.EndUtf16, blockEnd);
+                        if (localStart >= localEnd)
+                        {
+                            continue;
+                        }
 
-                    var offset = ResolveElementFrameOffset(blockIndex, visualScrollOffsetX);
-                    foreach (var rect in source[blockIndex].GetRectsForRange(localStart - blockStart,
-                                 localEnd - blockStart))
-                    {
-                        var positioned = new Rect(rect.position + offset, rect.size);
-                        outputRect = hasGeometry ? UnionRect(outputRect, positioned) : positioned;
-                        hasGeometry = true;
+                        var offset = ResolveElementFrameOffset(blockIndex, visualScrollOffsetX);
+                        foreach (var rect in source[blockIndex].GetRectsForRange(localStart - blockStart,
+                                     localEnd - blockStart))
+                        {
+                            var positioned = new Rect(rect.position + offset, rect.size);
+                            outputRect = hasGeometry ? UnionRect(outputRect, positioned) : positioned;
+                            hasGeometry = true;
+                        }
                     }
                 }
 
@@ -2022,10 +2656,10 @@ namespace Milestro.Components.Internal
                     contentRect.x += (scrollOffset.x + visualScrollOffsetX) / scale;
                 }
 
-                result.Add(new TextBlockElementGeometry(element.Occurrence,
+                result[elemIndex] = new TextBlockElementGeometry(element.Occurrence,
                     hasGeometry,
                     contentRect,
-                    outputRect));
+                    outputRect);
             }
 
             return result;
@@ -2036,6 +2670,44 @@ namespace Milestro.Components.Internal
             if (element.BlockIndex >= 0 && element.BlockIndex < blockStartsUtf16.Count)
             {
                 return element.BlockIndex;
+            }
+
+            if (areBlockUtf16RangesMonotonic &&
+                blockStartsUtf16.Count > 0 &&
+                blockMaxEndUtf16Prefix.Count == blockStartsUtf16.Count)
+            {
+                var low = 0;
+                var high = blockStartsUtf16.Count;
+                while (low < high)
+                {
+                    var mid = low + ((high - low) >> 1);
+                    if (blockMaxEndUtf16Prefix[mid] < element.StartUtf16)
+                    {
+                        low = mid + 1;
+                    }
+                    else
+                    {
+                        high = mid;
+                    }
+                }
+
+                for (var index = low; index < blockStartsUtf16.Count; ++index)
+                {
+                    if (blockStartsUtf16[index] > element.StartUtf16)
+                    {
+                        break;
+                    }
+
+                    var blockEnd = index < blockEndsUtf16.Count
+                        ? blockEndsUtf16[index]
+                        : blockStartsUtf16[index] + blockPlainTexts[index].Length;
+                    if (element.StartUtf16 >= blockStartsUtf16[index] && element.StartUtf16 <= blockEnd)
+                    {
+                        return index;
+                    }
+                }
+
+                return -1;
             }
 
             for (var index = 0; index < blockStartsUtf16.Count; ++index)
@@ -2079,21 +2751,29 @@ namespace Milestro.Components.Internal
             IReadOnlyList<RichTextParser.LinkAnnotation> links,
             float visualScrollOffsetX)
         {
+            if (links.Count == 0)
+            {
+                return Array.Empty<TextBlockLinkGeometry>();
+            }
+
             var isPaged = IsPagedOverflow(currentTextOverflow);
             var activePage = isPaged ? ResolveActivePage(currentTextOverflow) : default;
-            var geometry = new List<TextBlockLinkGeometry>(links.Count);
-            foreach (var link in links)
+            var geometry = new TextBlockLinkGeometry[links.Count];
+            for (var linkIndex = 0; linkIndex < links.Count; ++linkIndex)
             {
+                var link = links[linkIndex];
                 var linkStart = isPaged ? Math.Max(link.StartUtf16, activePage.StartUtf16) : link.StartUtf16;
                 var linkEnd = isPaged ? Math.Min(link.EndUtf16, activePage.EndUtf16) : link.EndUtf16;
-                var rects = new List<Rect>();
-                var blockRanges = new List<TextBlockLinkBlockRange>();
-                if (linkStart < linkEnd)
+                List<Rect>? rects = null;
+                List<TextBlockLinkBlockRange>? blockRanges = null;
+                if (TryFindOverlappingUtf16BlockRange(linkStart, linkEnd, source.Count, out var firstBlock, out var lastBlock))
                 {
-                    for (var blockIndex = 0; blockIndex < source.Count; ++blockIndex)
+                    for (var blockIndex = firstBlock; blockIndex <= lastBlock; ++blockIndex)
                     {
                         var blockStart = blockStartsUtf16[blockIndex];
-                        var blockEnd = blockStart + blockPlainTexts[blockIndex].Length;
+                        var blockEnd = blockIndex < blockEndsUtf16.Count
+                            ? blockEndsUtf16[blockIndex]
+                            : blockStart + blockPlainTexts[blockIndex].Length;
                         var localStart = Math.Max(linkStart, blockStart);
                         var localEnd = Math.Min(linkEnd, blockEnd);
                         if (localStart >= localEnd)
@@ -2101,6 +2781,8 @@ namespace Milestro.Components.Internal
                             continue;
                         }
 
+                        rects ??= new List<Rect>();
+                        blockRanges ??= new List<TextBlockLinkBlockRange>();
                         var blockRects = source[blockIndex].GetRectsForRange(localStart - blockStart,
                             localEnd - blockStart);
                         var top = blockIndex < blockTops.Count ? blockTops[blockIndex] : 0f;
@@ -2121,10 +2803,12 @@ namespace Milestro.Components.Internal
                     }
                 }
 
-                geometry.Add(new TextBlockLinkGeometry(link.Occurrence, rects, blockRanges));
+                geometry[linkIndex] = new TextBlockLinkGeometry(link.Occurrence,
+                    (IReadOnlyList<Rect>?)rects ?? Array.Empty<Rect>(),
+                    (IReadOnlyList<TextBlockLinkBlockRange>?)blockRanges ?? Array.Empty<TextBlockLinkBlockRange>());
             }
 
-            return geometry;
+            return new TextBlockLinkGeometrySearchList(geometry, TextBlockLinkProgressionAxis.HorizontalTbY);
         }
 
         private List<Paragraph> CreateParagraphs(TextBlockRenderTargetSettings settings,
@@ -2278,6 +2962,7 @@ namespace Milestro.Components.Internal
                 blockMarginBottoms,
                 settings.ParagraphStyle.paragraphSpacing,
                 blockTops);
+            UpdateHorizontalBlockBoundsPrefix();
             paragraphHeight = rawHeight * scale;
             ResolveWrapVisualBounds(targetParagraphs, layoutWidth);
             return changed;
@@ -2341,11 +3026,37 @@ namespace Milestro.Components.Internal
                 blockHeights.Add(Mathf.Max(0f, targetParagraphs[index].Height));
             }
 
-            return TextBlockBlockStack.Layout(blockHeights,
+            var stackedHeight = TextBlockBlockStack.Layout(blockHeights,
                 blockMarginTops,
                 blockMarginBottoms,
                 settings.ParagraphStyle.paragraphSpacing,
                 blockTops);
+            UpdateHorizontalBlockBoundsPrefix();
+            return stackedHeight;
+        }
+
+        private void UpdateHorizontalBlockBoundsPrefix()
+        {
+            blockMaxBottomPrefix.Clear();
+            var count = Math.Min(blockTops.Count, blockHeights.Count);
+            if (blockMaxBottomPrefix.Capacity < count)
+            {
+                blockMaxBottomPrefix.Capacity = count;
+            }
+
+            var runningMax = float.NegativeInfinity;
+            for (var index = 0; index < count; ++index)
+            {
+                var bottom = blockTops[index] + Mathf.Max(0f, blockHeights[index]);
+                if (bottom > runningMax)
+                {
+                    runningMax = bottom;
+                }
+
+                blockMaxBottomPrefix.Add(runningMax);
+            }
+
+            InvalidateGeometryCaches();
         }
 
         private void ResolveWrapVisualBounds(IReadOnlyList<Paragraph> targetParagraphs, float width)
@@ -2594,6 +3305,10 @@ namespace Milestro.Components.Internal
             paragraphVisualWidth = nextVisualWidth;
             paragraphVisualLeft = nextVisualLeft;
             paragraphHeight = unscaledHeight * fitScale;
+            if (metricsChanged || scaleChanged || widthChanged || force)
+            {
+                InvalidateGeometryCaches();
+            }
             return widthChanged || force || metricsChanged || scaleChanged;
         }
 
@@ -2613,14 +3328,7 @@ namespace Milestro.Components.Internal
                     : Vector2.zero;
                 if (placeholderAnnotations.Count > 0 && hasVerticalLayoutMetrics)
                 {
-                    for (var index = 0; index < paragraphs.Count; ++index)
-                    {
-                        foreach (var rect in paragraphs[index].GetRectsForPlaceholders())
-                        {
-                            verticalContentSize.y = Mathf.Max(verticalContentSize.y,
-                                rect.yMax + verticalLayoutMetrics.FrameOffsets[index].y);
-                        }
-                    }
+                    verticalContentSize.y = Mathf.Max(verticalContentSize.y, verticalPlaceholderMaxY);
                 }
                 verticalContentSize *= fitScale;
                 var isPagedVertical = IsPagedOverflow(settings.TextOverflow);
@@ -2820,80 +3528,240 @@ namespace Milestro.Components.Internal
             }
         }
 
-        private static string PlainText(RichTextParser.ParagraphPayload payload)
+        private CachedPlaceholderLayoutTable EnsurePlaceholderLayoutTable()
         {
-            var builder = new StringBuilder();
-            foreach (var block in payload.Blocks)
+            if (cachedPlaceholderLayoutTable != null &&
+                cachedPlaceholderLayoutGeneration == layoutGeneration &&
+                cachedPlaceholderContentVersion == contentVersion &&
+                cachedPlaceholderVertical == verticalLayoutActive &&
+                (!verticalLayoutActive || cachedPlaceholderWritingMode == requestedWritingMode))
             {
-                builder.Append(payload.GetPlainText(block));
+                return cachedPlaceholderLayoutTable;
             }
 
-            return builder.ToString();
+            var count = placeholderAnnotations.Count;
+            var entries = count == 0
+                ? Array.Empty<ResolvedPlaceholderLayoutEntry>()
+                : new ResolvedPlaceholderLayoutEntry[count];
+            var blockCount = paragraphs.Count;
+            for (var itemIndex = 0; itemIndex < count; ++itemIndex)
+            {
+                var annotation = placeholderAnnotations[itemIndex];
+                var hasBox = false;
+                var blockLocalBox = default(Rect);
+                var baseOffset = Vector2.zero;
+                var alignmentOffsetX = 0f;
+
+                if (TryFindOverlappingUtf16BlockRange(annotation.StartUtf16,
+                        annotation.EndUtf16,
+                        blockCount,
+                        out var firstBlock,
+                        out var lastBlock))
+                {
+                    for (var index = firstBlock; index <= lastBlock; ++index)
+                    {
+                        var start = blockStartsUtf16[index];
+                        var end = index < blockEndsUtf16.Count
+                            ? blockEndsUtf16[index]
+                            : start + blockPlainTexts[index].Length;
+                        if (annotation.StartUtf16 < start || annotation.EndUtf16 > end)
+                        {
+                            continue;
+                        }
+
+                        var boxes = paragraphs[index].GetRectsForRange(annotation.StartUtf16 - start,
+                            annotation.EndUtf16 - start);
+                        if (boxes.Count == 0)
+                        {
+                            break;
+                        }
+
+                        blockLocalBox = boxes[0];
+                        hasBox = true;
+                        if (verticalLayoutActive)
+                        {
+                            baseOffset = verticalLayoutMetrics.FrameOffsets[index];
+                        }
+                        else
+                        {
+                            baseOffset = new Vector2(
+                                index < blockMarginLefts.Count ? blockMarginLefts[index] : 0f,
+                                index < blockTops.Count ? blockTops[index] : 0f);
+                            alignmentOffsetX = index < blockAlignmentOffsetsX.Count
+                                ? blockAlignmentOffsetsX[index]
+                                : 0f;
+                        }
+                        break;
+                    }
+                }
+
+                entries[itemIndex] = new ResolvedPlaceholderLayoutEntry(annotation,
+                    hasBox,
+                    blockLocalBox,
+                    baseOffset,
+                    alignmentOffsetX);
+            }
+
+            var axis = !verticalLayoutActive
+                ? TextBlockLinkProgressionAxis.HorizontalTbY
+                : requestedWritingMode == WritingMode.VerticalLr
+                    ? TextBlockLinkProgressionAxis.VerticalLrX
+                    : TextBlockLinkProgressionAxis.VerticalRlX;
+            var table = new CachedPlaceholderLayoutTable(entries, axis);
+            cachedPlaceholderLayoutTable = table;
+            cachedPlaceholderLayoutGeneration = layoutGeneration;
+            cachedPlaceholderContentVersion = contentVersion;
+            cachedPlaceholderVertical = verticalLayoutActive;
+            cachedPlaceholderWritingMode = requestedWritingMode;
+            return table;
+        }
+
+        private int[] EnsurePlaceholderGraphemeIndices(CachedPlaceholderLayoutTable table)
+        {
+            if (table.GraphemeIndices != null)
+            {
+                return table.GraphemeIndices;
+            }
+
+            var entries = table.Entries;
+            var indices = entries.Length == 0 ? Array.Empty<int>() : new int[entries.Length];
+            for (var index = 0; index < entries.Length; ++index)
+            {
+                indices[index] = GetGraphemeIndexAtUtf16(entries[index].Annotation.StartUtf16);
+            }
+
+            table.GraphemeIndices = indices;
+            return indices;
         }
 
         private IReadOnlyList<TextBlockPlaceholderGeometry> BuildPlaceholderGeometry(
             Vector2 paintPosition, Rect clipRect, float visualScrollOffsetX)
         {
+            if (placeholderAnnotations.Count == 0)
+            {
+                return Array.Empty<TextBlockPlaceholderGeometry>();
+            }
+
+            var table = EnsurePlaceholderLayoutTable();
+            var graphemeIndices = revealGraphemes >= 0f ? EnsurePlaceholderGraphemeIndices(table) : null;
             var isPaged = IsPagedOverflow(currentTextOverflow);
             var activePage = isPaged ? ResolveActivePage(currentTextOverflow) : default;
-            var result = new List<TextBlockPlaceholderGeometry>(placeholderAnnotations.Count);
-            foreach (var annotation in placeholderAnnotations)
-            {
-                var rect = default(Rect);
-                var visible = false;
-                var hasBox = false;
-                var onActivePage = !isPaged ||
-                                   (annotation.StartUtf16 >= activePage.StartUtf16 &&
-                                    annotation.EndUtf16 <= activePage.EndUtf16);
-                for (var index = 0; index < paragraphs.Count; ++index)
-                {
-                    var start = blockStartsUtf16[index];
-                    if (annotation.StartUtf16 < start || annotation.EndUtf16 > start + blockPlainTexts[index].Length)
-                        continue;
-                    var boxes = paragraphs[index].GetRectsForRange(annotation.StartUtf16 - start,
-                        annotation.EndUtf16 - start);
-                    if (boxes.Count == 0) break;
-                    var offset = verticalLayoutActive
-                        ? verticalLayoutMetrics.FrameOffsets[index]
-                        : new Vector2((index < blockMarginLefts.Count ? blockMarginLefts[index] : 0f) +
-                            TextBlockNoWrapHorizontalLayout.ResolvePaintOffsetX(
-                                index < blockAlignmentOffsetsX.Count ? blockAlignmentOffsetsX[index] : 0f,
-                                scrollOffset.x, visualScrollOffsetX) / fitScale,
-                            index < blockTops.Count ? blockTops[index] : 0f);
-                    rect = new Rect(boxes[0].position + offset, boxes[0].size);
-                    var outputRect = new Rect(rect.position * fitScale + paintPosition, rect.size * fitScale);
-                    visible = onActivePage && OverlapsPositiveArea(outputRect, clipRect);
-                    hasBox = true;
-                    break;
-                }
-                if (visible && revealGraphemes >= 0f)
-                {
-                    var graphemeIndex = GetGraphemeIndexAtUtf16(annotation.StartUtf16);
-                    var weight = EvaluateRevealWeight(graphemeIndex, revealGraphemes, revealFadeGraphemes);
-                    visible &= weight > 0f;
-                }
-                var outerRect = rect;
-                if (hasBox && annotation.Presentation is { } presentation)
-                {
-                    rect = new Rect(rect.position + presentation.ContentRect.position, presentation.ContentRect.size);
-                    visible &= presentation.Visible;
-                }
-                result.Add(new TextBlockPlaceholderGeometry(annotation.Key, annotation.StartUtf16, rect, visible,
-                    annotation.Source, annotation.Presentation, outerRect));
-            }
-            return result.AsReadOnly();
+            var scale = fitScale > 0f && FloatUtil.IsFinite(fitScale) ? fitScale : 1f;
+            return new TextBlockPlaceholderGeometryList(table,
+                paintPosition,
+                clipRect,
+                scale,
+                scrollOffset.x,
+                visualScrollOffsetX,
+                verticalLayoutActive,
+                isPaged,
+                activePage.StartUtf16,
+                activePage.EndUtf16,
+                revealGraphemes,
+                revealFadeGraphemes,
+                graphemeIndices);
         }
 
-        private static bool OverlapsPositiveArea(Rect left, Rect right)
+        internal bool TryResolveVisibleHorizontalBlockRange(TextBlockRenderTargetSettings settings,
+            TextBlockRenderViewport viewport,
+            Vector2 paintPosition,
+            Rect clipRect,
+            out int firstBlock,
+            out int lastBlock,
+            out float minBottomThreshold,
+            out float maxTopThreshold)
         {
-            var xMin = Mathf.Max(left.xMin, right.xMin);
-            var yMin = Mathf.Max(left.yMin, right.yMin);
-            var xMax = Mathf.Min(left.xMax, right.xMax);
-            var yMax = Mathf.Min(left.yMax, right.yMax);
-            return xMax > xMin && yMax > yMin;
+            firstBlock = 0;
+            lastBlock = -1;
+            minBottomThreshold = float.NegativeInfinity;
+            maxTopThreshold = float.PositiveInfinity;
+            var count = paragraphs.Count;
+            if (count == 0 || clipRect.width <= 0f || clipRect.height <= 0f)
+            {
+                return false;
+            }
+
+            var scale = fitScale > 0f && FloatUtil.IsFinite(fitScale) ? fitScale : 1f;
+            var visibleMinY = (clipRect.yMin - paintPosition.y) / scale;
+            var visibleMaxY = (clipRect.yMax - paintPosition.y) / scale;
+            if (!FloatUtil.IsFinite(visibleMinY) ||
+                !FloatUtil.IsFinite(visibleMaxY) ||
+                blockTops.Count < count ||
+                blockHeights.Count < count ||
+                blockMaxBottomPrefix.Count < count)
+            {
+                firstBlock = 0;
+                lastBlock = count - 1;
+                return true;
+            }
+
+            var revealPad = revealGraphemes >= 0f
+                ? Mathf.Max(Mathf.Abs(revealFadeOffsetY), Mathf.Abs(revealFadeOffsetY) / scale)
+                : 0f;
+            var pad = cachedPayloadVisualOverhangPad + revealPad;
+            minBottomThreshold = visibleMinY - pad;
+            maxTopThreshold = visibleMaxY + pad;
+
+            // Lowest i where blockMaxBottomPrefix[i] >= minBottomThreshold
+            var low = 0;
+            var high = count;
+            while (low < high)
+            {
+                var mid = low + ((high - low) >> 1);
+                if (blockMaxBottomPrefix[mid] < minBottomThreshold)
+                {
+                    low = mid + 1;
+                }
+                else
+                {
+                    high = mid;
+                }
+            }
+
+            if (low >= count)
+            {
+                return false;
+            }
+
+            firstBlock = low;
+
+            // Highest i where blockTops[i] <= maxTopThreshold
+            low = firstBlock;
+            high = count;
+            while (low < high)
+            {
+                var mid = low + ((high - low) >> 1);
+                if (blockTops[mid] <= maxTopThreshold)
+                {
+                    low = mid + 1;
+                }
+                else
+                {
+                    high = mid;
+                }
+            }
+
+            lastBlock = low - 1;
+            if (lastBlock < firstBlock)
+            {
+                return false;
+            }
+
+            if (IsPagedOverflow(settings.TextOverflow) && !viewport.SliceOutput)
+            {
+                var activePage = ResolveActivePage(settings.TextOverflow);
+                firstBlock = Math.Max(firstBlock, Math.Max(0, activePage.StartBlockIndex));
+                lastBlock = Math.Min(lastBlock, Math.Min(count - 1, activePage.EndBlockIndex));
+                if (lastBlock < firstBlock)
+                {
+                    return false;
+                }
+            }
+
+            return true;
         }
 
-        private UnitySkiaRenderCommandList BuildRenderCommands(TextBlockRenderTargetSettings settings,
+        internal UnitySkiaRenderCommandList BuildRenderCommands(TextBlockRenderTargetSettings settings,
             TextBlockRenderViewport viewport,
             Vector2Int layoutSizePixels,
             Vector2Int outputSizePixels,
@@ -2908,14 +3776,39 @@ namespace Milestro.Components.Internal
             {
                 ResolveHorizontalPaintGeometry(settings, viewport, layoutSizePixels, outputSizePixels,
                     out paintPosition, out clipRect);
+                if (!TryResolveVisibleHorizontalBlockRange(settings,
+                        viewport,
+                        paintPosition,
+                        clipRect,
+                        out var firstBlock,
+                        out var lastBlock,
+                        out var minBottomThreshold,
+                        out var maxTopThreshold))
+                {
+                    return commands;
+                }
 
                 if (revealGraphemes >= 0f)
                 {
-                    var cumulativeGraphemes = 0;
-                    for (var index = 0; index < paragraphs.Count; ++index)
+                    var prefix = EnsureGraphemePrefix();
+                    for (var index = firstBlock; index <= lastBlock; ++index)
                     {
-                        var count = paragraphs[index].GetGraphemeCount();
-                        var localReveal = Mathf.Max(0f, revealGraphemes - cumulativeGraphemes);
+                        if (index < blockTops.Count && index < blockHeights.Count)
+                        {
+                            var top = blockTops[index];
+                            var bottom = top + Mathf.Max(0f, blockHeights[index]);
+                            if (bottom < minBottomThreshold || top > maxTopThreshold)
+                            {
+                                continue;
+                            }
+                        }
+
+                        var localReveal = revealGraphemes - prefix[index];
+                        if (localReveal <= 0f || (revealFadeGraphemes <= 0f && localReveal < 1f))
+                        {
+                            continue;
+                        }
+
                         commands.DrawParagraphRevealed(paragraphs[index],
                             ResolveHorizontalBlockPaintPosition(index, paintPosition, viewport.VisualScrollOffset.x),
                             clipRect,
@@ -2923,13 +3816,22 @@ namespace Milestro.Components.Internal
                             localReveal,
                             revealFadeGraphemes,
                             revealFadeOffsetY);
-                        cumulativeGraphemes += count;
                     }
                 }
                 else
                 {
-                    for (var index = 0; index < paragraphs.Count; ++index)
+                    for (var index = firstBlock; index <= lastBlock; ++index)
                     {
+                        if (index < blockTops.Count && index < blockHeights.Count)
+                        {
+                            var top = blockTops[index];
+                            var bottom = top + Mathf.Max(0f, blockHeights[index]);
+                            if (bottom < minBottomThreshold || top > maxTopThreshold)
+                            {
+                                continue;
+                            }
+                        }
+
                         commands.DrawParagraph(paragraphs[index],
                             ResolveHorizontalBlockPaintPosition(index, paintPosition, viewport.VisualScrollOffset.x),
                             clipRect,
@@ -3366,12 +4268,21 @@ namespace Milestro.Components.Internal
         {
             RetireParagraphs();
             paragraphs.AddRange(nextParagraphs);
+            cachedParagraphArray = paragraphs.Count == 0 ? Array.Empty<Paragraph>() : paragraphs.ToArray();
         }
 
         private void RetireParagraphs()
         {
             linkGeometryPublication.InvalidatePublished();
             InvalidateGlyphLayouts();
+            InvalidateGraphemePrefix();
+            InvalidateGeometryCaches();
+            blockMaxBottomPrefix.Clear();
+            verticalBlockWidths.Clear();
+            verticalPrefixBoundX.Clear();
+            verticalSuffixBoundX.Clear();
+            verticalPlaceholderMaxY = 0f;
+            cachedParagraphArray = Array.Empty<Paragraph>();
             foreach (var oldParagraph in paragraphs)
             {
                 DisposeParagraphAfterPendingDraws(oldParagraph);

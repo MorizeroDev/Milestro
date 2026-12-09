@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Milestro.Configuration;
 using Milestro.Skia;
 using UnityEngine;
@@ -7,6 +8,12 @@ namespace Milestro.Components.Internal
 {
     internal sealed class ManagedRenderTextureSurface : IDisposable
     {
+        private static readonly HashSet<ManagedRenderTextureSurface> ActiveStandaloneSurfaces =
+            new HashSet<ManagedRenderTextureSurface>();
+        private static readonly List<ManagedRenderTextureSurface> StandaloneHealthScratch =
+            new List<ManagedRenderTextureSurface>();
+        private static bool checkingStandaloneHealth;
+
         private readonly RenderSurfaceRecoveryController recoveryController = new RenderSurfaceRecoveryController();
         private readonly RenderSurfaceDiagnosticDeduplicator diagnosticDeduplicator =
             new RenderSurfaceDiagnosticDeduplicator();
@@ -14,7 +21,12 @@ namespace Milestro.Components.Internal
         private RenderTextureAtlas.Lease? atlasLease;
         private float stableDesiredScale;
         private ulong attemptTick;
-        private bool hasCompletedOutput;
+        private bool hasPresentableOutput;
+        private bool hasEverDrawnCurrentAllocation;
+        private bool latestSubmissionCompletedDrawn;
+        private int currentAllocationInFlightCount;
+        private int staleStandaloneCallbacksToIgnore;
+        private bool standaloneLossNotified;
         private bool hasScreenSpaceRequest;
         private Vector2Int screenSpaceLogicalSize;
         private float screenSpaceScale;
@@ -25,6 +37,7 @@ namespace Milestro.Components.Internal
 
         internal event Action<UnitySkiaRenderTextureSurface.RenderSubmissionStatus>? RenderEventCompleted;
         internal event Action? BeforeAtlasRelease;
+        internal event Action? SurfaceLost;
 
         internal bool AllowAtlas { get; set; } = true;
         internal UnitySkiaGraphicsBackend Backend => atlasLease?.Backend ?? surface?.Backend ??
@@ -32,11 +45,57 @@ namespace Milestro.Components.Internal
         internal ColorSpace ColorSpace => atlasLease?.ColorSpace ?? surface?.ColorSpace ?? UnitySkiaRenderTextureDescriptor.DefaultColorSpace;
         internal Rect DisplayUvRect => atlasLease?.DisplayUvRect ?? surface?.DisplayUvRect ?? new Rect(0f, 0f, 1f, 1f);
         internal Texture? Texture => atlasLease?.Texture ?? surface?.Texture;
-        internal bool HasCompletedOutput => hasCompletedOutput && Texture != null;
+        internal bool HasPresentableOutput => hasPresentableOutput && HasLiveOutput;
+        internal bool HasCompletedOutput => latestSubmissionCompletedDrawn &&
+                                            !HasPendingWorkOnCurrentAllocation &&
+                                            HasLiveOutput;
         internal int Width => atlasLease?.Content.width ?? surface?.Width ?? 0;
         internal int Height => atlasLease?.Content.height ?? surface?.Height ?? 0;
         internal float EffectiveRasterScale => atlasLease?.Scale ?? surface?.EffectiveRasterScale ?? 1f;
-        internal bool HasSurface => atlasLease?.IsLive ?? (surface != null);
+        internal bool HasSurface => atlasLease != null
+            ? atlasLease.IsLive
+            : surface != null && IsTextureLive(surface.Texture);
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        internal static void ResetForSubsystemRegistration()
+        {
+            ActiveStandaloneSurfaces.Clear();
+            StandaloneHealthScratch.Clear();
+            checkingStandaloneHealth = false;
+        }
+
+        internal static bool IsTextureLive(Texture? texture)
+        {
+            if (texture == null)
+            {
+                return false;
+            }
+
+            return !(texture is RenderTexture renderTexture) || renderTexture.IsCreated();
+        }
+
+        internal static void CheckActiveStandaloneSurfacesHealth()
+        {
+            if (checkingStandaloneHealth || ActiveStandaloneSurfaces.Count == 0)
+            {
+                return;
+            }
+
+            checkingStandaloneHealth = true;
+            StandaloneHealthScratch.AddRange(ActiveStandaloneSurfaces);
+            try
+            {
+                for (var i = 0; i < StandaloneHealthScratch.Count; ++i)
+                {
+                    StandaloneHealthScratch[i].CheckStandaloneHealth();
+                }
+            }
+            finally
+            {
+                StandaloneHealthScratch.Clear();
+                checkingStandaloneHealth = false;
+            }
+        }
 
         internal bool EnsureExact(Vector2Int sizePixels, ColorSpace colorSpace, out bool changed)
         {
@@ -52,7 +111,8 @@ namespace Milestro.Components.Internal
             {
                 return true;
             }
-            ReleaseAtlas();
+            var releasedAtlas = ReleaseAtlas();
+            changed |= releasedAtlas;
             if (surface == null || surface.ColorSpace != colorSpace)
             {
                 var descriptor = new UnitySkiaRenderTextureDescriptor(sizePixels.x, sizePixels.y, colorSpace)
@@ -67,20 +127,27 @@ namespace Milestro.Components.Internal
             }
 
             var previousTexture = surface.Texture;
+            var wasLive = IsTextureLive(previousTexture);
             var previousWidth = surface.Width;
             var previousHeight = surface.Height;
             var previousScale = surface.EffectiveRasterScale;
             var previousEpoch = surface.DeviceEpoch;
             surface.Resize(sizePixels.x, sizePixels.y);
-            changed = previousTexture != surface.Texture ||
-                      previousWidth != surface.Width ||
-                      previousHeight != surface.Height ||
-                      !Mathf.Approximately(previousScale, surface.EffectiveRasterScale) ||
-                      previousEpoch != surface.DeviceEpoch;
-            if (changed)
+            var standaloneChanged = !wasLive ||
+                                    previousTexture != surface.Texture ||
+                                    previousWidth != surface.Width ||
+                                    previousHeight != surface.Height ||
+                                    !Mathf.Approximately(previousScale, surface.EffectiveRasterScale) ||
+                                    previousEpoch != surface.DeviceEpoch;
+            if (standaloneChanged)
             {
-                hasCompletedOutput = false;
+                ResetStandaloneAllocationOutputState();
             }
+            else if (IsTextureLive(surface.Texture))
+            {
+                standaloneLossNotified = false;
+            }
+            changed = releasedAtlas || standaloneChanged;
             return true;
         }
 
@@ -209,7 +276,13 @@ namespace Milestro.Components.Internal
             for (var index = 0; index < plan.Candidates.Count; ++index)
             {
                 var candidate = plan.Candidates[index];
-                if (TryApplyCandidate(candidate, colorSpace, configuration, out changed, out lastFailure))
+                var applied = TryApplyCandidate(candidate,
+                    colorSpace,
+                    configuration,
+                    out var candidateChanged,
+                    out lastFailure);
+                changed |= candidateChanged;
+                if (applied)
                 {
                     stableDesiredScale = quantizedScale;
                     RememberScreenSpaceRequest(logicalSize,
@@ -245,28 +318,91 @@ namespace Milestro.Components.Internal
 
         internal bool TrySubmitTextLabelFast(ReusableTextDrawSnapshot snapshot, Vector2 baseline)
         {
-            return atlasLease != null && atlasLease.TrySubmitTextLabel(snapshot, baseline);
+            return TrySubmitTextLabelFast(snapshot, baseline, out _);
+        }
+
+        internal bool TrySubmitTextLabelFast(ReusableTextDrawSnapshot snapshot,
+            Vector2 baseline,
+            out bool replacedPending)
+        {
+            replacedPending = false;
+            if (atlasLease == null || !atlasLease.TrySubmitTextLabel(snapshot, baseline, out replacedPending))
+            {
+                return false;
+            }
+
+            RecordAcceptedAtlasSubmission();
+            return true;
         }
 
         internal bool TrySubmitEmptyFast()
         {
-            return atlasLease != null && atlasLease.TrySubmitEmpty();
+            return TrySubmitEmptyFast(out _);
+        }
+
+        internal bool TrySubmitEmptyFast(out bool replacedPending)
+        {
+            replacedPending = false;
+            if (atlasLease == null || !atlasLease.TrySubmitEmpty(out replacedPending))
+            {
+                return false;
+            }
+
+            RecordAcceptedAtlasSubmission();
+            return true;
         }
 
         internal bool TrySubmit(UnitySkiaRenderCommandList commands)
         {
+            return TrySubmit(commands, out _);
+        }
+
+        internal bool TrySubmit(UnitySkiaRenderCommandList commands, out bool replacedPending)
+        {
+            replacedPending = false;
             if (atlasLease != null)
             {
-                return atlasLease.TrySubmit(commands);
+                if (!atlasLease.TrySubmit(commands, out replacedPending))
+                {
+                    return false;
+                }
+
+                RecordAcceptedAtlasSubmission();
+                return true;
             }
-            return surface != null && surface.TrySubmit(commands);
+
+            if (surface == null)
+            {
+                return false;
+            }
+
+            var previousTexture = surface.Texture;
+            if (!surface.TrySubmit(commands))
+            {
+                return false;
+            }
+
+            RecordAcceptedStandaloneSubmission(previousTexture != surface.Texture);
+            return true;
         }
 
         internal bool TrySubmitTextLabelNoAlloc(UnitySkiaRenderTextureSurface.TextLabelNoAllocSubmission submission,
             Vector2 baseline,
             bool drawText)
         {
-            return surface != null && surface.TrySubmitTextLabelNoAlloc(submission, baseline, drawText);
+            if (surface == null)
+            {
+                return false;
+            }
+
+            var previousTexture = surface.Texture;
+            if (!surface.TrySubmitTextLabelNoAlloc(submission, baseline, drawText))
+            {
+                return false;
+            }
+
+            RecordAcceptedStandaloneSubmission(previousTexture != surface.Texture);
+            return true;
         }
 
         internal void DisposeResourceAfterPendingDraws(IDisposable resource)
@@ -288,16 +424,10 @@ namespace Milestro.Components.Internal
         public void Dispose()
         {
             ReleaseAtlas();
-            if (surface == null)
-            {
-                return;
-            }
-
-            surface.RenderEventCompleted -= HandleRenderEventCompleted;
-            surface.Dispose();
-            surface = null;
+            DisposeStandaloneSurface();
             stableDesiredScale = 0f;
-            hasCompletedOutput = false;
+            hasScreenSpaceRequest = false;
+            ResetOutputFlags();
         }
 
         private bool TryApplyCandidate(RenderSurfaceCandidate candidate,
@@ -312,7 +442,8 @@ namespace Milestro.Components.Internal
             {
                 return true;
             }
-            ReleaseAtlas();
+            var releasedAtlas = ReleaseAtlas();
+            changed |= releasedAtlas;
             if (surface == null)
             {
                 if (!UnityAutoRenderTextureSurface.TryCreate(candidate,
@@ -330,6 +461,7 @@ namespace Milestro.Components.Internal
             }
 
             var previousTexture = surface.Texture;
+            var wasLive = IsTextureLive(previousTexture);
             var previousWidth = surface.Width;
             var previousHeight = surface.Height;
             var previousScale = surface.EffectiveRasterScale;
@@ -339,15 +471,21 @@ namespace Milestro.Components.Internal
                 return false;
             }
 
-            changed = previousTexture != surface.Texture ||
-                      previousWidth != surface.Width ||
-                      previousHeight != surface.Height ||
-                      !Mathf.Approximately(previousScale, surface.EffectiveRasterScale) ||
-                      previousEpoch != surface.DeviceEpoch;
-            if (changed)
+            var standaloneChanged = !wasLive ||
+                                    previousTexture != surface.Texture ||
+                                    previousWidth != surface.Width ||
+                                    previousHeight != surface.Height ||
+                                    !Mathf.Approximately(previousScale, surface.EffectiveRasterScale) ||
+                                    previousEpoch != surface.DeviceEpoch;
+            if (standaloneChanged)
             {
-                hasCompletedOutput = false;
+                ResetStandaloneAllocationOutputState();
             }
+            else if (IsTextureLive(surface.Texture))
+            {
+                standaloneLossNotified = false;
+            }
+            changed = releasedAtlas || standaloneChanged;
             return true;
         }
 
@@ -371,30 +509,31 @@ namespace Milestro.Components.Internal
                 return false;
             }
             ReleaseAtlas();
-            if (surface != null)
-            {
-                surface.RenderEventCompleted -= HandleRenderEventCompleted;
-                surface.Dispose();
-                surface = null;
-            }
+            DisposeStandaloneSurface();
             atlasLease = next;
-            atlasLease!.Completed += HandleRenderEventCompleted;
-            hasCompletedOutput = false;
+            atlasLease!.Completed += HandleAtlasRenderEventCompleted;
+            atlasLease.SurfaceLost += HandleAtlasLeaseSurfaceLost;
+            atlasLease.PageClearReset += HandleAtlasPageClearReset;
+            ResetOutputFlags();
             changed = true;
             return true;
         }
 
-        private void ReleaseAtlas()
+        private bool ReleaseAtlas()
         {
             if (atlasLease == null)
             {
-                return;
+                return false;
             }
             BeforeAtlasRelease?.Invoke();
-            atlasLease.Completed -= HandleRenderEventCompleted;
+            atlasLease.Completed -= HandleAtlasRenderEventCompleted;
+            atlasLease.SurfaceLost -= HandleAtlasLeaseSurfaceLost;
+            atlasLease.PageClearReset -= HandleAtlasPageClearReset;
             atlasLease.Dispose();
             atlasLease = null;
-            hasCompletedOutput = false;
+            hasScreenSpaceRequest = false;
+            ResetOutputFlags();
+            return true;
         }
 
         private void SwapSurface(UnityAutoRenderTextureSurface next)
@@ -402,23 +541,159 @@ namespace Milestro.Components.Internal
             var previous = surface;
             if (previous != null)
             {
-                previous.RenderEventCompleted -= HandleRenderEventCompleted;
+                previous.RenderEventCompleted -= HandleStandaloneRenderEventCompleted;
             }
 
             surface = next;
-            surface.RenderEventCompleted += HandleRenderEventCompleted;
-            hasCompletedOutput = false;
+            surface.RenderEventCompleted += HandleStandaloneRenderEventCompleted;
+            ActiveStandaloneSurfaces.Add(this);
+            RenderTextureAtlas.EnsureRegistered();
+            ResetOutputFlags();
             previous?.Dispose();
         }
 
-        private void HandleRenderEventCompleted(UnitySkiaRenderTextureSurface.RenderSubmissionStatus status)
+        private void DisposeStandaloneSurface()
         {
+            ActiveStandaloneSurfaces.Remove(this);
+            if (surface == null)
+            {
+                return;
+            }
+
+            surface.RenderEventCompleted -= HandleStandaloneRenderEventCompleted;
+            surface.Dispose();
+            surface = null;
+        }
+
+        private void RecordAcceptedAtlasSubmission()
+        {
+            hasPresentableOutput = true;
+            latestSubmissionCompletedDrawn = false;
+        }
+
+        private void RecordAcceptedStandaloneSubmission(bool targetRestoredDuringSubmit)
+        {
+            if (targetRestoredDuringSubmit)
+            {
+                staleStandaloneCallbacksToIgnore += currentAllocationInFlightCount;
+                currentAllocationInFlightCount = 0;
+                hasEverDrawnCurrentAllocation = false;
+            }
+
+            standaloneLossNotified = false;
+            ++currentAllocationInFlightCount;
+            hasPresentableOutput = true;
+            latestSubmissionCompletedDrawn = false;
+        }
+
+        private void ResetStandaloneAllocationOutputState()
+        {
+            staleStandaloneCallbacksToIgnore += currentAllocationInFlightCount;
+            currentAllocationInFlightCount = 0;
+            standaloneLossNotified = false;
+            hasPresentableOutput = false;
+            hasEverDrawnCurrentAllocation = false;
+            latestSubmissionCompletedDrawn = false;
+        }
+
+        private void ResetOutputFlags()
+        {
+            staleStandaloneCallbacksToIgnore = 0;
+            currentAllocationInFlightCount = 0;
+            standaloneLossNotified = false;
+            hasPresentableOutput = false;
+            hasEverDrawnCurrentAllocation = false;
+            latestSubmissionCompletedDrawn = false;
+        }
+
+        private void HandleAtlasRenderEventCompleted(UnitySkiaRenderTextureSurface.RenderSubmissionStatus status)
+        {
+            var hasMorePending = atlasLease != null && atlasLease.Pending;
             if (status == UnitySkiaRenderTextureSurface.RenderSubmissionStatus.Drawn)
             {
-                hasCompletedOutput = true;
+                hasEverDrawnCurrentAllocation = true;
+                if (!hasMorePending)
+                {
+                    latestSubmissionCompletedDrawn = true;
+                }
+            }
+            else if (!hasMorePending)
+            {
+                latestSubmissionCompletedDrawn = false;
+                if (!hasEverDrawnCurrentAllocation)
+                {
+                    hasPresentableOutput = false;
+                }
             }
 
             RenderEventCompleted?.Invoke(status);
+        }
+
+        private void HandleStandaloneRenderEventCompleted(UnitySkiaRenderTextureSurface.RenderSubmissionStatus status)
+        {
+            if (staleStandaloneCallbacksToIgnore > 0)
+            {
+                --staleStandaloneCallbacksToIgnore;
+                return;
+            }
+
+            if (currentAllocationInFlightCount > 0)
+            {
+                --currentAllocationInFlightCount;
+            }
+
+            var hasMorePending = currentAllocationInFlightCount > 0;
+            if (status == UnitySkiaRenderTextureSurface.RenderSubmissionStatus.Drawn)
+            {
+                hasEverDrawnCurrentAllocation = true;
+                if (!hasMorePending)
+                {
+                    latestSubmissionCompletedDrawn = true;
+                }
+            }
+            else if (!hasMorePending)
+            {
+                latestSubmissionCompletedDrawn = false;
+                if (!hasEverDrawnCurrentAllocation)
+                {
+                    hasPresentableOutput = false;
+                }
+            }
+
+            RenderEventCompleted?.Invoke(status);
+        }
+
+        private void HandleAtlasLeaseSurfaceLost()
+        {
+            ReleaseAtlas();
+            hasScreenSpaceRequest = false;
+            SurfaceLost?.Invoke();
+        }
+
+        private void HandleAtlasPageClearReset()
+        {
+            hasEverDrawnCurrentAllocation = false;
+            latestSubmissionCompletedDrawn = false;
+            if (atlasLease == null || !atlasLease.Pending)
+            {
+                hasPresentableOutput = false;
+            }
+            SurfaceLost?.Invoke();
+        }
+
+        private void CheckStandaloneHealth()
+        {
+            if (surface == null || standaloneLossNotified || IsTextureLive(surface.Texture))
+            {
+                return;
+            }
+
+            standaloneLossNotified = true;
+            hasPresentableOutput = false;
+            hasEverDrawnCurrentAllocation = false;
+            latestSubmissionCompletedDrawn = false;
+            hasScreenSpaceRequest = false;
+            SurfaceLost?.Invoke();
         }
 
         private void EmitDiagnostic(RenderSurfaceFailureReason reason,
@@ -495,9 +770,13 @@ namespace Milestro.Components.Internal
             hasScreenSpaceRequest = true;
         }
 
+        private bool HasPendingWorkOnCurrentAllocation => atlasLease != null
+            ? atlasLease.Pending
+            : currentAllocationInFlightCount > 0;
+
         private bool HasLiveOutput => atlasLease != null
-            ? atlasLease.IsLive && atlasLease.Texture != null
-            : surface != null && surface.Texture != null;
+            ? atlasLease.IsLive && IsTextureLive(atlasLease.Texture)
+            : surface != null && IsTextureLive(surface.Texture);
 
         private void AdvanceAttemptTick()
         {

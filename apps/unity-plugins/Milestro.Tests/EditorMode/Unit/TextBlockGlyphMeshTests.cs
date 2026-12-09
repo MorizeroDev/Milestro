@@ -54,9 +54,10 @@ namespace Milestro.Tests
             target.Freshness.Prepare();
             target.Freshness.Accept();
             var publication = new TextBlockLinkGeometryPublication();
-            publication.TrackOrdinarySubmission();
-            typeof(TextBlockRenderTarget).GetField("linkGeometryPublication",
-                BindingFlags.Instance | BindingFlags.NonPublic).SetValue(target, publication);
+            publication.Submit(false, default);
+            var publicationField = typeof(TextBlockRenderTarget).GetField("linkGeometryPublication",
+                BindingFlags.Instance | BindingFlags.NonPublic)!;
+            publicationField.SetValue(target, publication);
             var completion = typeof(TextBlockRenderTarget).GetMethod("HandleRenderEventCompleted",
                 BindingFlags.Instance | BindingFlags.NonPublic);
             Assert.That(completion, Is.Not.Null);
@@ -75,7 +76,9 @@ namespace Milestro.Tests
             target.Freshness.Request(11);
             target.Freshness.Prepare();
             target.Freshness.Accept();
-            publication.TrackOrdinarySubmission();
+            publication = (TextBlockLinkGeometryPublication)publicationField.GetValue(target)!;
+            publication.Submit(false, default);
+            publicationField.SetValue(target, publication);
             var beforeDispose = target.Freshness;
             target.Dispose();
             completion.Invoke(target, new object[] { UnitySkiaRenderTextureSurface.RenderSubmissionStatus.Drawn });
@@ -233,7 +236,14 @@ namespace Milestro.Tests
             Assert.That(target.LastLayoutError, Is.Null);
             Assert.That(target.GlyphMeshOutput, Is.Null);
             Assert.That(previous.IsValid, Is.False);
-            Assert.That(target.OutputTexture, Is.TypeOf<RenderTexture>());
+            var expectedSurfaceType = SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Direct3D12
+                ? typeof(Texture2D)
+                : typeof(RenderTexture);
+            Assert.That(target.OutputTexture, Is.TypeOf(expectedSurfaceType));
+            if (target.OutputTexture is Texture2D d3d12Surface)
+            {
+                Assert.That(d3d12Surface.format, Is.Not.EqualTo(TextureFormat.Alpha8));
+            }
             Assert.That(Milestro.Skia.TextGlyphAtlas.RasterizedGlyphs, Is.EqualTo(rasterized));
             target.MarkContentChanged();
             Assert.That(target.Rebuild(viewport, ColorSpace.Gamma, Settings("1234"), true, null), Is.True);

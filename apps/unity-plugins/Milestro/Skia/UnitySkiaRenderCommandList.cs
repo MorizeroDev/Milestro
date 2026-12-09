@@ -18,14 +18,16 @@ namespace Milestro.Skia
             EditableTextSnapshot = 3,
             TextLine = 4,
             BeginRegion = 5,
-            EndRegion = 6
+            EndRegion = 6,
+            Picture = 7
         }
 
         internal enum ResourceOwnership
         {
             None = 0,
             Paragraph = 1,
-            EditableTextSnapshot = 2
+            EditableTextSnapshot = 2,
+            Picture = 3
         }
 
         internal struct Command
@@ -54,6 +56,7 @@ namespace Milestro.Skia
             public float FadeOffsetY;
         }
 
+        private const int MaxStackAllocRecordedCommands = 32;
         private readonly List<Command> commands = new List<Command>();
 
         internal IReadOnlyList<Command> Commands => commands;
@@ -241,15 +244,38 @@ namespace Milestro.Skia
 
         internal void CaptureInto(CapturedCommands captured)
         {
-            foreach (var source in commands)
+            for (var i = 0; i < commands.Count;)
             {
-                var command = source;
-                if (command.Kind == CommandKind.Paragraph && command.Resource != IntPtr.Zero)
+                if (commands[i].Kind == CommandKind.Paragraph)
                 {
-                    var retained = new RetainedParagraph(command.Resource);
-                    ExitCodeUtil.ThrowIfFailed(BindingC.SkiaTextlayoutParagraphRetain(command.Resource));
-                    AddOwnedResource(captured, retained);
-                    command.KeepAlive = null;
+                    var end = FindParagraphRunEnd(commands, i);
+                    var picturePtr = RecordParagraphRangeAsPicture(commands, i, end);
+                    i = end;
+                    if (picturePtr != IntPtr.Zero)
+                    {
+                        var ownedPicture = new RetainedPictureSnapshot(picturePtr);
+                        AddOwnedResource(captured, ownedPicture);
+                        captured.Commands.Add(new Command
+                        {
+                            Kind = CommandKind.Picture,
+                            Resource = picturePtr,
+                            ContentScale = 1f,
+                            RevealedGraphemes = -1f,
+                            KeepAlive = ownedPicture
+                        });
+                    }
+                    continue;
+                }
+
+                var command = commands[i];
+                ++i;
+                if (command.Kind == CommandKind.Picture && command.Resource != IntPtr.Zero)
+                {
+                    ExitCodeUtil.ThrowIfFailed(BindingC.SkiaPictureDrawSnapshotRetain(command.Resource));
+                    var retainedPicture = new RetainedPictureSnapshot(command.Resource);
+                    AddOwnedResource(captured, retainedPicture);
+                    command.Ownership = ResourceOwnership.None;
+                    command.KeepAlive = retainedPicture;
                 }
                 else if (command.SnapshotEditableText)
                 {
@@ -273,17 +299,147 @@ namespace Milestro.Skia
                     command.Resource = snapshot.NativePtr;
                     command.KeepAlive = snapshot;
                 }
+                else if (command.Kind == CommandKind.Image && command.KeepAlive is MilestroImage image)
+                {
+                    command.Resource = image.NativePtr;
+                }
                 command.SnapshotEditableText = false;
                 command.SnapshotTextLine = false;
                 captured.Commands.Add(command);
             }
         }
 
-        private sealed class RetainedParagraph : IDisposable
+        internal static int FindParagraphRunEnd(IReadOnlyList<Command> sourceCommands, int startIndex)
+        {
+            var end = startIndex + 1;
+            while (end < sourceCommands.Count && sourceCommands[end].Kind == CommandKind.Paragraph)
+            {
+                ++end;
+            }
+
+            return end;
+        }
+
+        private static IntPtr ResolveParagraphNativePtr(in Command command)
+        {
+            return command.KeepAlive is Paragraph paragraph ? paragraph.NativePtr : command.Resource;
+        }
+
+        internal static bool HasNonEmptyParagraphInRange(IReadOnlyList<Command> sourceCommands,
+            int startIndex,
+            int endExclusive)
+        {
+            for (var i = startIndex; i < endExclusive; ++i)
+            {
+                if (ResolveParagraphNativePtr(sourceCommands[i]) != IntPtr.Zero)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        internal static unsafe IntPtr RecordParagraphRangeAsPicture(IReadOnlyList<Command> sourceCommands,
+            int startIndex,
+            int endExclusive)
+        {
+            var validCount = 0;
+            for (var i = startIndex; i < endExclusive; ++i)
+            {
+                if (ResolveParagraphNativePtr(sourceCommands[i]) != IntPtr.Zero)
+                {
+                    ++validCount;
+                }
+            }
+
+            if (validCount == 0)
+            {
+                return IntPtr.Zero;
+            }
+
+            IntPtr picturePtr;
+            if (validCount <= MaxStackAllocRecordedCommands)
+            {
+                var buffer = stackalloc UnitySkiaRenderTextureSurface.DrawCommandPayload[validCount];
+                FillParagraphPayloads(sourceCommands, startIndex, endExclusive, buffer);
+                ExitCodeUtil.ThrowIfFailed(BindingC.UnityRenderRecordDrawCommands(out picturePtr,
+                    (IntPtr)buffer,
+                    validCount));
+            }
+            else
+            {
+                var buffer = new UnitySkiaRenderTextureSurface.DrawCommandPayload[validCount];
+                fixed (UnitySkiaRenderTextureSurface.DrawCommandPayload* pinned = buffer)
+                {
+                    FillParagraphPayloads(sourceCommands, startIndex, endExclusive, pinned);
+                    ExitCodeUtil.ThrowIfFailed(BindingC.UnityRenderRecordDrawCommands(out picturePtr,
+                        (IntPtr)pinned,
+                        validCount));
+                }
+            }
+
+            for (var i = startIndex; i < endExclusive; ++i)
+            {
+                var keepAlive = sourceCommands[i].KeepAlive;
+                if (keepAlive != null)
+                {
+                    GC.KeepAlive(keepAlive);
+                }
+            }
+
+            return picturePtr;
+        }
+
+        private static unsafe void FillParagraphPayloads(IReadOnlyList<Command> sourceCommands,
+            int startIndex,
+            int endExclusive,
+            UnitySkiaRenderTextureSurface.DrawCommandPayload* destination)
+        {
+            var writeIndex = 0;
+            for (var i = startIndex; i < endExclusive; ++i)
+            {
+                var command = sourceCommands[i];
+                var resource = ResolveParagraphNativePtr(command);
+                if (resource == IntPtr.Zero)
+                {
+                    continue;
+                }
+
+                destination[writeIndex++] = new UnitySkiaRenderTextureSurface.DrawCommandPayload
+                {
+                    Kind = (int)CommandKind.Paragraph,
+                    Resource = resource,
+                    X = command.X,
+                    Y = command.Y,
+                    Width = command.Width,
+                    Height = command.Height,
+                    ClipX = command.ClipX,
+                    ClipY = command.ClipY,
+                    ClipWidth = command.ClipWidth,
+                    ClipHeight = command.ClipHeight,
+                    VisualOffsetX = command.VisualOffsetX,
+                    VisualOffsetY = command.VisualOffsetY,
+                    ResourceOwnership = (int)ResourceOwnership.None,
+                    ContentScale = FloatUtil.IsFinite(command.ContentScale) && command.ContentScale > 0f
+                        ? command.ContentScale
+                        : 1f,
+                    RevealedGraphemes = FloatUtil.IsFinite(command.RevealedGraphemes)
+                        ? command.RevealedGraphemes
+                        : -1f,
+                    FadeGraphemes = FloatUtil.IsFinite(command.FadeGraphemes) && command.FadeGraphemes > 0f
+                        ? command.FadeGraphemes
+                        : 0f,
+                    FadeOffsetY = FloatUtil.IsFinite(command.FadeOffsetY) ? command.FadeOffsetY : 0f
+                };
+            }
+        }
+
+        private sealed class RetainedPictureSnapshot : IDisposable
         {
             private IntPtr ptr;
 
-            internal RetainedParagraph(IntPtr ptr)
+            internal RetainedPictureSnapshot(IntPtr ptr)
             {
                 this.ptr = ptr;
             }
@@ -297,7 +453,7 @@ namespace Milestro.Skia
                 }
 
                 ptr = IntPtr.Zero;
-                ExitCodeUtil.ThrowIfFailed(BindingC.SkiaTextlayoutParagraphDestroy(out current));
+                ExitCodeUtil.ThrowIfFailed(BindingC.SkiaPictureDrawSnapshotDestroy(ref current));
             }
         }
 

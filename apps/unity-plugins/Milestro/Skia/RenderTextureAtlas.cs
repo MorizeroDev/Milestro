@@ -15,8 +15,10 @@ namespace Milestro.Skia
     {
         private static readonly List<Page> Pages = new List<Page>();
         private static readonly List<Page> FlushPages = new List<Page>();
+        private static readonly List<Page> HealthPages = new List<Page>();
         private static bool registered;
         private static bool flushing;
+        private static bool checkingHealth;
         internal static long SubmissionCount { get; private set; }
         internal static int PageCount => Pages.Count;
 
@@ -37,6 +39,7 @@ namespace Milestro.Skia
             {
                 return false;
             }
+            CheckPagesHealth();
             var fingerprint = RenderSurfaceConfigurationFingerprint.Compute(configuration);
             foreach (var page in Pages)
             {
@@ -54,12 +57,46 @@ namespace Milestro.Skia
             }
             var created = new Page(surface!, size, fingerprint);
             Pages.Add(created);
-            Register();
+            EnsureRegistered();
             return created.TryAllocate(candidate, out lease);
+        }
+
+        internal static void CheckHealth()
+        {
+            CheckPagesHealth();
+            ManagedRenderTextureSurface.CheckActiveStandaloneSurfacesHealth();
+        }
+
+        private static void CheckPagesHealth()
+        {
+            if (checkingHealth || Pages.Count == 0)
+            {
+                return;
+            }
+
+            checkingHealth = true;
+            HealthPages.AddRange(Pages);
+            try
+            {
+                for (var i = 0; i < HealthPages.Count; ++i)
+                {
+                    var page = HealthPages[i];
+                    if (!page.Disposed && !page.HasLiveTexture)
+                    {
+                        page.InvalidateForLostTexture();
+                    }
+                }
+            }
+            finally
+            {
+                HealthPages.Clear();
+                checkingHealth = false;
+            }
         }
 
         internal static void Flush()
         {
+            CheckHealth();
             if (flushing || Pages.Count == 0)
             {
                 return;
@@ -80,13 +117,14 @@ namespace Milestro.Skia
             }
         }
 
-        private static void Register()
+        internal static void EnsureRegistered()
         {
             if (registered)
             {
                 return;
             }
             registered = true;
+            UnityEngine.Canvas.preWillRenderCanvases += PreWillRenderCanvases;
             UnityEngine.Canvas.willRenderCanvases += Flush;
             Camera.onPreCull += BeforeCamera;
             UnityEngine.Rendering.RenderPipelineManager.beginContextRendering += BeforeRenderPipeline;
@@ -96,6 +134,8 @@ namespace Milestro.Skia
 #endif
             Application.quitting += Shutdown;
         }
+
+        private static void PreWillRenderCanvases() => CheckHealth();
 
         private static void BeforeCamera(Camera camera) => Flush();
 
@@ -117,12 +157,15 @@ namespace Milestro.Skia
         {
             Shutdown();
             FlushPages.Clear();
+            HealthPages.Clear();
             flushing = false;
+            checkingHealth = false;
             SubmissionCount = 0;
         }
 
         private static void Shutdown()
         {
+            UnityEngine.Canvas.preWillRenderCanvases -= PreWillRenderCanvases;
             UnityEngine.Canvas.willRenderCanvases -= Flush;
             Camera.onPreCull -= BeforeCamera;
             UnityEngine.Rendering.RenderPipelineManager.beginContextRendering -= BeforeRenderPipeline;
@@ -140,10 +183,30 @@ namespace Milestro.Skia
 
         internal sealed class Lease : IDisposable
         {
+            private readonly struct DeferredResource
+            {
+                internal DeferredResource(long waitForSequence, IDisposable resource)
+                {
+                    WaitForSequence = waitForSequence;
+                    Resource = resource;
+                }
+
+                internal long WaitForSequence { get; }
+                internal IDisposable Resource { get; }
+            }
+
             private readonly Page page;
-            private readonly List<IDisposable> deferredResources = new List<IDisposable>();
+            private readonly List<DeferredResource> deferredResources = new List<DeferredResource>();
+            private Page.Update? pendingUpdate;
+            private int inFlightCount;
+            private long enqueuedSequence;
+            private long completedSequence;
             private bool disposed;
-            internal bool Pending { get; private set; }
+
+            internal bool Pending => pendingUpdate != null || inFlightCount > 0;
+            internal bool HasPendingUpdate => pendingUpdate != null;
+            internal int InFlightCount => inFlightCount;
+            internal bool IsDisposed => disposed;
             internal RectInt Allocation { get; }
             internal RectInt Content { get; }
             internal float Scale { get; }
@@ -151,8 +214,10 @@ namespace Milestro.Skia
             internal ColorSpace ColorSpace => page.Surface.ColorSpace;
             internal UnitySkiaGraphicsBackend Backend => page.Surface.Backend;
             internal ulong Epoch => page.Epoch;
-            internal bool IsLive => !disposed && !page.Disposed;
+            internal bool IsLive => !disposed && !page.Disposed && page.HasLiveTexture;
             internal event Action<SubmissionStatus>? Completed;
+            internal event Action? SurfaceLost;
+            internal event Action? PageClearReset;
 
             internal Rect DisplayUvRect => new Rect(
                 (float)Content.x / page.Size,
@@ -179,6 +244,12 @@ namespace Milestro.Skia
 
             internal bool TrySubmit(UnitySkiaRenderCommandList commands)
             {
+                return TrySubmit(commands, out _);
+            }
+
+            internal bool TrySubmit(UnitySkiaRenderCommandList commands, out bool replacedPending)
+            {
+                replacedPending = false;
                 if (!TryBeginSubmit())
                 {
                     return false;
@@ -187,8 +258,7 @@ namespace Milestro.Skia
                 try
                 {
                     commands.CaptureInto(captured);
-                    page.Enqueue(this, captured);
-                    Pending = true;
+                    EnqueueOrReplacePending(captured, out replacedPending);
                     return true;
                 }
                 catch
@@ -200,6 +270,14 @@ namespace Milestro.Skia
 
             internal bool TrySubmitTextLabel(ReusableTextDrawSnapshot snapshot, Vector2 baseline)
             {
+                return TrySubmitTextLabel(snapshot, baseline, out _);
+            }
+
+            internal bool TrySubmitTextLabel(ReusableTextDrawSnapshot snapshot,
+                Vector2 baseline,
+                out bool replacedPending)
+            {
+                replacedPending = false;
                 if (!TryBeginSubmit())
                 {
                     return false;
@@ -215,8 +293,7 @@ namespace Milestro.Skia
                         Y = baseline.y,
                         KeepAlive = snapshot
                     });
-                    page.Enqueue(this, captured);
-                    Pending = true;
+                    EnqueueOrReplacePending(captured, out replacedPending);
                     return true;
                 }
                 catch
@@ -228,6 +305,12 @@ namespace Milestro.Skia
 
             internal bool TrySubmitEmpty()
             {
+                return TrySubmitEmpty(out _);
+            }
+
+            internal bool TrySubmitEmpty(out bool replacedPending)
+            {
+                replacedPending = false;
                 if (!TryBeginSubmit())
                 {
                     return false;
@@ -235,8 +318,7 @@ namespace Milestro.Skia
                 var captured = page.RentCaptured();
                 try
                 {
-                    page.Enqueue(this, captured);
-                    Pending = true;
+                    EnqueueOrReplacePending(captured, out replacedPending);
                     return true;
                 }
                 catch
@@ -248,18 +330,23 @@ namespace Milestro.Skia
 
             internal bool TryBeginSubmit()
             {
-                if (Pending)
+                if (inFlightCount > 0)
                 {
                     UnitySkiaRenderTextureSurface.CollectCompletedEventsFromPump();
                 }
-                return IsLive && !Pending && Epoch == UnityAutoRenderTextureSurface.ReadCurrentDeviceEpoch();
+                return IsLive && Epoch == UnityAutoRenderTextureSurface.ReadCurrentDeviceEpoch();
             }
 
             internal void DisposeResourceAfterPendingDraws(IDisposable resource)
             {
+                if (resource == null)
+                {
+                    return;
+                }
+
                 if (Pending)
                 {
-                    deferredResources.Add(resource);
+                    deferredResources.Add(new DeferredResource(enqueuedSequence, resource));
                 }
                 else
                 {
@@ -267,40 +354,40 @@ namespace Milestro.Skia
                 }
             }
 
-            internal void Notify(SubmissionStatus status)
+            internal void OnFlushedToBatch()
             {
-                Pending = false;
-                Exception? firstException = null;
-                foreach (var resource in deferredResources)
+                pendingUpdate = null;
+                ++inFlightCount;
+            }
+
+            internal void OnPendingAborted(long sequence, SubmissionStatus status, bool notifyCompleted)
+            {
+                pendingUpdate = null;
+                CompleteWave(sequence, status, notifyCompleted);
+            }
+
+            internal void OnInFlightCompleted(long sequence, SubmissionStatus status, bool notifyCompleted)
+            {
+                if (inFlightCount > 0)
                 {
-                    try
-                    {
-                        resource.Dispose();
-                    }
-                    catch (Exception exception)
-                    {
-                        firstException ??= exception;
-                    }
+                    --inFlightCount;
                 }
-                deferredResources.Clear();
-                try
+                CompleteWave(sequence, status, notifyCompleted);
+            }
+
+            internal void NotifySurfaceLost()
+            {
+                if (!disposed)
                 {
-                    if (disposed)
-                    {
-                        page.Release(this);
-                    }
-                    else
-                    {
-                        Completed?.Invoke(status);
-                    }
+                    SurfaceLost?.Invoke();
                 }
-                catch (Exception exception)
+            }
+
+            internal void NotifyPageClearReset()
+            {
+                if (!disposed)
                 {
-                    firstException ??= exception;
-                }
-                if (firstException != null)
-                {
-                    ExceptionDispatchInfo.Capture(firstException).Throw();
+                    PageClearReset?.Invoke();
                 }
             }
 
@@ -313,7 +400,100 @@ namespace Milestro.Skia
                 disposed = true;
                 if (!Pending)
                 {
+                    Exception? firstException = null;
+                    DisposeEligibleDeferredResources(long.MaxValue, ref firstException);
                     page.Release(this);
+                    if (firstException != null)
+                    {
+                        ExceptionDispatchInfo.Capture(firstException).Throw();
+                    }
+                }
+            }
+
+            private void EnqueueOrReplacePending(UnitySkiaRenderCommandList.CapturedCommands captured,
+                out bool replacedPending)
+            {
+                if (pendingUpdate != null)
+                {
+                    var superseded = pendingUpdate.Commands;
+                    pendingUpdate.Commands = captured;
+                    replacedPending = true;
+                    page.DisposeCapturedAfterFailedSubmission(superseded);
+                    return;
+                }
+
+                var nextSequence = ++enqueuedSequence;
+                pendingUpdate = page.EnqueueNewPending(this, captured, nextSequence);
+                replacedPending = false;
+            }
+
+            private void CompleteWave(long sequence, SubmissionStatus status, bool notifyCompleted)
+            {
+                if (sequence > completedSequence)
+                {
+                    completedSequence = sequence;
+                }
+
+                Exception? firstException = null;
+                var targetSequence = !Pending ? long.MaxValue : completedSequence;
+                DisposeEligibleDeferredResources(targetSequence, ref firstException);
+
+                try
+                {
+                    if (disposed)
+                    {
+                        if (!Pending)
+                        {
+                            page.Release(this);
+                        }
+                    }
+                    else if (notifyCompleted)
+                    {
+                        Completed?.Invoke(status);
+                    }
+                }
+                catch (Exception exception)
+                {
+                    firstException ??= exception;
+                }
+
+                if (firstException != null)
+                {
+                    ExceptionDispatchInfo.Capture(firstException).Throw();
+                }
+            }
+
+            private void DisposeEligibleDeferredResources(long upToSequence, ref Exception? firstException)
+            {
+                if (deferredResources.Count == 0)
+                {
+                    return;
+                }
+
+                var writeIndex = 0;
+                for (var i = 0; i < deferredResources.Count; ++i)
+                {
+                    var item = deferredResources[i];
+                    if (item.WaitForSequence <= upToSequence)
+                    {
+                        try
+                        {
+                            item.Resource.Dispose();
+                        }
+                        catch (Exception exception)
+                        {
+                            firstException ??= exception;
+                        }
+                    }
+                    else
+                    {
+                        deferredResources[writeIndex++] = item;
+                    }
+                }
+
+                if (writeIndex < deferredResources.Count)
+                {
+                    deferredResources.RemoveRange(writeIndex, deferredResources.Count - writeIndex);
                 }
             }
         }
@@ -322,17 +502,22 @@ namespace Milestro.Skia
         {
             private readonly RenderAtlasAllocator allocator;
             private readonly ulong fingerprint;
+            private readonly List<Lease> activeLeases = new List<Lease>();
             private readonly List<Update> pending = new List<Update>();
+            private readonly Queue<InFlightBatch> inFlightBatches = new Queue<InFlightBatch>();
             private readonly Stack<UnitySkiaRenderCommandList.CapturedCommands> capturedPool =
                 new Stack<UnitySkiaRenderCommandList.CapturedCommands>();
             private readonly Stack<Update> updatePool = new Stack<Update>();
-            private List<Update> inFlight = new List<Update>();
+            private readonly Stack<InFlightBatch> batchPool = new Stack<InFlightBatch>();
+            private readonly HashSet<Lease> clearFailureNotifiedLeases = new HashSet<Lease>();
             private int leases;
-            private bool initialized;
+            private bool clearSubmitted;
+
             internal UnityAutoRenderTextureSurface Surface { get; }
             internal int Size { get; }
             internal ulong Epoch { get; }
             internal bool Disposed { get; private set; }
+            internal bool HasLiveTexture => ManagedRenderTextureSurface.IsTextureLive(Surface.Texture);
 
             internal Page(UnityAutoRenderTextureSurface surface, int size, ulong fingerprint)
             {
@@ -346,7 +531,7 @@ namespace Milestro.Skia
 
             internal bool Matches(ColorSpace colorSpace, ulong epoch, ulong configurationFingerprint)
             {
-                return !Disposed && Surface.ColorSpace == colorSpace && Epoch == epoch &&
+                return !Disposed && HasLiveTexture && Surface.ColorSpace == colorSpace && Epoch == epoch &&
                        fingerprint == configurationFingerprint;
             }
 
@@ -359,15 +544,19 @@ namespace Milestro.Skia
                 }
                 ++leases;
                 lease = new Lease(this, allocation, candidate);
+                activeLeases.Add(lease);
                 return true;
             }
 
-            internal void Enqueue(Lease lease, UnitySkiaRenderCommandList.CapturedCommands captured)
+            internal Update EnqueueNewPending(Lease lease,
+                UnitySkiaRenderCommandList.CapturedCommands captured,
+                long sequence)
             {
-                var update = RentUpdate(lease, captured);
+                var update = RentUpdate(lease, captured, sequence);
                 try
                 {
                     pending.Add(update);
+                    return update;
                 }
                 catch
                 {
@@ -403,49 +592,94 @@ namespace Milestro.Skia
                 capturedPool.Push(captured);
             }
 
-            private Update RentUpdate(Lease lease, UnitySkiaRenderCommandList.CapturedCommands captured)
+            private Update RentUpdate(Lease lease,
+                UnitySkiaRenderCommandList.CapturedCommands captured,
+                long sequence)
             {
                 if (updatePool.Count > 0)
                 {
                     var rented = updatePool.Pop();
                     rented.Lease = lease;
                     rented.Commands = captured;
+                    rented.Sequence = sequence;
                     return rented;
                 }
-                return new Update(lease, captured);
+                return new Update(lease, captured, sequence);
             }
 
             private void ReturnUpdate(Update update)
             {
                 update.Lease = null!;
                 update.Commands = null!;
+                update.Sequence = 0;
                 updatePool.Push(update);
+            }
+
+            private InFlightBatch RentBatch(bool wasClearBatch)
+            {
+                if (batchPool.Count > 0)
+                {
+                    var rented = batchPool.Pop();
+                    rented.WasClearBatch = wasClearBatch;
+                    return rented;
+                }
+                return new InFlightBatch(wasClearBatch);
+            }
+
+            private void ReturnBatch(InFlightBatch batch)
+            {
+                batch.Updates.Clear();
+                batch.WasClearBatch = false;
+                batchPool.Push(batch);
             }
 
             internal void Flush()
             {
-                if (Disposed || pending.Count == 0 || inFlight.Count != 0)
+                if (Disposed || pending.Count == 0)
                 {
                     return;
                 }
+                if (!HasLiveTexture)
+                {
+                    InvalidateForLostTexture();
+                    return;
+                }
+
                 using var measurement = TextPipelineDiagnostics.Measure(TextPipelineStage.TexturePageSubmission);
-                inFlight.AddRange(pending);
+                var clearBeforeDraw = !clearSubmitted;
+                var batch = RentBatch(clearBeforeDraw);
+                batch.Updates.AddRange(pending);
                 pending.Clear();
-                var regionCount = inFlight.Count;
+                var regionCount = batch.Updates.Count;
+                for (var i = 0; i < batch.Updates.Count; ++i)
+                {
+                    var update = batch.Updates[i];
+                    update.Lease.OnFlushedToBatch();
+                    AdjustReusableSnapshotsInFlight(update.Commands, 1);
+                }
+
                 var commands = new UnitySkiaRenderCommandList();
+                var submitted = false;
                 try
                 {
-                    foreach (var update in inFlight)
+                    foreach (var update in batch.Updates)
                     {
                         commands.AppendRegion(update.Commands, update.Lease.Allocation,
                             update.Lease.Content, update.Lease.Scale);
                     }
                     if (Epoch != UnityAutoRenderTextureSurface.ReadCurrentDeviceEpoch() ||
-                        !Surface.TrySubmit(commands, !initialized))
+                        !Surface.TrySubmit(commands, clearBeforeDraw))
                     {
-                        Complete(SubmissionStatus.Failed);
+                        FinishBatch(batch, SubmissionStatus.Failed, notifyCompleted: true);
                         return;
                     }
+
+                    submitted = true;
+                    if (clearBeforeDraw)
+                    {
+                        clearSubmitted = true;
+                    }
+                    inFlightBatches.Enqueue(batch);
                     ++SubmissionCount;
                     TextPipelineDiagnostics.Record(TextPipelineCounter.TexturePageSubmissions);
                     TextPipelineDiagnostics.Record(TextPipelineCounter.TextureRegionsSubmitted, regionCount);
@@ -453,33 +687,86 @@ namespace Milestro.Skia
                 catch (Exception exception)
                 {
                     Debug.LogException(exception);
-                    DeferInFlightCompletion();
+                    if (!submitted)
+                    {
+                        FinishBatch(batch, SubmissionStatus.Failed, notifyCompleted: true);
+                    }
                 }
             }
 
             private void Complete(SubmissionStatus status)
             {
-                if (inFlight.Count == 0)
+                if (inFlightBatches.Count == 0)
                 {
                     return;
                 }
-                if (status == SubmissionStatus.Drawn)
+
+                var batch = inFlightBatches.Dequeue();
+                var clearBatchFailed = batch.WasClearBatch && status != SubmissionStatus.Drawn;
+                if (clearBatchFailed)
                 {
-                    initialized = true;
+                    clearSubmitted = false;
+                    clearFailureNotifiedLeases.Clear();
+                    for (var i = 0; i < batch.Updates.Count; ++i)
+                    {
+                        clearFailureNotifiedLeases.Add(batch.Updates[i].Lease);
+                    }
+
+                    FinishBatch(batch, status, notifyCompleted: true);
+                    var snapshot = activeLeases.ToArray();
+                    for (var i = 0; i < snapshot.Length; ++i)
+                    {
+                        var otherLease = snapshot[i];
+                        if (!otherLease.IsDisposed &&
+                            !otherLease.HasPendingUpdate &&
+                            !clearFailureNotifiedLeases.Contains(otherLease))
+                        {
+                            try
+                            {
+                                otherLease.NotifyPageClearReset();
+                            }
+                            catch (Exception exception)
+                            {
+                                Debug.LogException(exception);
+                            }
+                        }
+                    }
+                    clearFailureNotifiedLeases.Clear();
+                    return;
                 }
-                var completed = inFlight;
-                inFlight = new List<Update>();
-                FinishUpdates(completed, status);
+
+                FinishBatch(batch, status, notifyCompleted: true);
             }
 
-            private void FinishUpdates(List<Update> completed, SubmissionStatus status)
+            private void FinishBatch(InFlightBatch batch, SubmissionStatus status, bool notifyCompleted)
             {
-                foreach (var update in completed)
+                try
                 {
+                    FinishUpdates(batch.Updates, status, wasFlushed: true, notifyCompleted: notifyCompleted);
+                }
+                finally
+                {
+                    ReturnBatch(batch);
+                }
+            }
+
+            private void FinishUpdates(List<Update> completed,
+                SubmissionStatus status,
+                bool wasFlushed,
+                bool notifyCompleted)
+            {
+                for (var i = 0; i < completed.Count; ++i)
+                {
+                    var update = completed[i];
                     var lease = update.Lease;
                     var commands = update.Commands;
+                    var sequence = update.Sequence;
 
                     ReturnUpdate(update);
+                    if (wasFlushed)
+                    {
+                        AdjustReusableSnapshotsInFlight(commands, -1);
+                    }
                     try
                     {
                         commands.Dispose();
@@ -495,7 +782,14 @@ namespace Milestro.Skia
 
                     try
                     {
-                        lease.Notify(status);
+                        if (wasFlushed)
+                        {
+                            lease.OnInFlightCompleted(sequence, status, notifyCompleted);
+                        }
+                        else
+                        {
+                            lease.OnPendingAborted(sequence, status, notifyCompleted);
+                        }
                     }
                     catch (Exception exception)
                     {
@@ -504,10 +798,25 @@ namespace Milestro.Skia
                 }
             }
 
+            private static void AdjustReusableSnapshotsInFlight(
+                UnitySkiaRenderCommandList.CapturedCommands captured,
+                int delta)
+            {
+                var commandList = captured.Commands;
+                for (var i = 0; i < commandList.Count; ++i)
+                {
+                    if (commandList[i].KeepAlive is ReusableTextDrawSnapshot reusable)
+                    {
+                        reusable.AtlasInFlightCount = Math.Max(0, reusable.AtlasInFlightCount + delta);
+                    }
+                }
+            }
+
             internal void Release(Lease lease)
             {
+                activeLeases.Remove(lease);
                 allocator.Release(lease.Allocation);
-                if (--leases == 0)
+                if (--leases == 0 && !Disposed)
                 {
                     Disposed = true;
                     Pages.Remove(this);
@@ -516,59 +825,143 @@ namespace Milestro.Skia
                 }
             }
 
-            internal void Shutdown()
+            internal void InvalidateForLostTexture()
             {
+                if (Disposed)
+                {
+                    return;
+                }
+
                 Disposed = true;
                 Pages.Remove(this);
                 Surface.RenderEventCompleted -= Complete;
-                FinishUpdates(pending, SubmissionStatus.Failed);
-                pending.Clear();
-                DeferInFlightCompletion();
+                var leasesSnapshot = activeLeases.ToArray();
+                if (pending.Count > 0)
+                {
+                    var pendingSnapshot = new List<Update>(pending);
+                    pending.Clear();
+                    FinishUpdates(pendingSnapshot, SubmissionStatus.Failed, wasFlushed: false, notifyCompleted: false);
+                }
+                DeferInFlightCompletion(notifyCompleted: false);
                 Surface.Dispose();
-            }
 
-            private void DeferInFlightCompletion()
-            {
-                try
+                for (var i = 0; i < leasesSnapshot.Length; ++i)
                 {
-                    Surface.DisposeResourceAfterPendingDraws(new PendingFailure(this, inFlight));
-                }
-                catch (Exception exception)
-                {
-                    Debug.LogException(exception);
-                    Complete(SubmissionStatus.Failed);
-                }
-            }
-
-            private sealed class PendingFailure : IDisposable
-            {
-                private readonly Page page;
-                private readonly List<Update> updates;
-
-                internal PendingFailure(Page page, List<Update> updates)
-                {
-                    this.page = page;
-                    this.updates = updates;
-                }
-
-                public void Dispose()
-                {
-                    if (ReferenceEquals(page.inFlight, updates))
+                    var lease = leasesSnapshot[i];
+                    if (!lease.IsDisposed)
                     {
-                        page.Complete(SubmissionStatus.Failed);
+                        try
+                        {
+                            lease.NotifySurfaceLost();
+                        }
+                        catch (Exception exception)
+                        {
+                            Debug.LogException(exception);
+                        }
                     }
                 }
             }
 
-            private sealed class Update
+            internal void Shutdown()
+            {
+                if (Disposed)
+                {
+                    return;
+                }
+
+                Disposed = true;
+                Pages.Remove(this);
+                Surface.RenderEventCompleted -= Complete;
+                if (pending.Count > 0)
+                {
+                    var pendingSnapshot = new List<Update>(pending);
+                    pending.Clear();
+                    FinishUpdates(pendingSnapshot, SubmissionStatus.Failed, wasFlushed: false, notifyCompleted: true);
+                }
+                DeferInFlightCompletion(notifyCompleted: true);
+                Surface.Dispose();
+            }
+
+            private void DeferInFlightCompletion(bool notifyCompleted)
+            {
+                if (inFlightBatches.Count == 0)
+                {
+                    return;
+                }
+
+                var retiringBatches = new List<InFlightBatch>(inFlightBatches.Count);
+                while (inFlightBatches.Count > 0)
+                {
+                    retiringBatches.Add(inFlightBatches.Dequeue());
+                }
+
+                try
+                {
+                    Surface.DisposeResourceAfterPendingDraws(
+                        new PendingBatchFailure(this, retiringBatches, notifyCompleted));
+                }
+                catch (Exception exception)
+                {
+                    Debug.LogException(exception);
+                    for (var i = 0; i < retiringBatches.Count; ++i)
+                    {
+                        FinishBatch(retiringBatches[i], SubmissionStatus.Failed, notifyCompleted);
+                    }
+                }
+            }
+
+            private sealed class PendingBatchFailure : IDisposable
+            {
+                private readonly Page page;
+                private readonly List<InFlightBatch> batches;
+                private readonly bool notifyCompleted;
+                private bool disposed;
+
+                internal PendingBatchFailure(Page page, List<InFlightBatch> batches, bool notifyCompleted)
+                {
+                    this.page = page;
+                    this.batches = batches;
+                    this.notifyCompleted = notifyCompleted;
+                }
+
+                public void Dispose()
+                {
+                    if (disposed)
+                    {
+                        return;
+                    }
+                    disposed = true;
+                    for (var i = 0; i < batches.Count; ++i)
+                    {
+                        page.FinishBatch(batches[i], SubmissionStatus.Failed, notifyCompleted);
+                    }
+                }
+            }
+
+            internal sealed class Update
             {
                 internal Lease Lease;
                 internal UnitySkiaRenderCommandList.CapturedCommands Commands;
+                internal long Sequence;
 
-                internal Update(Lease lease, UnitySkiaRenderCommandList.CapturedCommands commands)
+                internal Update(Lease lease,
+                    UnitySkiaRenderCommandList.CapturedCommands commands,
+                    long sequence)
                 {
                     Lease = lease;
                     Commands = commands;
+                    Sequence = sequence;
+                }
+            }
+
+            private sealed class InFlightBatch
+            {
+                internal readonly List<Update> Updates = new List<Update>();
+                internal bool WasClearBatch;
+
+                internal InFlightBatch(bool wasClearBatch)
+                {
+                    WasClearBatch = wasClearBatch;
                 }
             }
         }

@@ -7,7 +7,8 @@ add_executable(${MILESTRO_UNITY_RENDER_QUEUE_TEST_NAME}
 target_include_directories(${MILESTRO_UNITY_RENDER_QUEUE_TEST_NAME}
         PRIVATE
         ${PROJECT_SOURCE_DIR}/include
-        ${PROJECT_SOURCE_DIR}/src)
+        ${PROJECT_SOURCE_DIR}/src
+        ${PROJECT_SOURCE_DIR}/ext/PluginAPI)
 target_compile_definitions(${MILESTRO_UNITY_RENDER_QUEUE_TEST_NAME} PRIVATE MILESTRO_BUILDING_ENV)
 target_link_libraries(${MILESTRO_UNITY_RENDER_QUEUE_TEST_NAME}
         PRIVATE
@@ -33,6 +34,7 @@ endif ()
 
 add_executable(${MILESTRO_UNITY_RENDER_PAYLOAD_TEST_NAME}
         src/test_unity_render_atlas.cpp
+        src/test_unity_render_picture_snapshot.cpp
         ${PROJECT_SOURCE_DIR}/src/unity_render/MilestroUnityRenderSubmissionDraw.cpp
         src/test_unity_render_diagnostics.cpp
         src/test_unity_render_gl_state.cpp
@@ -44,7 +46,12 @@ target_include_directories(${MILESTRO_UNITY_RENDER_PAYLOAD_TEST_NAME}
         PRIVATE
         ${PROJECT_SOURCE_DIR}/include
         ${PROJECT_SOURCE_DIR}/src)
-target_compile_definitions(${MILESTRO_UNITY_RENDER_PAYLOAD_TEST_NAME} PRIVATE MILESTRO_BUILDING_ENV)
+target_compile_definitions(${MILESTRO_UNITY_RENDER_PAYLOAD_TEST_NAME}
+        PRIVATE
+        MILESTRO_BUILDING_ENV
+        MILESTRO_TEST_ICUDTL_PATH="${PROJECT_SOURCE_DIR}/ext/icu-cmake/common/icudtl.dat"
+        MILESTRO_TEST_FONT_PATH="${PROJECT_SOURCE_DIR}/tests/data/font/SourceHanSans-VF.otf.woff2.bytes"
+        MILESTRO_TEST_FALLBACK_FONT_PATH="${PROJECT_SOURCE_DIR}/tests/data/font/LiberationSans-Bold.ttf.bytes")
 target_link_libraries(${MILESTRO_UNITY_RENDER_PAYLOAD_TEST_NAME}
         PRIVATE
         Milestro

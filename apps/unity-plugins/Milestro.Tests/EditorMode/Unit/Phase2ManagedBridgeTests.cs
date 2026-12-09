@@ -400,11 +400,13 @@ namespace Milestro.Tests
             Assert.That(commandList.Commands[3].FadeOffsetY, Is.EqualTo(0f));
 
             using var captured = commandList.Capture();
-            Assert.That(captured.Commands, Has.Count.EqualTo(4));
-            Assert.That(captured.Commands[0].RevealedGraphemes, Is.EqualTo(-1f));
-            Assert.That(captured.Commands[2].RevealedGraphemes, Is.EqualTo(3.25f));
-            Assert.That(captured.Commands[2].FadeGraphemes, Is.EqualTo(1.5f));
-            Assert.That(captured.Commands[2].FadeOffsetY, Is.EqualTo(4f));
+            Assert.That(captured.Commands, Has.Count.EqualTo(1));
+            Assert.That(captured.Commands[0].Kind, Is.EqualTo(UnitySkiaRenderCommandList.CommandKind.Picture));
+            Assert.That(captured.Commands[0].Resource, Is.Not.EqualTo(IntPtr.Zero));
+            Assert.That(captured.OwnedResources, Has.Count.EqualTo(1));
+
+            paragraph.Dispose();
+            Assert.Throws<ObjectDisposedException>(() => commandList.Capture());
         }
 
         [Test]

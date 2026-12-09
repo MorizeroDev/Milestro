@@ -56,7 +56,7 @@ namespace Milestro.Skia
         }
 
         [StructLayout(LayoutKind.Sequential)]
-        private struct DrawCommandPayload
+        internal struct DrawCommandPayload
         {
             public int Kind;
             public IntPtr Resource;
@@ -117,18 +117,6 @@ namespace Milestro.Skia
             internal uint TargetDeviceEpochOffset { get; }
             internal uint SubmissionTargetOffset { get; }
             internal uint SubmissionCompletedOffset { get; }
-        }
-
-        [StructLayout(LayoutKind.Sequential)]
-        private struct RenderDrainPayload
-        {
-            public int Magic;
-            public int GraphicsBackend;
-            public int VulkanBackend;
-            public int Completed;
-            public ulong BatchToken;
-            public int Phase;
-            public int Reserved;
         }
 
         internal sealed class PendingRenderEvent
@@ -567,20 +555,18 @@ namespace Milestro.Skia
             public readonly RenderSubmissionStatus Status;
         }
 
-        private const int RenderDrainMagic = 0x4D524451; // MRDQ
         private const uint RenderPayloadAbiVersion = 4;
         private static readonly object PendingLock = new object();
         private static readonly List<PendingRenderEvent> PendingEvents = new List<PendingRenderEvent>();
         private static readonly List<DeferredRelease> DeferredReleases = new List<DeferredRelease>();
         private static readonly Dictionary<long, PendingRenderDrain> PendingDrains =
             new Dictionary<long, PendingRenderDrain>();
+        private static readonly List<PendingRenderDrain> RetiringDrains = new List<PendingRenderDrain>();
         private static readonly int CompletedOffset =
             (int)Marshal.OffsetOf<RenderSubmissionPayload>(nameof(RenderSubmissionPayload.Completed));
         private static readonly uint RenderTargetPayloadSize = checked((uint)Marshal.SizeOf<RenderTargetPayload>());
         private static readonly uint RenderSubmissionPayloadSize =
             checked((uint)Marshal.SizeOf<RenderSubmissionPayload>());
-        private static readonly int DrainCompletedOffset =
-            (int)Marshal.OffsetOf<RenderDrainPayload>(nameof(RenderDrainPayload.Completed));
         private static readonly RenderSurfaceBudgetLedger SharedBudgetLedger = new RenderSurfaceBudgetLedger();
         private static readonly RenderSurfaceConfiguration LegacyUnboundedConfiguration =
             new RenderSurfaceConfiguration
@@ -601,6 +587,7 @@ namespace Milestro.Skia
         private static MilestroRenderEventLifetimePump? lifetimePump;
 #if UNITY_EDITOR
         private static bool editorLifetimePumpRegistered;
+        private static bool editorViewRepaintQueued;
 #endif
 
         private readonly RenderSurfaceReplacement<UnityTextureTarget> replacement;
@@ -964,7 +951,11 @@ namespace Milestro.Skia
 
             try
             {
-                commandsPtr = MarshalCommands(commands, out resources, out ownedResources, out nativeOwnedResources);
+                commandsPtr = MarshalCommands(commands,
+                    out var marshaledCommandCount,
+                    out resources,
+                    out ownedResources,
+                    out nativeOwnedResources);
                 if (profiling)
                 {
                     TextLabelPipelineProfiler.SubmitMarshalMs += TextLabelPipelineProfiler.ElapsedMs(phaseStart);
@@ -977,7 +968,7 @@ namespace Milestro.Skia
                     StructSize = RenderSubmissionPayloadSize,
                     Target = target,
                     Commands = commandsPtr,
-                    CommandCount = commands.Count,
+                    CommandCount = marshaledCommandCount,
                     Completed = 0
                 };
 
@@ -1126,10 +1117,12 @@ namespace Milestro.Skia
         }
 
         private static IntPtr MarshalCommands(UnitySkiaRenderCommandList commandList,
+            out int marshaledCommandCount,
             out object[] keepAliveResources,
             out IDisposable[] ownedResources,
             out NativeOwnedResource[] nativeOwnedResources)
         {
+            marshaledCommandCount = 0;
             keepAliveResources = Array.Empty<object>();
             ownedResources = Array.Empty<IDisposable>();
             nativeOwnedResources = Array.Empty<NativeOwnedResource>();
@@ -1138,25 +1131,60 @@ namespace Milestro.Skia
                 return IntPtr.Zero;
             }
 
+            var commands = commandList.Commands;
+            var outputCount = CountCoalescedCommands(commands);
+            if (outputCount == 0)
+            {
+                return IntPtr.Zero;
+            }
+
             var commandSize = Marshal.SizeOf<DrawCommandPayload>();
-            var commandsPtr = Marshal.AllocHGlobal(commandSize * commandList.Count);
-            var keepAliveList = new List<object>(commandList.Count);
+            var commandsPtr = Marshal.AllocHGlobal(commandSize * outputCount);
+            var keepAliveList = new List<object>(outputCount);
             var ownedList = new List<IDisposable>();
             var nativeOwnedList = new List<NativeOwnedResource>();
             try
             {
-                var commands = commandList.Commands;
-                for (var i = 0; i < commands.Count; ++i)
+                var writeIndex = 0;
+                for (var i = 0; i < commands.Count;)
                 {
+                    if (commands[i].Kind == UnitySkiaRenderCommandList.CommandKind.Paragraph)
+                    {
+                        var end = UnitySkiaRenderCommandList.FindParagraphRunEnd(commands, i);
+                        var picturePtr = UnitySkiaRenderCommandList.RecordParagraphRangeAsPicture(commands, i, end);
+                        i = end;
+                        if (picturePtr == IntPtr.Zero)
+                        {
+                            continue;
+                        }
+
+                        nativeOwnedList.Add(new NativeOwnedResource(picturePtr,
+                            UnitySkiaRenderCommandList.ResourceOwnership.Picture));
+                        var picturePayload = new DrawCommandPayload
+                        {
+                            Kind = (int)UnitySkiaRenderCommandList.CommandKind.Picture,
+                            Resource = picturePtr,
+                            ResourceOwnership = (int)UnitySkiaRenderCommandList.ResourceOwnership.Picture,
+                            ContentScale = 1f,
+                            RevealedGraphemes = -1f
+                        };
+                        Marshal.StructureToPtr(picturePayload,
+                            IntPtr.Add(commandsPtr, writeIndex * commandSize),
+                            false);
+                        ++writeIndex;
+                        continue;
+                    }
+
                     var command = commands[i];
+                    ++i;
                     var resource = command.Resource;
                     var keepAlive = command.KeepAlive;
                     var ownership = command.Ownership;
-                    if (command.Kind == UnitySkiaRenderCommandList.CommandKind.Paragraph &&
+                    if (command.Kind == UnitySkiaRenderCommandList.CommandKind.Picture &&
                         resource != IntPtr.Zero && ownership == UnitySkiaRenderCommandList.ResourceOwnership.None)
                     {
-                        ExitCodeUtil.ThrowIfFailed(BindingC.SkiaTextlayoutParagraphRetain(resource));
-                        ownership = UnitySkiaRenderCommandList.ResourceOwnership.Paragraph;
+                        ExitCodeUtil.ThrowIfFailed(BindingC.SkiaPictureDrawSnapshotRetain(resource));
+                        ownership = UnitySkiaRenderCommandList.ResourceOwnership.Picture;
                         keepAlive = null;
                         nativeOwnedList.Add(new NativeOwnedResource(resource, ownership));
                     }
@@ -1204,22 +1232,21 @@ namespace Milestro.Skia
                         ContentScale = command.ContentScale <= 0f || !float.IsFinite(command.ContentScale)
                             ? 1f
                             : command.ContentScale,
-                        RevealedGraphemes = command.Kind == UnitySkiaRenderCommandList.CommandKind.Paragraph &&
-                                            float.IsFinite(command.RevealedGraphemes)
-                            ? command.RevealedGraphemes
-                            : -1f,
+                        RevealedGraphemes = -1f,
                         FadeGraphemes = float.IsFinite(command.FadeGraphemes) && command.FadeGraphemes > 0f
                             ? command.FadeGraphemes
                             : 0f,
                         FadeOffsetY = float.IsFinite(command.FadeOffsetY) ? command.FadeOffsetY : 0f
                     };
-                    Marshal.StructureToPtr(payload, IntPtr.Add(commandsPtr, i * commandSize), false);
+                    Marshal.StructureToPtr(payload, IntPtr.Add(commandsPtr, writeIndex * commandSize), false);
+                    ++writeIndex;
                     if (keepAlive != null)
                     {
                         keepAliveList.Add(keepAlive);
                     }
                 }
 
+                marshaledCommandCount = writeIndex;
                 keepAliveResources = keepAliveList.ToArray();
                 ownedResources = ownedList.ToArray();
                 nativeOwnedResources = nativeOwnedList.ToArray();
@@ -1239,6 +1266,30 @@ namespace Milestro.Skia
             }
 
             return commandsPtr;
+        }
+
+        private static int CountCoalescedCommands(IReadOnlyList<UnitySkiaRenderCommandList.Command> commands)
+        {
+            var outputCount = 0;
+            for (var i = 0; i < commands.Count;)
+            {
+                if (commands[i].Kind == UnitySkiaRenderCommandList.CommandKind.Paragraph)
+                {
+                    var end = UnitySkiaRenderCommandList.FindParagraphRunEnd(commands, i);
+                    if (UnitySkiaRenderCommandList.HasNonEmptyParagraphInRange(commands, i, end))
+                    {
+                        ++outputCount;
+                    }
+
+                    i = end;
+                    continue;
+                }
+
+                ++outputCount;
+                ++i;
+            }
+
+            return outputCount;
         }
 
         private static void KeepAliveResources(object[] resources)
@@ -1293,6 +1344,9 @@ namespace Milestro.Skia
                         break;
                     case UnitySkiaRenderCommandList.ResourceOwnership.EditableTextSnapshot:
                         ExitCodeUtil.ThrowIfFailed(BindingC.SkiaTextlayoutEditableTextDrawSnapshotDestroy(ref ptr));
+                        break;
+                    case UnitySkiaRenderCommandList.ResourceOwnership.Picture:
+                        ExitCodeUtil.ThrowIfFailed(BindingC.SkiaPictureDrawSnapshotDestroy(ref ptr));
                         break;
                 }
             }
@@ -2103,32 +2157,32 @@ namespace Milestro.Skia
             var routeKey = RenderRouteKey(graphicsBackend, vulkanBackend);
             lock (PendingLock)
             {
-                if (PendingDrains.ContainsKey(routeKey))
+                if (PendingDrains.TryGetValue(routeKey, out var activeDrain))
                 {
-                    return;
+                    ReadDrainState(activeDrain.DrainPtr, out var queuePopped, out var completed);
+                    if (queuePopped == 0 && completed == 0)
+                    {
+                        return;
+                    }
+
+                    PendingDrains.Remove(routeKey);
+                    RetiringDrains.Add(activeDrain);
                 }
 
                 EnsureLifetimePump();
-                var drain = new RenderDrainPayload
-                {
-                    Magic = RenderDrainMagic,
-                    GraphicsBackend = graphicsBackend,
-                    VulkanBackend = vulkanBackend,
-                    Completed = 0,
-                    BatchToken = backend == UnitySkiaGraphicsBackend.Vulkan &&
+                var batchToken = backend == UnitySkiaGraphicsBackend.Vulkan &&
                                  vulkanBackend == (int)UnitySkiaVulkanBackend.Direct
-                        ? NextDirectBatchToken()
-                        : 0,
-                    Phase = 0,
-                    Reserved = 0
-                };
-                var drainPtr = Marshal.AllocHGlobal(Marshal.SizeOf<RenderDrainPayload>());
-                Marshal.StructureToPtr(drain, drainPtr, false);
+                    ? NextDirectBatchToken()
+                    : 0;
+                ExitCodeUtil.ThrowIfFailed(BindingC.UnityRenderCreateDrain(graphicsBackend,
+                    vulkanBackend,
+                    batchToken,
+                    out var drainPtr));
                 pendingDrain = new PendingRenderDrain
                 {
                     GraphicsBackend = graphicsBackend,
                     VulkanBackend = vulkanBackend,
-                    BatchToken = drain.BatchToken,
+                    BatchToken = batchToken,
                     DrainPtr = drainPtr,
                     RenderEventFunc = renderEventFunc,
                     FirstRenderEventId = firstRenderEventId,
@@ -2149,9 +2203,13 @@ namespace Milestro.Skia
                     {
                         PendingDrains.Remove(routeKey);
                     }
+                    else
+                    {
+                        RetiringDrains.Remove(pendingDrain);
+                    }
                 }
 
-                Marshal.FreeHGlobal(pendingDrain.DrainPtr);
+                CancelUnissuedDrain(ref pendingDrain.DrainPtr);
                 throw;
             }
         }
@@ -2322,13 +2380,13 @@ namespace Milestro.Skia
 
                 foreach (var pendingDrain in PendingDrains.Values)
                 {
-                    var completed = Marshal.ReadInt32(pendingDrain.DrainPtr, DrainCompletedOffset);
+                    ReadDrainState(pendingDrain.DrainPtr, out _, out var completed);
                     if (completed == 0)
                     {
                         continue;
                     }
 
-                    Marshal.FreeHGlobal(pendingDrain.DrainPtr);
+                    ReleaseDrain(ref pendingDrain.DrainPtr);
                     if (completedDrains == null)
                     {
                         completedDrains = new List<PendingRenderDrain>();
@@ -2337,11 +2395,7 @@ namespace Milestro.Skia
                     if (completed == 2 || HasPendingEventForRoute(pendingDrain.GraphicsBackend,
                             pendingDrain.VulkanBackend))
                     {
-                        if (drainsToReschedule == null)
-                        {
-                            drainsToReschedule = new List<PendingRenderDrain>();
-                        }
-                        drainsToReschedule.Add(pendingDrain);
+                        AddDrainToReschedule(ref drainsToReschedule, pendingDrain);
                     }
                 }
 
@@ -2354,6 +2408,26 @@ namespace Milestro.Skia
                     }
                 }
 
+                for (var i = RetiringDrains.Count - 1; i >= 0; i--)
+                {
+                    var retiringDrain = RetiringDrains[i];
+                    ReadDrainState(retiringDrain.DrainPtr, out _, out var completed);
+                    if (completed == 0)
+                    {
+                        continue;
+                    }
+
+                    ReleaseDrain(ref retiringDrain.DrainPtr);
+                    RetiringDrains.RemoveAt(i);
+                    var routeKey = RenderRouteKey(retiringDrain.GraphicsBackend, retiringDrain.VulkanBackend);
+                    if (!PendingDrains.ContainsKey(routeKey) &&
+                        (completed == 2 || HasPendingEventForRoute(retiringDrain.GraphicsBackend,
+                            retiringDrain.VulkanBackend)))
+                    {
+                        AddDrainToReschedule(ref drainsToReschedule, retiringDrain);
+                    }
+                }
+
                 if (!PendingDrains.ContainsKey(RenderRouteKey((int)UnitySkiaGraphicsBackend.Vulkan, 0)))
                 {
                     foreach (var pendingDrain in PendingDrains.Values)
@@ -2363,6 +2437,20 @@ namespace Milestro.Skia
                         {
                             directDrainNeedingSweep = pendingDrain;
                             break;
+                        }
+                    }
+
+                    if (directDrainNeedingSweep == null)
+                    {
+                        for (var i = 0; i < RetiringDrains.Count; ++i)
+                        {
+                            var retiringDrain = RetiringDrains[i];
+                            if (retiringDrain.GraphicsBackend == (int)UnitySkiaGraphicsBackend.Vulkan &&
+                                retiringDrain.VulkanBackend == (int)UnitySkiaVulkanBackend.Direct)
+                            {
+                                directDrainNeedingSweep = retiringDrain;
+                                break;
+                            }
                         }
                     }
                 }
@@ -2403,8 +2491,9 @@ namespace Milestro.Skia
 
             if (notifications != null)
             {
-                foreach (var notification in notifications)
+                for (var i = notifications.Count - 1; i >= 0; i--)
                 {
+                    var notification = notifications[i];
                     notification.Owner.NotifyRenderEventCompleted(notification.Status);
                 }
             }
@@ -2429,9 +2518,11 @@ namespace Milestro.Skia
             {
                 pendingEvents = PendingEvents.ToArray();
                 PendingEvents.Clear();
-                pendingDrains = new PendingRenderDrain[PendingDrains.Count];
+                pendingDrains = new PendingRenderDrain[PendingDrains.Count + RetiringDrains.Count];
                 PendingDrains.Values.CopyTo(pendingDrains, 0);
+                RetiringDrains.CopyTo(pendingDrains, PendingDrains.Count);
                 PendingDrains.Clear();
+                RetiringDrains.Clear();
                 deferredReleases = new Action[DeferredReleases.Count];
                 for (var i = 0; i < DeferredReleases.Count; ++i)
                 {
@@ -2463,10 +2554,7 @@ namespace Milestro.Skia
 
             foreach (var pendingDrain in pendingDrains)
             {
-                if (pendingDrain.DrainPtr != IntPtr.Zero)
-                {
-                    Marshal.FreeHGlobal(pendingDrain.DrainPtr);
-                }
+                ReleaseDrain(ref pendingDrain.DrainPtr);
             }
 
             Exception? firstException = null;
@@ -2511,6 +2599,8 @@ namespace Milestro.Skia
         {
             CollectCompletedEvents();
 #if UNITY_EDITOR
+            EditorApplication.delayCall -= ExecuteQueuedEditorViewRepaint;
+            editorViewRepaintQueued = false;
             if (!HasPendingLifetimeWork())
             {
                 EditorApplication.update -= CollectCompletedEventsFromEditorPump;
@@ -2538,6 +2628,26 @@ namespace Milestro.Skia
         }
 
 #if UNITY_EDITOR
+        internal static void QueueEditorViewRepaint()
+        {
+            if (Application.isPlaying || editorViewRepaintQueued)
+            {
+                return;
+            }
+
+            editorViewRepaintQueued = true;
+            EditorApplication.delayCall += ExecuteQueuedEditorViewRepaint;
+        }
+
+        private static void ExecuteQueuedEditorViewRepaint()
+        {
+            editorViewRepaintQueued = false;
+            if (!Application.isPlaying)
+            {
+                UnityEditorInternal.InternalEditorUtility.RepaintAllViews();
+            }
+        }
+
         private static void CollectCompletedEventsFromEditorPump()
         {
             CollectCompletedEvents();
@@ -2568,8 +2678,65 @@ namespace Milestro.Skia
         {
             lock (PendingLock)
             {
-                return PendingEvents.Count != 0 || PendingDrains.Count != 0 || DeferredReleases.Count != 0;
+                return PendingEvents.Count != 0 ||
+                       PendingDrains.Count != 0 ||
+                       RetiringDrains.Count != 0 ||
+                       DeferredReleases.Count != 0;
             }
+        }
+
+        private static void AddDrainToReschedule(ref List<PendingRenderDrain>? drainsToReschedule,
+            PendingRenderDrain candidate)
+        {
+            if (drainsToReschedule == null)
+            {
+                drainsToReschedule = new List<PendingRenderDrain> { candidate };
+                return;
+            }
+
+            var candidateKey = RenderRouteKey(candidate.GraphicsBackend, candidate.VulkanBackend);
+            for (var i = 0; i < drainsToReschedule.Count; ++i)
+            {
+                var existing = drainsToReschedule[i];
+                if (RenderRouteKey(existing.GraphicsBackend, existing.VulkanBackend) == candidateKey)
+                {
+                    return;
+                }
+            }
+
+            drainsToReschedule.Add(candidate);
+        }
+
+        private static void ReadDrainState(IntPtr drainPtr, out int queuePopped, out int completed)
+        {
+            if (drainPtr == IntPtr.Zero)
+            {
+                queuePopped = 1;
+                completed = 1;
+                return;
+            }
+
+            ExitCodeUtil.ThrowIfFailed(BindingC.UnityRenderGetDrainState(drainPtr, out queuePopped, out completed));
+        }
+
+        private static void ReleaseDrain(ref IntPtr drainPtr)
+        {
+            if (drainPtr == IntPtr.Zero)
+            {
+                return;
+            }
+
+            ExitCodeUtil.ThrowIfFailed(BindingC.UnityRenderReleaseDrain(ref drainPtr));
+        }
+
+        private static void CancelUnissuedDrain(ref IntPtr drainPtr)
+        {
+            if (drainPtr == IntPtr.Zero)
+            {
+                return;
+            }
+
+            ExitCodeUtil.ThrowIfFailed(BindingC.UnityRenderCancelUnissuedDrain(ref drainPtr));
         }
 
         private static bool HasPendingEventForRoute(int graphicsBackend, int vulkanBackend)

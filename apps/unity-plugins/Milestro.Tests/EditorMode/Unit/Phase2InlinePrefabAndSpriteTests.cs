@@ -377,6 +377,103 @@ namespace Milestro.Tests
         }
 
         [Test]
+        public void PlaceholderSnapshotCarriesFlowSliceMetadataAndMapsLocalCoordinatesWhenScrolled()
+        {
+            var canvasObject = new GameObject("Canvas", typeof(Canvas));
+            canvasObject.GetComponent<Canvas>().renderMode = RenderMode.ScreenSpaceOverlay;
+
+            var blockObject = new GameObject("FlowTextBlock", typeof(RectTransform));
+            blockObject.transform.SetParent(canvasObject.transform, false);
+            var blockRect = blockObject.GetComponent<RectTransform>();
+            blockRect.pivot = new Vector2(0.5f, 0.5f);
+            blockRect.sizeDelta = new Vector2(400f, 240f);
+
+            try
+            {
+                var textBlock = blockObject.AddComponent<TextBlock>();
+                var placeholder = new TextBlockPlaceholderGeometry(
+                    key: "badge_status",
+                    startUtf16: 12,
+                    rect: new Rect(80f, 120f, 100f, 30f),
+                    visible: true);
+
+                // Full height: [-120..+120] Y. Paragraph Y=[120..150] maps to local Y=[-30..0] regardless of flow slice!
+                var unslicedSnapshot = new TextBlockPlaceholderGeometrySnapshot(
+                    contentVersion: 1,
+                    generation: 1,
+                    geometry: new[] { placeholder },
+                    paintPosition: Vector2.zero,
+                    clipRect: new Rect(0f, 0f, 400f, 240f),
+                    fitScale: 1f,
+                    visibleOutputSize: new Vector2Int(400, 240),
+                    flowStartY: float.NaN);
+
+                Assert.That(textBlock.TryGetPlaceholderLocalRect(unslicedSnapshot, placeholder, out var unslicedLocal), Is.True);
+                Assert.That(unslicedLocal.xMin, Is.EqualTo(-120f).Within(0.01f));
+                Assert.That(unslicedLocal.xMax, Is.EqualTo(-20f).Within(0.01f));
+                Assert.That(unslicedLocal.yMin, Is.EqualTo(-30f).Within(0.01f));
+                Assert.That(unslicedLocal.yMax, Is.EqualTo(0f).Within(0.01f));
+
+                // Scrolled 60px off the top in flow mode: visible slice is [60..240] (height 180), paintPosition.y = -60.
+                var slicedSnapshot = new TextBlockPlaceholderGeometrySnapshot(
+                    contentVersion: 1,
+                    generation: 2,
+                    geometry: new[] { placeholder },
+                    paintPosition: new Vector2(0f, -60f),
+                    clipRect: new Rect(0f, 0f, 400f, 180f),
+                    fitScale: 1f,
+                    visibleOutputSize: new Vector2Int(400, 180),
+                    flowStartY: 60f);
+
+                Assert.That(slicedSnapshot.VisibleOutputSize, Is.EqualTo(new Vector2Int(400, 180)));
+                Assert.That(slicedSnapshot.FlowStartY, Is.EqualTo(60f).Within(0.001f));
+                Assert.That(textBlock.TryGetPlaceholderLocalRect(slicedSnapshot, placeholder, out var slicedLocal), Is.True);
+                Assert.That(slicedLocal.xMin, Is.EqualTo(unslicedLocal.xMin).Within(0.01f));
+                Assert.That(slicedLocal.xMax, Is.EqualTo(unslicedLocal.xMax).Within(0.01f));
+                Assert.That(slicedLocal.yMin, Is.EqualTo(unslicedLocal.yMin).Within(0.01f));
+                Assert.That(slicedLocal.yMax, Is.EqualTo(unslicedLocal.yMax).Within(0.01f));
+
+                // Partially clipped at top (flowStartY = 135 -> outputRect.y = [-15..+15]):
+                // clipToViewport=false preserves full 30px height for uGUI RectMask2D clipping; clipToViewport=true clips to 15px.
+                var halfClippedSnapshot = new TextBlockPlaceholderGeometrySnapshot(
+                    contentVersion: 1,
+                    generation: 3,
+                    geometry: new[] { placeholder },
+                    paintPosition: new Vector2(0f, -135f),
+                    clipRect: new Rect(0f, 0f, 400f, 105f),
+                    fitScale: 1f,
+                    visibleOutputSize: new Vector2Int(400, 105),
+                    flowStartY: 135f);
+
+                Assert.That(textBlock.TryGetPlaceholderLocalRect(halfClippedSnapshot, placeholder, out var unclippedBadge, clipToViewport: false), Is.True);
+                Assert.That(unclippedBadge.height, Is.EqualTo(30f).Within(0.01f));
+                Assert.That(unclippedBadge.yMin, Is.EqualTo(-30f).Within(0.01f));
+
+                Assert.That(textBlock.TryGetPlaceholderLocalRect(halfClippedSnapshot, placeholder, out var clippedBadge, clipToViewport: true), Is.True);
+                Assert.That(clippedBadge.height, Is.EqualTo(15f).Within(0.01f));
+                Assert.That(clippedBadge.yMin, Is.EqualTo(-30f).Within(0.01f));
+                Assert.That(clippedBadge.yMax, Is.EqualTo(-15f).Within(0.01f));
+
+                // Scrolled completely past placeholder (flowStartY = 160 -> outputRect.y = [-40..-10]): returns false.
+                var scrolledPastSnapshot = new TextBlockPlaceholderGeometrySnapshot(
+                    contentVersion: 1,
+                    generation: 4,
+                    geometry: new[] { placeholder },
+                    paintPosition: new Vector2(0f, -160f),
+                    clipRect: new Rect(0f, 0f, 400f, 80f),
+                    fitScale: 1f,
+                    visibleOutputSize: new Vector2Int(400, 80),
+                    flowStartY: 160f);
+
+                Assert.That(textBlock.TryGetPlaceholderLocalRect(scrolledPastSnapshot, placeholder, out _), Is.False);
+            }
+            finally
+            {
+                Object.DestroyImmediate(canvasObject);
+            }
+        }
+
+        [Test]
         public void WorldSpaceTextBlockMapsCoordinatesRendersAnimatedSpritesAndRaycastsLinksAnalytically()
         {
             var tex0 = new Texture2D(8, 8);

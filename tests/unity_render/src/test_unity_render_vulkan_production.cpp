@@ -273,7 +273,7 @@ void UNITY_INTERFACE_API FakeUnregisterDeviceEventCallback(IUnityGraphicsDeviceE
 }
 
 int UNITY_INTERFACE_API FakeReserveEventIdRange(int count) {
-    return count == 6 ? 100 : -1;
+    return count == 7 ? 100 : -1;
 }
 
 class VulkanProductionTest : public testing::Test {
@@ -340,17 +340,63 @@ void SetCurrentPayloadAbi(MilestroUnityRenderSubmission& submission) {
     submission.target.effectiveScale = 1.0F;
 }
 
-struct TestRenderDrainPayload {
-    int32_t magic = 0x4D524451;
-    int32_t graphicsBackend = static_cast<int32_t>(MilestroUnityGraphicsBackend::Vulkan);
-    int32_t vulkanBackend = static_cast<int32_t>(VulkanBackendKind::Direct);
-    int32_t completed = 0;
-    uint64_t batchToken = 0;
-    int32_t phase = 0;
-    int32_t reserved = 0;
-};
+class ScopedTestRenderDrain {
+public:
+    explicit ScopedTestRenderDrain(uint64_t batchToken = 0,
+                                   int32_t vulkanBackend = static_cast<int32_t>(VulkanBackendKind::Direct))
+        : batchToken_(batchToken) {
+        EXPECT_EQ(MilestroUnityRenderCreateDrain(static_cast<int32_t>(MilestroUnityGraphicsBackend::Vulkan),
+                                                 vulkanBackend,
+                                                 batchToken,
+                                                 ptr_),
+                  MILESTRO_API_RET_OK);
+        EXPECT_NE(ptr_, nullptr);
+    }
 
-static_assert(sizeof(TestRenderDrainPayload) == 32);
+    ~ScopedTestRenderDrain() {
+        releaseManaged();
+    }
+
+    ScopedTestRenderDrain(const ScopedTestRenderDrain&) = delete;
+    ScopedTestRenderDrain& operator=(const ScopedTestRenderDrain&) = delete;
+
+    void* ptr() const {
+        return ptr_;
+    }
+
+    uint64_t batchToken() const {
+        return batchToken_;
+    }
+
+    int32_t completed() const {
+        int32_t popped = 0;
+        int32_t completedValue = 0;
+        EXPECT_EQ(MilestroUnityRenderGetDrainState(ptr_, popped, completedValue), MILESTRO_API_RET_OK);
+        return completedValue;
+    }
+
+    int32_t queuePopped() const {
+        int32_t popped = 0;
+        int32_t completedValue = 0;
+        EXPECT_EQ(MilestroUnityRenderGetDrainState(ptr_, popped, completedValue), MILESTRO_API_RET_OK);
+        return popped;
+    }
+
+    int32_t phase() const {
+        return milestro::unity_render::GetDrainPhaseForTesting(ptr_);
+    }
+
+    void releaseManaged() {
+        if (ptr_ != nullptr) {
+            EXPECT_EQ(MilestroUnityRenderReleaseDrain(ptr_), MILESTRO_API_RET_OK);
+            EXPECT_EQ(ptr_, nullptr);
+        }
+    }
+
+private:
+    void* ptr_ = nullptr;
+    uint64_t batchToken_ = 0;
+};
 
 void* DirectSubmitTicket(uint64_t batchToken) {
     return reinterpret_cast<void*>(static_cast<uintptr_t>(batchToken));
@@ -394,6 +440,7 @@ protected:
         milestro::unity_render::Unload();
         milestro::unity_render::vulkan::EnableDirectAdapterTestContext(false);
         EXPECT_EQ(gDeviceEventCallback, nullptr);
+        EXPECT_EQ(milestro::unity_render::GetAllocatedDrainCountForTesting(), 0);
     }
 
     IUnityInterfaces interfaces_{};
@@ -769,22 +816,21 @@ TEST_F(VulkanDispatcherProductionTest, SubmitBeforePrepareLeavesQueuePendingUnti
             reinterpret_cast<UnityRenderingEventAndData>(milestro::unity_render::GetRenderEventFuncForExport());
     ASSERT_NE(renderEvent, nullptr);
 
-    TestRenderDrainPayload drain;
-    drain.batchToken = 301;
-    renderEvent(submitEventId, DirectSubmitTicket(drain.batchToken));
-    EXPECT_EQ(drain.completed, 0);
-    EXPECT_EQ(drain.phase, 0);
+    ScopedTestRenderDrain drain(301);
+    renderEvent(submitEventId, DirectSubmitTicket(drain.batchToken()));
+    EXPECT_EQ(drain.completed(), 0);
+    EXPECT_EQ(drain.phase(), 0);
     EXPECT_EQ(submission.completed, static_cast<int32_t>(MilestroUnityRenderSubmissionStatus::Pending));
     EXPECT_EQ(milestro::unity_render::vulkan::PendingDirectBatchCount(), 0U);
 
-    renderEvent(prepareEventId, &drain);
-    EXPECT_EQ(drain.completed, 1);
-    EXPECT_EQ(drain.phase, 3);
+    renderEvent(prepareEventId, drain.ptr());
+    EXPECT_EQ(drain.completed(), 1);
+    EXPECT_EQ(drain.phase(), 3);
     EXPECT_EQ(submission.completed, static_cast<int32_t>(MilestroUnityRenderSubmissionStatus::Failed));
-    renderEvent(submitEventId, DirectSubmitTicket(drain.batchToken));
-    renderEvent(prepareEventId, &drain);
+    renderEvent(submitEventId, DirectSubmitTicket(drain.batchToken()));
+    renderEvent(prepareEventId, drain.ptr());
     EXPECT_EQ(submission.completed, static_cast<int32_t>(MilestroUnityRenderSubmissionStatus::Failed));
-    EXPECT_EQ(drain.completed, 1);
+    EXPECT_EQ(drain.completed(), 1);
     EXPECT_EQ(milestro::unity_render::vulkan::DirectAdapterTestSubmitCount(), 0);
     EXPECT_EQ(milestro::unity_render::vulkan::PendingDirectBatchCount(), 0U);
 
@@ -810,13 +856,12 @@ TEST_F(VulkanDispatcherProductionTest, EvictedRetiredSubmitTicketsLeaveFreshQueu
     constexpr uint64_t firstTicket = 10000;
     constexpr uint64_t retirementCount = 257;
     for (uint64_t index = 0; index < retirementCount; ++index) {
-        TestRenderDrainPayload drain;
-        drain.batchToken = firstTicket + index;
-        renderEvent(prepareEventId, &drain);
-        ASSERT_EQ(drain.phase, 2);
-        renderEvent(submitEventId, DirectSubmitTicket(drain.batchToken));
-        ASSERT_EQ(drain.completed, 1);
-        ASSERT_EQ(drain.phase, 3);
+        ScopedTestRenderDrain drain(firstTicket + index);
+        renderEvent(prepareEventId, drain.ptr());
+        ASSERT_EQ(drain.phase(), 2);
+        renderEvent(submitEventId, DirectSubmitTicket(drain.batchToken()));
+        ASSERT_EQ(drain.completed(), 1);
+        ASSERT_EQ(drain.phase(), 3);
     }
     ASSERT_EQ(milestro::unity_render::vulkan::PendingDirectBatchCount(), 0U);
 
@@ -851,19 +896,18 @@ TEST_F(VulkanDispatcherProductionTest, EvictedRetiredSubmitTicketsLeaveFreshQueu
     renderEvent(submitEventId, DirectSubmitTicket(firstTicket));
     EXPECT_EQ(submission.completed, static_cast<int32_t>(MilestroUnityRenderSubmissionStatus::Pending));
 
-    TestRenderDrainPayload freshDrain;
-    freshDrain.batchToken = 30000;
-    renderEvent(prepareEventId, &freshDrain);
-    ASSERT_EQ(freshDrain.phase, 2);
+    ScopedTestRenderDrain freshDrain(30000);
+    renderEvent(prepareEventId, freshDrain.ptr());
+    ASSERT_EQ(freshDrain.phase(), 2);
     EXPECT_EQ(submission.completed, static_cast<int32_t>(MilestroUnityRenderSubmissionStatus::Pending));
     renderEvent(submitEventId, DirectSubmitTicket(firstTicket));
-    EXPECT_EQ(freshDrain.completed, 0);
+    EXPECT_EQ(freshDrain.completed(), 0);
     EXPECT_EQ(submission.completed, static_cast<int32_t>(MilestroUnityRenderSubmissionStatus::Pending));
-    renderEvent(submitEventId, DirectSubmitTicket(freshDrain.batchToken));
-    EXPECT_EQ(freshDrain.completed, 1);
+    renderEvent(submitEventId, DirectSubmitTicket(freshDrain.batchToken()));
+    EXPECT_EQ(freshDrain.completed(), 1);
     EXPECT_EQ(submission.completed, static_cast<int32_t>(MilestroUnityRenderSubmissionStatus::Drawn));
     EXPECT_EQ(milestro::unity_render::vulkan::DirectAdapterTestSubmitCount(), 1);
-    renderEvent(submitEventId, DirectSubmitTicket(freshDrain.batchToken));
+    renderEvent(submitEventId, DirectSubmitTicket(freshDrain.batchToken()));
     renderEvent(submitEventId, DirectSubmitTicket(firstTicket));
     EXPECT_EQ(submission.completed, static_cast<int32_t>(MilestroUnityRenderSubmissionStatus::Drawn));
     EXPECT_EQ(milestro::unity_render::vulkan::DirectAdapterTestSubmitCount(), 1);
@@ -901,12 +945,11 @@ TEST_F(VulkanDispatcherProductionTest, TargetCloseCancelsPreparedBatchAndLateSub
               MILESTRO_API_RET_OK);
     auto renderEvent =
             reinterpret_cast<UnityRenderingEventAndData>(milestro::unity_render::GetRenderEventFuncForExport());
-    TestRenderDrainPayload drain;
-    drain.batchToken = 302;
+    ScopedTestRenderDrain drain(302);
 
-    renderEvent(prepareEventId, &drain);
-    ASSERT_EQ(drain.completed, 0);
-    ASSERT_EQ(drain.phase, 2);
+    renderEvent(prepareEventId, drain.ptr());
+    ASSERT_EQ(drain.completed(), 0);
+    ASSERT_EQ(drain.phase(), 2);
     ASSERT_EQ(submission.completed, static_cast<int32_t>(MilestroUnityRenderSubmissionStatus::Pending));
     ASSERT_EQ(milestro::unity_render::vulkan::PendingDirectBatchCount(), 1U);
 
@@ -917,9 +960,9 @@ TEST_F(VulkanDispatcherProductionTest, TargetCloseCancelsPreparedBatchAndLateSub
     EXPECT_EQ(submission.completed, static_cast<int32_t>(MilestroUnityRenderSubmissionStatus::Failed));
     EXPECT_EQ(milestro::unity_render::vulkan::PendingDirectBatchCount(), 0U);
 
-    renderEvent(submitEventId, DirectSubmitTicket(drain.batchToken));
-    EXPECT_EQ(drain.completed, 1);
-    EXPECT_EQ(drain.phase, 3);
+    renderEvent(submitEventId, DirectSubmitTicket(drain.batchToken()));
+    EXPECT_EQ(drain.completed(), 1);
+    EXPECT_EQ(drain.phase(), 3);
     EXPECT_EQ(submission.completed, static_cast<int32_t>(MilestroUnityRenderSubmissionStatus::Failed));
     EXPECT_EQ(milestro::unity_render::vulkan::PendingDirectBatchCount(), 0U);
 }
@@ -949,23 +992,21 @@ TEST_F(VulkanDispatcherProductionTest, SubmitCompletesOnlyTheMatchingPreparedDra
               MILESTRO_API_RET_OK);
     auto renderEvent =
             reinterpret_cast<UnityRenderingEventAndData>(milestro::unity_render::GetRenderEventFuncForExport());
-    TestRenderDrainPayload firstDrain;
-    firstDrain.batchToken = 401;
-    TestRenderDrainPayload secondDrain;
-    secondDrain.batchToken = 402;
+    ScopedTestRenderDrain firstDrain(401);
+    ScopedTestRenderDrain secondDrain(402);
 
     ASSERT_EQ(MilestroUnityRenderEnqueueSubmission(static_cast<int32_t>(MilestroUnityGraphicsBackend::Vulkan), &first),
               MILESTRO_API_RET_OK);
-    renderEvent(prepareEventId, &firstDrain);
-    ASSERT_EQ(firstDrain.phase, 2);
+    renderEvent(prepareEventId, firstDrain.ptr());
+    ASSERT_EQ(firstDrain.phase(), 2);
     ASSERT_EQ(first.completed, static_cast<int32_t>(MilestroUnityRenderSubmissionStatus::Pending));
 
     ASSERT_EQ(milestro::unity_render::EnqueueSubmissionForExport(
                       static_cast<int32_t>(MilestroUnityGraphicsBackend::Vulkan),
                       &second),
               MILESTRO_API_RET_OK);
-    renderEvent(prepareEventId, &secondDrain);
-    ASSERT_EQ(secondDrain.phase, 2);
+    renderEvent(prepareEventId, secondDrain.ptr());
+    ASSERT_EQ(secondDrain.phase(), 2);
     ASSERT_EQ(second.completed, static_cast<int32_t>(MilestroUnityRenderSubmissionStatus::Pending));
     ASSERT_EQ(milestro::unity_render::vulkan::PendingDirectBatchCount(), 2U);
 
@@ -973,19 +1014,19 @@ TEST_F(VulkanDispatcherProductionTest, SubmitCompletesOnlyTheMatchingPreparedDra
     replacementInstance.device = FakeHandle<VkDevice>(0x1013);
     milestro::unity_render::vulkan::DirectBackend().Initialize(&gFakeVulkan, replacementInstance);
 
-    renderEvent(submitEventId, DirectSubmitTicket(secondDrain.batchToken));
-    EXPECT_EQ(secondDrain.completed, 1);
-    EXPECT_EQ(firstDrain.completed, 0);
+    renderEvent(submitEventId, DirectSubmitTicket(secondDrain.batchToken()));
+    EXPECT_EQ(secondDrain.completed(), 1);
+    EXPECT_EQ(firstDrain.completed(), 0);
     EXPECT_EQ(first.completed, static_cast<int32_t>(MilestroUnityRenderSubmissionStatus::Pending));
     EXPECT_NE(second.completed, static_cast<int32_t>(MilestroUnityRenderSubmissionStatus::Pending));
     EXPECT_EQ(milestro::unity_render::vulkan::PendingDirectBatchCount(), 1U);
 
-    renderEvent(submitEventId, DirectSubmitTicket(secondDrain.batchToken));
+    renderEvent(submitEventId, DirectSubmitTicket(secondDrain.batchToken()));
     EXPECT_EQ(first.completed, static_cast<int32_t>(MilestroUnityRenderSubmissionStatus::Pending));
     EXPECT_EQ(milestro::unity_render::vulkan::PendingDirectBatchCount(), 1U);
 
-    renderEvent(submitEventId, DirectSubmitTicket(firstDrain.batchToken));
-    EXPECT_EQ(firstDrain.completed, 1);
+    renderEvent(submitEventId, DirectSubmitTicket(firstDrain.batchToken()));
+    EXPECT_EQ(firstDrain.completed(), 1);
     EXPECT_NE(first.completed, static_cast<int32_t>(MilestroUnityRenderSubmissionStatus::Pending));
     EXPECT_EQ(milestro::unity_render::vulkan::PendingDirectBatchCount(), 0U);
 
@@ -1021,19 +1062,18 @@ TEST_F(VulkanDispatcherProductionTest, DeviceResetFailsPreparedBatchAndRejectsLa
               MILESTRO_API_RET_OK);
     auto renderEvent =
             reinterpret_cast<UnityRenderingEventAndData>(milestro::unity_render::GetRenderEventFuncForExport());
-    TestRenderDrainPayload drain;
-    drain.batchToken = 501;
-    renderEvent(prepareEventId, &drain);
-    ASSERT_EQ(drain.phase, 2);
+    ScopedTestRenderDrain drain(501);
+    renderEvent(prepareEventId, drain.ptr());
+    ASSERT_EQ(drain.phase(), 2);
     ASSERT_EQ(milestro::unity_render::vulkan::PendingDirectBatchCount(), 1U);
 
     gDeviceEventCallback(kUnityGfxDeviceEventBeforeReset);
     EXPECT_EQ(submission.completed, static_cast<int32_t>(MilestroUnityRenderSubmissionStatus::Failed));
     EXPECT_EQ(milestro::unity_render::vulkan::PendingDirectBatchCount(), 0U);
 
-    renderEvent(submitEventId, DirectSubmitTicket(drain.batchToken));
-    EXPECT_EQ(drain.completed, 1);
-    EXPECT_EQ(drain.phase, 3);
+    renderEvent(submitEventId, DirectSubmitTicket(drain.batchToken()));
+    EXPECT_EQ(drain.completed(), 1);
+    EXPECT_EQ(drain.phase(), 3);
     EXPECT_EQ(submission.completed, static_cast<int32_t>(MilestroUnityRenderSubmissionStatus::Failed));
     gDeviceEventCallback(kUnityGfxDeviceEventAfterReset);
 
@@ -1078,42 +1118,40 @@ TEST_F(VulkanDispatcherProductionTest, MissingDirectSubmitExpiresAndTheRouteCanR
                       static_cast<int32_t>(MilestroUnityGraphicsBackend::Vulkan),
                       &first),
               MILESTRO_API_RET_OK);
-    TestRenderDrainPayload firstDrain;
-    firstDrain.batchToken = 601;
-    renderEvent(prepareEventId, &firstDrain);
-    ASSERT_EQ(firstDrain.phase, 2);
-    ASSERT_EQ(firstDrain.completed, 0);
+    ScopedTestRenderDrain firstDrain(601);
+    renderEvent(prepareEventId, firstDrain.ptr());
+    ASSERT_EQ(firstDrain.phase(), 2);
+    ASSERT_EQ(firstDrain.completed(), 0);
 
-    TestRenderDrainPayload sweepDrain;
-    sweepDrain.vulkanBackend = 0;
+    ScopedTestRenderDrain sweepDrain1(0, 0);
     gVulkanState.currentFrame = 51;
-    renderEvent(sweepEventId, &sweepDrain);
-    EXPECT_EQ(sweepDrain.completed, 2);
-    EXPECT_EQ(firstDrain.completed, 0);
-    sweepDrain.completed = 0;
+    renderEvent(sweepEventId, sweepDrain1.ptr());
+    EXPECT_EQ(sweepDrain1.completed(), 2);
+    EXPECT_EQ(firstDrain.completed(), 0);
+    ScopedTestRenderDrain sweepDrain2(0, 0);
     gVulkanState.currentFrame = 52;
-    renderEvent(sweepEventId, &sweepDrain);
+    renderEvent(sweepEventId, sweepDrain2.ptr());
 
     EXPECT_EQ(first.completed, static_cast<int32_t>(MilestroUnityRenderSubmissionStatus::Failed));
-    EXPECT_EQ(firstDrain.phase, 3);
-    EXPECT_EQ(firstDrain.completed, 1);
+    EXPECT_EQ(firstDrain.phase(), 3);
+    EXPECT_EQ(firstDrain.completed(), 1);
     EXPECT_EQ(milestro::unity_render::vulkan::PendingDirectBatchCount(), 0U);
 
-    renderEvent(submitEventId, DirectSubmitTicket(firstDrain.batchToken));
-    renderEvent(sweepEventId, &sweepDrain);
+    renderEvent(submitEventId, DirectSubmitTicket(firstDrain.batchToken()));
+    ScopedTestRenderDrain sweepDrain3(0, 0);
+    renderEvent(sweepEventId, sweepDrain3.ptr());
     EXPECT_EQ(first.completed, static_cast<int32_t>(MilestroUnityRenderSubmissionStatus::Failed));
-    EXPECT_EQ(firstDrain.completed, 1);
+    EXPECT_EQ(firstDrain.completed(), 1);
 
     auto second = DirectSubmission(nativeTexture, target, generation, deviceEpoch_);
     SetCurrentPayloadAbi(second);
     ASSERT_EQ(MilestroUnityRenderEnqueueSubmission(static_cast<int32_t>(MilestroUnityGraphicsBackend::Vulkan), &second),
               MILESTRO_API_RET_OK);
-    TestRenderDrainPayload secondDrain;
-    secondDrain.batchToken = 602;
-    renderEvent(prepareEventId, &secondDrain);
-    ASSERT_EQ(secondDrain.phase, 2);
-    renderEvent(submitEventId, DirectSubmitTicket(secondDrain.batchToken));
-    EXPECT_EQ(secondDrain.completed, 1);
+    ScopedTestRenderDrain secondDrain(602);
+    renderEvent(prepareEventId, secondDrain.ptr());
+    ASSERT_EQ(secondDrain.phase(), 2);
+    renderEvent(submitEventId, DirectSubmitTicket(secondDrain.batchToken()));
+    EXPECT_EQ(secondDrain.completed(), 1);
     EXPECT_EQ(second.completed, static_cast<int32_t>(MilestroUnityRenderSubmissionStatus::Drawn));
     EXPECT_EQ(milestro::unity_render::vulkan::DirectAdapterTestWrapCount(), 1);
     EXPECT_EQ(milestro::unity_render::vulkan::DirectAdapterTestDrawCount(), 1);
@@ -1122,10 +1160,9 @@ TEST_F(VulkanDispatcherProductionTest, MissingDirectSubmitExpiresAndTheRouteCanR
     EXPECT_EQ(milestro::unity_render::vulkan::DirectAdapterTestProductionCallMask(), 0x3F);
     EXPECT_EQ(gVulkanState.accessCount, 2);
     for (int sweep = 0; sweep < 3; ++sweep) {
-        TestRenderDrainPayload postSubmitSweep;
-        postSubmitSweep.vulkanBackend = 0;
-        renderEvent(sweepEventId, &postSubmitSweep);
-        EXPECT_EQ(postSubmitSweep.completed, 1);
+        ScopedTestRenderDrain postSubmitSweep(0, 0);
+        renderEvent(sweepEventId, postSubmitSweep.ptr());
+        EXPECT_EQ(postSubmitSweep.completed(), 1);
     }
     EXPECT_EQ(second.completed, static_cast<int32_t>(MilestroUnityRenderSubmissionStatus::Drawn));
     EXPECT_EQ(milestro::unity_render::vulkan::DirectAdapterTestSubmitCount(), 1);
@@ -1135,8 +1172,7 @@ TEST_F(VulkanDispatcherProductionTest, MissingDirectSubmitExpiresAndTheRouteCanR
               MILESTRO_API_RET_OK);
 }
 
-#if defined(__unix__) || defined(__APPLE__)
-TEST_F(VulkanDispatcherProductionTest, LateDirectSubmitDoesNotReadReclaimedManagedDrain) {
+TEST_F(VulkanDispatcherProductionTest, LateDirectSubmitAndManagedEarlyReleaseKeepDrainRefcountBalanced) {
     void* nativeTexture = reinterpret_cast<void*>(0x2851);
     void* target = nullptr;
     uint64_t generation = 0;
@@ -1171,46 +1207,32 @@ TEST_F(VulkanDispatcherProductionTest, LateDirectSubmitDoesNotReadReclaimedManag
     auto renderEvent =
             reinterpret_cast<UnityRenderingEventAndData>(milestro::unity_render::GetRenderEventFuncForExport());
 
-    const long pageSize = sysconf(_SC_PAGESIZE);
-    ASSERT_GT(pageSize, 0);
-    void* mapped = mmap(nullptr,
-                        static_cast<std::size_t>(pageSize),
-                        PROT_READ | PROT_WRITE,
-                        MAP_PRIVATE | MAP_ANONYMOUS,
-                        -1,
-                        0);
-    ASSERT_NE(mapped, MAP_FAILED);
-    auto* drain = new (mapped) TestRenderDrainPayload();
-    drain->batchToken = 603;
-    renderEvent(prepareEventId, drain);
-    ASSERT_EQ(drain->phase, 2);
+    // Managed releases its ref AFTER prepare (while DirectDrainRegistration still owns the callback ref):
+    ScopedTestRenderDrain drain(603);
+    renderEvent(prepareEventId, drain.ptr());
+    ASSERT_EQ(drain.phase(), 2);
+    drain.releaseManaged();
+    EXPECT_EQ(milestro::unity_render::GetAllocatedDrainCountForTesting(), 1);
 
-    TestRenderDrainPayload sweepDrain;
-    sweepDrain.vulkanBackend = 0;
-    gVulkanState.currentFrame = 51;
-    renderEvent(sweepEventId, &sweepDrain);
-    sweepDrain.completed = 0;
-    gVulkanState.currentFrame = 52;
-    renderEvent(sweepEventId, &sweepDrain);
+    {
+        ScopedTestRenderDrain sweep1(0, 0);
+        gVulkanState.currentFrame = 51;
+        renderEvent(sweepEventId, sweep1.ptr());
+        ScopedTestRenderDrain sweep2(0, 0);
+        gVulkanState.currentFrame = 52;
+        renderEvent(sweepEventId, sweep2.ptr());
+    }
     ASSERT_EQ(submission.completed, static_cast<int32_t>(MilestroUnityRenderSubmissionStatus::Failed));
-    ASSERT_EQ(drain->completed, 1);
+    EXPECT_EQ(milestro::unity_render::GetAllocatedDrainCountForTesting(), 0);
 
-    ASSERT_EQ(mprotect(mapped, static_cast<std::size_t>(pageSize), PROT_NONE), 0);
-    EXPECT_EXIT(
-            {
-                renderEvent(submitEventId, DirectSubmitTicket(603));
-                _exit(0);
-            },
-            testing::ExitedWithCode(0),
-            "");
-    ASSERT_EQ(mprotect(mapped, static_cast<std::size_t>(pageSize), PROT_READ | PROT_WRITE), 0);
-    ASSERT_EQ(munmap(mapped, static_cast<std::size_t>(pageSize)), 0);
+    // Late submit ticket after drain has already been deleted must not touch freed memory:
+    renderEvent(submitEventId, DirectSubmitTicket(603));
+    EXPECT_EQ(milestro::unity_render::GetAllocatedDrainCountForTesting(), 0);
 
     int32_t retirementPending = -1;
     EXPECT_EQ(MilestroUnityRenderDestroyVulkanTarget(target, generation, deviceEpoch_, retirementPending),
               MILESTRO_API_RET_OK);
 }
-#endif
 
 TEST_F(VulkanDispatcherProductionTest, DirectExpiryDeadlineOrdersAcrossFrameWrap) {
     void* nativeTexture = reinterpret_cast<void*>(0x2901);
@@ -1247,23 +1269,21 @@ TEST_F(VulkanDispatcherProductionTest, DirectExpiryDeadlineOrdersAcrossFrameWrap
             reinterpret_cast<UnityRenderingEventAndData>(milestro::unity_render::GetRenderEventFuncForExport());
 
     gVulkanState.currentFrame = std::numeric_limits<uint64_t>::max() - 1U;
-    TestRenderDrainPayload drain;
-    drain.batchToken = 701;
-    renderEvent(prepareEventId, &drain);
-    ASSERT_EQ(drain.phase, 2);
+    ScopedTestRenderDrain drain(701);
+    renderEvent(prepareEventId, drain.ptr());
+    ASSERT_EQ(drain.phase(), 2);
 
-    TestRenderDrainPayload sweepDrain;
-    sweepDrain.vulkanBackend = 0;
+    ScopedTestRenderDrain sweepDrain1(0, 0);
     gVulkanState.currentFrame = std::numeric_limits<uint64_t>::max();
-    renderEvent(sweepEventId, &sweepDrain);
-    EXPECT_EQ(drain.completed, 0);
-    EXPECT_EQ(sweepDrain.completed, 2);
+    renderEvent(sweepEventId, sweepDrain1.ptr());
+    EXPECT_EQ(drain.completed(), 0);
+    EXPECT_EQ(sweepDrain1.completed(), 2);
 
-    sweepDrain.completed = 0;
+    ScopedTestRenderDrain sweepDrain2(0, 0);
     gVulkanState.currentFrame = 0;
-    renderEvent(sweepEventId, &sweepDrain);
-    EXPECT_EQ(drain.phase, 3);
-    EXPECT_EQ(drain.completed, 1);
+    renderEvent(sweepEventId, sweepDrain2.ptr());
+    EXPECT_EQ(drain.phase(), 3);
+    EXPECT_EQ(drain.completed(), 1);
     EXPECT_EQ(submission.completed, static_cast<int32_t>(MilestroUnityRenderSubmissionStatus::Failed));
 
     int32_t retirementPending = -1;
@@ -1305,24 +1325,21 @@ TEST_F(VulkanDispatcherProductionTest, DirectExpiryHasABoundedSweepFallbackWhenT
               MILESTRO_API_RET_OK);
     auto renderEvent =
             reinterpret_cast<UnityRenderingEventAndData>(milestro::unity_render::GetRenderEventFuncForExport());
-    TestRenderDrainPayload drain;
-    drain.batchToken = 751;
-    renderEvent(prepareEventId, &drain);
-    ASSERT_EQ(drain.phase, 2);
+    ScopedTestRenderDrain drain(751);
+    renderEvent(prepareEventId, drain.ptr());
+    ASSERT_EQ(drain.phase(), 2);
 
     for (int sweep = 0; sweep < 2; ++sweep) {
-        TestRenderDrainPayload sweepDrain;
-        sweepDrain.vulkanBackend = 0;
-        renderEvent(sweepEventId, &sweepDrain);
-        EXPECT_EQ(sweepDrain.completed, 2);
-        EXPECT_EQ(drain.completed, 0);
+        ScopedTestRenderDrain sweepDrain(0, 0);
+        renderEvent(sweepEventId, sweepDrain.ptr());
+        EXPECT_EQ(sweepDrain.completed(), 2);
+        EXPECT_EQ(drain.completed(), 0);
     }
-    TestRenderDrainPayload finalSweepDrain;
-    finalSweepDrain.vulkanBackend = 0;
-    renderEvent(sweepEventId, &finalSweepDrain);
-    EXPECT_EQ(finalSweepDrain.completed, 1);
-    EXPECT_EQ(drain.phase, 3);
-    EXPECT_EQ(drain.completed, 1);
+    ScopedTestRenderDrain finalSweepDrain(0, 0);
+    renderEvent(sweepEventId, finalSweepDrain.ptr());
+    EXPECT_EQ(finalSweepDrain.completed(), 1);
+    EXPECT_EQ(drain.phase(), 3);
+    EXPECT_EQ(drain.completed(), 1);
     EXPECT_EQ(submission.completed, static_cast<int32_t>(MilestroUnityRenderSubmissionStatus::Failed));
 
     int32_t retirementPending = -1;
@@ -1357,21 +1374,20 @@ TEST_F(VulkanDispatcherProductionTest, TargetCloseCompletesPreparedDrainWithoutA
               MILESTRO_API_RET_OK);
     auto renderEvent =
             reinterpret_cast<UnityRenderingEventAndData>(milestro::unity_render::GetRenderEventFuncForExport());
-    TestRenderDrainPayload drain;
-    drain.batchToken = 801;
-    renderEvent(prepareEventId, &drain);
-    ASSERT_EQ(drain.phase, 2);
+    ScopedTestRenderDrain drain(801);
+    renderEvent(prepareEventId, drain.ptr());
+    ASSERT_EQ(drain.phase(), 2);
 
     int32_t retirementPending = -1;
     ASSERT_EQ(MilestroUnityRenderDestroyVulkanTarget(target, generation, deviceEpoch_, retirementPending),
               MILESTRO_API_RET_OK);
     EXPECT_EQ(target, nullptr);
     EXPECT_EQ(submission.completed, static_cast<int32_t>(MilestroUnityRenderSubmissionStatus::Failed));
-    EXPECT_EQ(drain.phase, 3);
-    EXPECT_EQ(drain.completed, 1);
+    EXPECT_EQ(drain.phase(), 3);
+    EXPECT_EQ(drain.completed(), 1);
 
-    renderEvent(submitEventId, DirectSubmitTicket(drain.batchToken));
-    EXPECT_EQ(drain.completed, 1);
+    renderEvent(submitEventId, DirectSubmitTicket(drain.batchToken()));
+    EXPECT_EQ(drain.completed(), 1);
 }
 
 TEST_F(VulkanDispatcherProductionTest, ResizeReplacementCancelsTheOldDrainAndRendersTheNewTarget) {
@@ -1401,15 +1417,14 @@ TEST_F(VulkanDispatcherProductionTest, ResizeReplacementCancelsTheOldDrainAndRen
               MILESTRO_API_RET_OK);
     auto renderEvent =
             reinterpret_cast<UnityRenderingEventAndData>(milestro::unity_render::GetRenderEventFuncForExport());
-    TestRenderDrainPayload oldDrain;
-    oldDrain.batchToken = 851;
-    renderEvent(prepareEventId, &oldDrain);
-    ASSERT_EQ(oldDrain.phase, 2);
+    ScopedTestRenderDrain oldDrain(851);
+    renderEvent(prepareEventId, oldDrain.ptr());
+    ASSERT_EQ(oldDrain.phase(), 2);
 
     int32_t retirementPending = -1;
     ASSERT_EQ(MilestroUnityRenderDestroyVulkanTarget(oldTarget, oldGeneration, deviceEpoch_, retirementPending),
               MILESTRO_API_RET_OK);
-    EXPECT_EQ(oldDrain.completed, 1);
+    EXPECT_EQ(oldDrain.completed(), 1);
     EXPECT_EQ(oldSubmission.completed, static_cast<int32_t>(MilestroUnityRenderSubmissionStatus::Failed));
 
     void* replacementTarget = nullptr;
@@ -1433,11 +1448,10 @@ TEST_F(VulkanDispatcherProductionTest, ResizeReplacementCancelsTheOldDrainAndRen
                       static_cast<int32_t>(MilestroUnityGraphicsBackend::Vulkan),
                       &replacementSubmission),
               MILESTRO_API_RET_OK);
-    TestRenderDrainPayload replacementDrain;
-    replacementDrain.batchToken = 852;
-    renderEvent(prepareEventId, &replacementDrain);
-    renderEvent(submitEventId, DirectSubmitTicket(replacementDrain.batchToken));
-    EXPECT_EQ(replacementDrain.completed, 1);
+    ScopedTestRenderDrain replacementDrain(852);
+    renderEvent(prepareEventId, replacementDrain.ptr());
+    renderEvent(submitEventId, DirectSubmitTicket(replacementDrain.batchToken()));
+    EXPECT_EQ(replacementDrain.completed(), 1);
     EXPECT_EQ(replacementSubmission.completed, static_cast<int32_t>(MilestroUnityRenderSubmissionStatus::Drawn));
 
     EXPECT_EQ(MilestroUnityRenderDestroyVulkanTarget(replacementTarget,
@@ -1474,11 +1488,10 @@ TEST_F(VulkanDispatcherProductionTest, StagingPublicQueueAndDispatcherCompleteSu
               MILESTRO_API_RET_OK);
     auto renderEvent =
             reinterpret_cast<UnityRenderingEventAndData>(milestro::unity_render::GetRenderEventFuncForExport());
-    TestRenderDrainPayload drain;
-    drain.vulkanBackend = static_cast<int32_t>(VulkanBackendKind::StagingCopy);
-    renderEvent(stagingEventId, &drain);
+    ScopedTestRenderDrain drain(0, static_cast<int32_t>(VulkanBackendKind::StagingCopy));
+    renderEvent(stagingEventId, drain.ptr());
 
-    EXPECT_EQ(drain.completed, 1);
+    EXPECT_EQ(drain.completed(), 1);
     EXPECT_EQ(submission.completed, static_cast<int32_t>(MilestroUnityRenderSubmissionStatus::Drawn));
     EXPECT_EQ(gVulkanState.copyCount, 1);
     EXPECT_EQ(gVulkanState.accessCount, 3);
@@ -1535,10 +1548,9 @@ TEST_F(VulkanDispatcherProductionTest, StagingQueuePreservesCumulativeDrawsUntil
 
     auto renderEvent =
             reinterpret_cast<UnityRenderingEventAndData>(milestro::unity_render::GetRenderEventFuncForExport());
-    TestRenderDrainPayload drain;
-    drain.vulkanBackend = static_cast<int32_t>(VulkanBackendKind::StagingCopy);
-    renderEvent(stagingEventId, &drain);
-    EXPECT_EQ(drain.completed, 1);
+    ScopedTestRenderDrain drain(0, static_cast<int32_t>(VulkanBackendKind::StagingCopy));
+    renderEvent(stagingEventId, drain.ptr());
+    EXPECT_EQ(drain.completed(), 1);
     EXPECT_EQ(clearing.completed, static_cast<int32_t>(MilestroUnityRenderSubmissionStatus::Drawn));
     EXPECT_EQ(cumulativeAfterClear.completed, static_cast<int32_t>(MilestroUnityRenderSubmissionStatus::Drawn));
     EXPECT_EQ(first.completed, static_cast<int32_t>(MilestroUnityRenderSubmissionStatus::Failed));

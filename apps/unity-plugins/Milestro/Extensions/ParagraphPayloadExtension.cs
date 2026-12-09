@@ -305,9 +305,13 @@ namespace Milestro.Extensions
             using var builder = new ParagraphBuilder(paragraphStyle);
 
             var blocks = payload.Blocks;
-            var blockIndex = 0;
-            foreach (var block in blocks)
+            var blocksSorted = AreBlocksSortedByStart(blocks);
+            var placeholders = EnsureSortedByStart(payload.Placeholders);
+            var placeholderCursor = 0;
+
+            for (var blockIndex = 0; blockIndex < blocks.Count; ++blockIndex)
             {
+                var block = blocks[blockIndex];
                 if (blockIndex > 0)
                 {
                     // Legacy single-paragraph consumers get a plain line break between blocks.
@@ -316,22 +320,33 @@ namespace Milestro.Extensions
                     builder.Pop();
                 }
 
-                AddBlockContents(payload, block, builder, baseTextStyle);
-
-                ++blockIndex;
+                if (blocksSorted)
+                {
+                    var nextBlockStart = blockIndex + 1 < blocks.Count
+                        ? blocks[blockIndex + 1].StartUtf16
+                        : int.MaxValue;
+                    ResolveBlockPlaceholderWindow(block,
+                        nextBlockStart,
+                        placeholders,
+                        ref placeholderCursor,
+                        out var placeholderStart,
+                        out var placeholderEnd);
+                    AddBlockContents(block, placeholders, placeholderStart, placeholderEnd, builder, baseTextStyle);
+                }
+                else
+                {
+                    AddBlockContentsUnsortedBlocks(block, placeholders, builder, baseTextStyle);
+                }
             }
 
-            foreach (var annotation in payload.RubyAnnotations)
+            var rubyAnnotations = EnsureSortedByStart(payload.RubyAnnotations);
+            var rubySeparatorShift = 0;
+            for (var i = 0; i < rubyAnnotations.Count; ++i)
             {
-                // Each block separator shifts later ranges by one UTF-16 unit.
-                var separatorShift = 0;
-                for (var index = 1; index < blocks.Count; ++index)
-                {
-                    if (blocks[index].StartUtf16 <= annotation.StartUtf16)
-                    {
-                        separatorShift = index;
-                    }
-                }
+                var annotation = rubyAnnotations[i];
+                var separatorShift = blocksSorted
+                    ? AdvanceSeparatorShift(blocks, annotation.StartUtf16, ref rubySeparatorShift)
+                    : ResolveSeparatorShiftLinear(blocks, annotation.StartUtf16);
 
                 AddRubyAnnotation(builder,
                     annotation.StartUtf16 + separatorShift,
@@ -339,46 +354,40 @@ namespace Milestro.Extensions
                     annotation);
             }
 
-            foreach (var annotation in payload.TateChuYokoAnnotations)
+            var tcyAnnotations = EnsureSortedByStart(payload.TateChuYokoAnnotations);
+            var tcySeparatorShift = 0;
+            for (var i = 0; i < tcyAnnotations.Count; ++i)
             {
-                var separatorShift = 0;
-                for (var index = 1; index < blocks.Count; ++index)
-                {
-                    if (blocks[index].StartUtf16 <= annotation.StartUtf16)
-                    {
-                        separatorShift = index;
-                    }
-                }
+                var annotation = tcyAnnotations[i];
+                var separatorShift = blocksSorted
+                    ? AdvanceSeparatorShift(blocks, annotation.StartUtf16, ref tcySeparatorShift)
+                    : ResolveSeparatorShiftLinear(blocks, annotation.StartUtf16);
 
                 builder.AddTateChuYokoUtf16(annotation.StartUtf16 + separatorShift,
                     annotation.EndUtf16 + separatorShift, annotation.Sizing);
             }
 
-            foreach (var annotation in payload.OrientationAnnotations)
+            var orientationAnnotations = EnsureSortedByStart(payload.OrientationAnnotations);
+            var orientationSeparatorShift = 0;
+            for (var i = 0; i < orientationAnnotations.Count; ++i)
             {
-                var separatorShift = 0;
-                for (var index = 1; index < blocks.Count; ++index)
-                {
-                    if (blocks[index].StartUtf16 <= annotation.StartUtf16)
-                    {
-                        separatorShift = index;
-                    }
-                }
+                var annotation = orientationAnnotations[i];
+                var separatorShift = blocksSorted
+                    ? AdvanceSeparatorShift(blocks, annotation.StartUtf16, ref orientationSeparatorShift)
+                    : ResolveSeparatorShiftLinear(blocks, annotation.StartUtf16);
 
                 builder.AddOrientationOverrideUtf16(annotation.StartUtf16 + separatorShift,
                     annotation.EndUtf16 + separatorShift, annotation.Orientation);
             }
 
-            foreach (var annotation in payload.NoWrapAnnotations)
+            var noWrapAnnotations = EnsureSortedByStart(payload.NoWrapAnnotations);
+            var noWrapSeparatorShift = 0;
+            for (var i = 0; i < noWrapAnnotations.Count; ++i)
             {
-                var separatorShift = 0;
-                for (var index = 1; index < blocks.Count; ++index)
-                {
-                    if (blocks[index].StartUtf16 <= annotation.StartUtf16)
-                    {
-                        separatorShift = index;
-                    }
-                }
+                var annotation = noWrapAnnotations[i];
+                var separatorShift = blocksSorted
+                    ? AdvanceSeparatorShift(blocks, annotation.StartUtf16, ref noWrapSeparatorShift)
+                    : ResolveSeparatorShiftLinear(blocks, annotation.StartUtf16);
 
                 builder.AddNoWrapUtf16(annotation.StartUtf16 + separatorShift,
                     annotation.EndUtf16 + separatorShift);
@@ -398,60 +407,159 @@ namespace Milestro.Extensions
         {
             var blocks = payload.Blocks;
             var ret = new List<Paragraph>(blocks.Count);
-            foreach (var block in blocks)
+            if (blocks.Count == 0)
             {
+                return ret;
+            }
+
+            var blocksSorted = AreBlocksSortedByStart(blocks);
+            var placeholders = EnsureSortedByStart(payload.Placeholders);
+            var rubyAnnotations = EnsureSortedByStart(payload.RubyAnnotations);
+            var tcyAnnotations = EnsureSortedByStart(payload.TateChuYokoAnnotations);
+            var orientationAnnotations = EnsureSortedByStart(payload.OrientationAnnotations);
+            var noWrapAnnotations = EnsureSortedByStart(payload.NoWrapAnnotations);
+
+            var placeholderCursor = 0;
+            var rubyCursor = 0;
+            var tcyCursor = 0;
+            var orientationCursor = 0;
+            var noWrapCursor = 0;
+
+            for (var blockIndex = 0; blockIndex < blocks.Count; ++blockIndex)
+            {
+                var block = blocks[blockIndex];
                 using var paragraphStyle = block.Style.ToParagraphStyle(payload.ParagraphStyle,
                     baseParaStyle,
                     baseTextStyle.FontSize);
                 paragraphStyle.SetTextStyle(baseTextStyle);
 
                 using var builder = new ParagraphBuilder(paragraphStyle);
-                AddBlockContents(payload, block, builder, baseTextStyle);
 
-                foreach (var annotation in payload.RubyAnnotations)
+                if (blocksSorted)
                 {
-                    if (!block.ContainsRange(annotation.StartUtf16, annotation.EndUtf16))
+                    var blockStart = block.StartUtf16;
+                    var blockEnd = block.EndUtf16;
+                    var nextBlockStart = blockIndex + 1 < blocks.Count
+                        ? blocks[blockIndex + 1].StartUtf16
+                        : int.MaxValue;
+
+                    ResolveBlockPlaceholderWindow(block,
+                        nextBlockStart,
+                        placeholders,
+                        ref placeholderCursor,
+                        out var placeholderStart,
+                        out var placeholderEnd);
+                    AddBlockContents(block, placeholders, placeholderStart, placeholderEnd, builder, baseTextStyle);
+
+                    while (rubyCursor < rubyAnnotations.Count && rubyAnnotations[rubyCursor].StartUtf16 < blockStart)
                     {
-                        continue;
+                        ++rubyCursor;
+                    }
+                    for (var scan = rubyCursor; scan < rubyAnnotations.Count; ++scan)
+                    {
+                        var annotation = rubyAnnotations[scan];
+                        if (annotation.StartUtf16 > blockEnd)
+                        {
+                            break;
+                        }
+                        if (annotation.StartUtf16 < nextBlockStart)
+                        {
+                            rubyCursor = scan + 1;
+                        }
+                        if (!block.ContainsRange(annotation.StartUtf16, annotation.EndUtf16))
+                        {
+                            continue;
+                        }
+
+                        AddRubyAnnotation(builder,
+                            annotation.StartUtf16 - blockStart,
+                            annotation.EndUtf16 - blockStart,
+                            annotation);
                     }
 
-                    AddRubyAnnotation(builder,
-                        annotation.StartUtf16 - block.StartUtf16,
-                        annotation.EndUtf16 - block.StartUtf16,
-                        annotation);
+                    while (tcyCursor < tcyAnnotations.Count && tcyAnnotations[tcyCursor].StartUtf16 < blockStart)
+                    {
+                        ++tcyCursor;
+                    }
+                    for (var scan = tcyCursor; scan < tcyAnnotations.Count; ++scan)
+                    {
+                        var annotation = tcyAnnotations[scan];
+                        if (annotation.StartUtf16 > blockEnd)
+                        {
+                            break;
+                        }
+                        if (annotation.StartUtf16 < nextBlockStart)
+                        {
+                            tcyCursor = scan + 1;
+                        }
+                        if (!block.ContainsRange(annotation.StartUtf16, annotation.EndUtf16))
+                        {
+                            continue;
+                        }
+
+                        builder.AddTateChuYokoUtf16(annotation.StartUtf16 - blockStart,
+                            annotation.EndUtf16 - blockStart, annotation.Sizing);
+                    }
+
+                    while (orientationCursor < orientationAnnotations.Count &&
+                           orientationAnnotations[orientationCursor].StartUtf16 < blockStart)
+                    {
+                        ++orientationCursor;
+                    }
+                    for (var scan = orientationCursor; scan < orientationAnnotations.Count; ++scan)
+                    {
+                        var annotation = orientationAnnotations[scan];
+                        if (annotation.StartUtf16 > blockEnd)
+                        {
+                            break;
+                        }
+                        if (annotation.StartUtf16 < nextBlockStart)
+                        {
+                            orientationCursor = scan + 1;
+                        }
+                        if (!block.ContainsRange(annotation.StartUtf16, annotation.EndUtf16))
+                        {
+                            continue;
+                        }
+
+                        builder.AddOrientationOverrideUtf16(annotation.StartUtf16 - blockStart,
+                            annotation.EndUtf16 - blockStart, annotation.Orientation);
+                    }
+
+                    while (noWrapCursor < noWrapAnnotations.Count &&
+                           noWrapAnnotations[noWrapCursor].StartUtf16 < blockStart)
+                    {
+                        ++noWrapCursor;
+                    }
+                    for (var scan = noWrapCursor; scan < noWrapAnnotations.Count; ++scan)
+                    {
+                        var annotation = noWrapAnnotations[scan];
+                        if (annotation.StartUtf16 > blockEnd)
+                        {
+                            break;
+                        }
+                        if (annotation.StartUtf16 < nextBlockStart)
+                        {
+                            noWrapCursor = scan + 1;
+                        }
+                        if (!block.ContainsRange(annotation.StartUtf16, annotation.EndUtf16))
+                        {
+                            continue;
+                        }
+
+                        builder.AddNoWrapUtf16(annotation.StartUtf16 - blockStart,
+                            annotation.EndUtf16 - blockStart);
+                    }
                 }
-
-                foreach (var annotation in payload.TateChuYokoAnnotations)
+                else
                 {
-                    if (!block.ContainsRange(annotation.StartUtf16, annotation.EndUtf16))
-                    {
-                        continue;
-                    }
-
-                    builder.AddTateChuYokoUtf16(annotation.StartUtf16 - block.StartUtf16,
-                        annotation.EndUtf16 - block.StartUtf16, annotation.Sizing);
-                }
-
-                foreach (var annotation in payload.OrientationAnnotations)
-                {
-                    if (!block.ContainsRange(annotation.StartUtf16, annotation.EndUtf16))
-                    {
-                        continue;
-                    }
-
-                    builder.AddOrientationOverrideUtf16(annotation.StartUtf16 - block.StartUtf16,
-                        annotation.EndUtf16 - block.StartUtf16, annotation.Orientation);
-                }
-
-                foreach (var annotation in payload.NoWrapAnnotations)
-                {
-                    if (!block.ContainsRange(annotation.StartUtf16, annotation.EndUtf16))
-                    {
-                        continue;
-                    }
-
-                    builder.AddNoWrapUtf16(annotation.StartUtf16 - block.StartUtf16,
-                        annotation.EndUtf16 - block.StartUtf16);
+                    AddBlockContentsUnsortedBlocks(block, placeholders, builder, baseTextStyle);
+                    AppendBlockAnnotationsFallback(block,
+                        rubyAnnotations,
+                        tcyAnnotations,
+                        orientationAnnotations,
+                        noWrapAnnotations,
+                        builder);
                 }
 
                 ret.Add(builder.Build());
@@ -460,16 +568,56 @@ namespace Milestro.Extensions
             return ret;
         }
 
-        private static void AddBlockContents(ParagraphPayload payload, ParagraphBlock block,
-            ParagraphBuilder builder, TextStyle baseTextStyle)
+        private static void ResolveBlockPlaceholderWindow(ParagraphBlock block,
+            int nextBlockStart,
+            IReadOnlyList<PlaceholderAnnotation> placeholders,
+            ref int placeholderCursor,
+            out int placeholderStart,
+            out int placeholderEnd)
         {
-            var placeholders = new List<PlaceholderAnnotation>();
-            foreach (var placeholder in payload.Placeholders)
+            var blockStart = block.StartUtf16;
+            var blockEnd = block.EndUtf16;
+            if (blockEnd <= blockStart || placeholders.Count == 0)
             {
-                if (block.ContainsRange(placeholder.StartUtf16, placeholder.EndUtf16))
-                    placeholders.Add(placeholder);
+                placeholderStart = 0;
+                placeholderEnd = 0;
+                return;
             }
-            var next = 0;
+
+            while (placeholderCursor < placeholders.Count && placeholders[placeholderCursor].StartUtf16 < blockStart)
+            {
+                ++placeholderCursor;
+            }
+
+            placeholderStart = placeholderCursor;
+            placeholderEnd = placeholderStart;
+            while (placeholderEnd < placeholders.Count && placeholders[placeholderEnd].StartUtf16 < blockEnd)
+            {
+                ++placeholderEnd;
+            }
+
+            if (nextBlockStart >= blockEnd)
+            {
+                placeholderCursor = placeholderEnd;
+            }
+            else
+            {
+                while (placeholderCursor < placeholderEnd &&
+                       placeholders[placeholderCursor].StartUtf16 < nextBlockStart)
+                {
+                    ++placeholderCursor;
+                }
+            }
+        }
+
+        private static void AddBlockContents(ParagraphBlock block,
+            IReadOnlyList<PlaceholderAnnotation> placeholders,
+            int placeholderStart,
+            int placeholderEnd,
+            ParagraphBuilder builder,
+            TextStyle baseTextStyle)
+        {
+            var next = placeholderStart;
             var cursor = block.StartUtf16;
             void AppendPlaceholder()
             {
@@ -493,13 +641,13 @@ namespace Milestro.Extensions
                 var offset = 0;
                 while (offset < segment.Content.Length)
                 {
-                    if (next < placeholders.Count && placeholders[next].StartUtf16 == cursor)
+                    if (next < placeholderEnd && placeholders[next].StartUtf16 == cursor)
                     {
                         AppendPlaceholder();
                         continue;
                     }
                     var count = segment.Content.Length - offset;
-                    if (next < placeholders.Count)
+                    if (next < placeholderEnd)
                         count = Math.Min(count, placeholders[next].StartUtf16 - cursor);
                     if (count <= 0) throw new InvalidOperationException("Invalid placeholder source position");
                     builder.AddText(segment.Content.Substring(offset, count));
@@ -508,11 +656,313 @@ namespace Milestro.Extensions
                 }
                 builder.Pop();
             }
-            while (next < placeholders.Count)
+            while (next < placeholderEnd)
             {
                 if (placeholders[next].StartUtf16 != cursor)
                     throw new InvalidOperationException("Invalid placeholder source position");
                 AppendPlaceholder();
+            }
+        }
+
+        private static void AddBlockContentsUnsortedBlocks(ParagraphBlock block,
+            IReadOnlyList<PlaceholderAnnotation> placeholders,
+            ParagraphBuilder builder,
+            TextStyle baseTextStyle)
+        {
+            var blockPlaceholders = new List<PlaceholderAnnotation>();
+            for (var i = 0; i < placeholders.Count; ++i)
+            {
+                var placeholder = placeholders[i];
+                if (block.ContainsRange(placeholder.StartUtf16, placeholder.EndUtf16))
+                {
+                    blockPlaceholders.Add(placeholder);
+                }
+            }
+
+            AddBlockContents(block, blockPlaceholders, 0, blockPlaceholders.Count, builder, baseTextStyle);
+        }
+
+        private static void AppendBlockAnnotationsFallback(ParagraphBlock block,
+            IReadOnlyList<RubyAnnotation> rubyAnnotations,
+            IReadOnlyList<TateChuYokoAnnotation> tcyAnnotations,
+            IReadOnlyList<OrientationAnnotation> orientationAnnotations,
+            IReadOnlyList<NoWrapAnnotation> noWrapAnnotations,
+            ParagraphBuilder builder)
+        {
+            for (var i = 0; i < rubyAnnotations.Count; ++i)
+            {
+                var annotation = rubyAnnotations[i];
+                if (!block.ContainsRange(annotation.StartUtf16, annotation.EndUtf16))
+                {
+                    continue;
+                }
+
+                AddRubyAnnotation(builder,
+                    annotation.StartUtf16 - block.StartUtf16,
+                    annotation.EndUtf16 - block.StartUtf16,
+                    annotation);
+            }
+
+            for (var i = 0; i < tcyAnnotations.Count; ++i)
+            {
+                var annotation = tcyAnnotations[i];
+                if (!block.ContainsRange(annotation.StartUtf16, annotation.EndUtf16))
+                {
+                    continue;
+                }
+
+                builder.AddTateChuYokoUtf16(annotation.StartUtf16 - block.StartUtf16,
+                    annotation.EndUtf16 - block.StartUtf16, annotation.Sizing);
+            }
+
+            for (var i = 0; i < orientationAnnotations.Count; ++i)
+            {
+                var annotation = orientationAnnotations[i];
+                if (!block.ContainsRange(annotation.StartUtf16, annotation.EndUtf16))
+                {
+                    continue;
+                }
+
+                builder.AddOrientationOverrideUtf16(annotation.StartUtf16 - block.StartUtf16,
+                    annotation.EndUtf16 - block.StartUtf16, annotation.Orientation);
+            }
+
+            for (var i = 0; i < noWrapAnnotations.Count; ++i)
+            {
+                var annotation = noWrapAnnotations[i];
+                if (!block.ContainsRange(annotation.StartUtf16, annotation.EndUtf16))
+                {
+                    continue;
+                }
+
+                builder.AddNoWrapUtf16(annotation.StartUtf16 - block.StartUtf16,
+                    annotation.EndUtf16 - block.StartUtf16);
+            }
+        }
+
+        private static bool AreBlocksSortedByStart(IReadOnlyList<ParagraphBlock> blocks)
+        {
+            for (var index = 1; index < blocks.Count; ++index)
+            {
+                if (blocks[index].StartUtf16 < blocks[index - 1].StartUtf16)
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        private static int AdvanceSeparatorShift(IReadOnlyList<ParagraphBlock> blocks,
+            int annotationStartUtf16,
+            ref int separatorShift)
+        {
+            while (separatorShift + 1 < blocks.Count &&
+                   blocks[separatorShift + 1].StartUtf16 <= annotationStartUtf16)
+            {
+                ++separatorShift;
+            }
+
+            return separatorShift;
+        }
+
+        private static int ResolveSeparatorShiftLinear(IReadOnlyList<ParagraphBlock> blocks, int annotationStartUtf16)
+        {
+            var separatorShift = 0;
+            for (var index = 1; index < blocks.Count; ++index)
+            {
+                if (blocks[index].StartUtf16 <= annotationStartUtf16)
+                {
+                    separatorShift = index;
+                }
+            }
+
+            return separatorShift;
+        }
+
+        private static IReadOnlyList<PlaceholderAnnotation> EnsureSortedByStart(
+            IReadOnlyList<PlaceholderAnnotation> annotations)
+        {
+            for (var index = 1; index < annotations.Count; ++index)
+            {
+                if (annotations[index].StartUtf16 < annotations[index - 1].StartUtf16)
+                {
+                    return SortPlaceholderAnnotationsStably(annotations);
+                }
+            }
+
+            return annotations;
+        }
+
+        private static IReadOnlyList<RubyAnnotation> EnsureSortedByStart(IReadOnlyList<RubyAnnotation> annotations)
+        {
+            for (var index = 1; index < annotations.Count; ++index)
+            {
+                if (annotations[index].StartUtf16 < annotations[index - 1].StartUtf16)
+                {
+                    return SortRubyAnnotationsStably(annotations);
+                }
+            }
+
+            return annotations;
+        }
+
+        private static IReadOnlyList<TateChuYokoAnnotation> EnsureSortedByStart(
+            IReadOnlyList<TateChuYokoAnnotation> annotations)
+        {
+            for (var index = 1; index < annotations.Count; ++index)
+            {
+                if (annotations[index].StartUtf16 < annotations[index - 1].StartUtf16)
+                {
+                    return SortTateChuYokoAnnotationsStably(annotations);
+                }
+            }
+
+            return annotations;
+        }
+
+        private static IReadOnlyList<OrientationAnnotation> EnsureSortedByStart(
+            IReadOnlyList<OrientationAnnotation> annotations)
+        {
+            for (var index = 1; index < annotations.Count; ++index)
+            {
+                if (annotations[index].StartUtf16 < annotations[index - 1].StartUtf16)
+                {
+                    return SortOrientationAnnotationsStably(annotations);
+                }
+            }
+
+            return annotations;
+        }
+
+        private static IReadOnlyList<NoWrapAnnotation> EnsureSortedByStart(IReadOnlyList<NoWrapAnnotation> annotations)
+        {
+            for (var index = 1; index < annotations.Count; ++index)
+            {
+                if (annotations[index].StartUtf16 < annotations[index - 1].StartUtf16)
+                {
+                    return SortNoWrapAnnotationsStably(annotations);
+                }
+            }
+
+            return annotations;
+        }
+
+        private static PlaceholderAnnotation[] SortPlaceholderAnnotationsStably(
+            IReadOnlyList<PlaceholderAnnotation> source)
+        {
+            var indexed = new IndexedItem<PlaceholderAnnotation>[source.Count];
+            for (var i = 0; i < source.Count; ++i)
+            {
+                var item = source[i];
+                indexed[i] = new IndexedItem<PlaceholderAnnotation>(item.StartUtf16, i, item);
+            }
+
+            Array.Sort(indexed);
+            var sorted = new PlaceholderAnnotation[source.Count];
+            for (var i = 0; i < indexed.Length; ++i)
+            {
+                sorted[i] = indexed[i].Item;
+            }
+
+            return sorted;
+        }
+
+        private static RubyAnnotation[] SortRubyAnnotationsStably(IReadOnlyList<RubyAnnotation> source)
+        {
+            var indexed = new IndexedItem<RubyAnnotation>[source.Count];
+            for (var i = 0; i < source.Count; ++i)
+            {
+                var item = source[i];
+                indexed[i] = new IndexedItem<RubyAnnotation>(item.StartUtf16, i, item);
+            }
+
+            Array.Sort(indexed);
+            var sorted = new RubyAnnotation[source.Count];
+            for (var i = 0; i < indexed.Length; ++i)
+            {
+                sorted[i] = indexed[i].Item;
+            }
+
+            return sorted;
+        }
+
+        private static TateChuYokoAnnotation[] SortTateChuYokoAnnotationsStably(
+            IReadOnlyList<TateChuYokoAnnotation> source)
+        {
+            var indexed = new IndexedItem<TateChuYokoAnnotation>[source.Count];
+            for (var i = 0; i < source.Count; ++i)
+            {
+                var item = source[i];
+                indexed[i] = new IndexedItem<TateChuYokoAnnotation>(item.StartUtf16, i, item);
+            }
+
+            Array.Sort(indexed);
+            var sorted = new TateChuYokoAnnotation[source.Count];
+            for (var i = 0; i < indexed.Length; ++i)
+            {
+                sorted[i] = indexed[i].Item;
+            }
+
+            return sorted;
+        }
+
+        private static OrientationAnnotation[] SortOrientationAnnotationsStably(
+            IReadOnlyList<OrientationAnnotation> source)
+        {
+            var indexed = new IndexedItem<OrientationAnnotation>[source.Count];
+            for (var i = 0; i < source.Count; ++i)
+            {
+                var item = source[i];
+                indexed[i] = new IndexedItem<OrientationAnnotation>(item.StartUtf16, i, item);
+            }
+
+            Array.Sort(indexed);
+            var sorted = new OrientationAnnotation[source.Count];
+            for (var i = 0; i < indexed.Length; ++i)
+            {
+                sorted[i] = indexed[i].Item;
+            }
+
+            return sorted;
+        }
+
+        private static NoWrapAnnotation[] SortNoWrapAnnotationsStably(IReadOnlyList<NoWrapAnnotation> source)
+        {
+            var indexed = new IndexedItem<NoWrapAnnotation>[source.Count];
+            for (var i = 0; i < source.Count; ++i)
+            {
+                var item = source[i];
+                indexed[i] = new IndexedItem<NoWrapAnnotation>(item.StartUtf16, i, item);
+            }
+
+            Array.Sort(indexed);
+            var sorted = new NoWrapAnnotation[source.Count];
+            for (var i = 0; i < indexed.Length; ++i)
+            {
+                sorted[i] = indexed[i].Item;
+            }
+
+            return sorted;
+        }
+
+        private readonly struct IndexedItem<T> : IComparable<IndexedItem<T>>
+        {
+            public readonly int Key;
+            public readonly int OriginalIndex;
+            public readonly T Item;
+
+            public IndexedItem(int key, int originalIndex, T item)
+            {
+                Key = key;
+                OriginalIndex = originalIndex;
+                Item = item;
+            }
+
+            public int CompareTo(IndexedItem<T> other)
+            {
+                var keyComparison = Key.CompareTo(other.Key);
+                return keyComparison != 0 ? keyComparison : OriginalIndex.CompareTo(other.OriginalIndex);
             }
         }
 

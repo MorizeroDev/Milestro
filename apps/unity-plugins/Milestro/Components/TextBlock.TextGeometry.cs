@@ -140,9 +140,30 @@ namespace Milestro.Components
                 return false;
             }
 
-            for (var block = 0; block < snapshot.BlockCount; ++block)
+            var blockCount = snapshot.BlockCount;
+            var firstBlock = 0;
+            var high = blockCount;
+            while (firstBlock < high)
+            {
+                var mid = firstBlock + ((high - firstBlock) >> 1);
+                if (snapshot.BlockStartsUtf16[mid] + snapshot.BlockLengthsUtf16[mid] <= startUtf16)
+                {
+                    firstBlock = mid + 1;
+                }
+                else
+                {
+                    high = mid;
+                }
+            }
+
+            for (var block = firstBlock; block < blockCount; ++block)
             {
                 var blockStart = snapshot.BlockStartsUtf16[block];
+                if (blockStart >= endUtf16)
+                {
+                    break;
+                }
+
                 var blockEnd = blockStart + snapshot.BlockLengthsUtf16[block];
                 var localStart = Math.Max(startUtf16, blockStart);
                 var localEnd = Math.Min(endUtf16, blockEnd);
@@ -344,9 +365,76 @@ namespace Milestro.Components
 
         private static int ResolveHitBlock(TextBlockTextQuerySnapshot snapshot, Vector2 paragraphPoint, bool vertical)
         {
+            var count = snapshot.BlockCount;
+            if (count <= 0)
+            {
+                return -1;
+            }
+
+            if (!vertical && count > 8)
+            {
+                var coordinateY = paragraphPoint.y;
+                var low = 0;
+                var high = count;
+                while (low < high)
+                {
+                    var mid = low + ((high - low) >> 1);
+                    if (snapshot.BlockOffsets[mid].y <= coordinateY)
+                    {
+                        low = mid + 1;
+                    }
+                    else
+                    {
+                        high = mid;
+                    }
+                }
+
+                var upper = low - 1;
+                if (upper < 0)
+                {
+                    return 0;
+                }
+
+                var startCandidate = upper;
+                var anchorY = snapshot.BlockOffsets[upper].y;
+                while (startCandidate > 0 && snapshot.BlockOffsets[startCandidate - 1].y >= anchorY)
+                {
+                    --startCandidate;
+                }
+                if (startCandidate > 0)
+                {
+                    --startCandidate;
+                }
+
+                var endCandidate = Math.Min(count - 1, upper + 1);
+                var bestHorizontal = -1;
+                var bestHorizontalDistance = float.MaxValue;
+                for (var block = startCandidate; block <= endCandidate; ++block)
+                {
+                    var min = snapshot.BlockOffsets[block].y;
+                    var max = min + snapshot.Paragraphs[block].Height;
+                    var distance = coordinateY < min
+                        ? min - coordinateY
+                        : coordinateY > max
+                            ? coordinateY - max
+                            : 0f;
+                    if (distance < bestHorizontalDistance)
+                    {
+                        bestHorizontalDistance = distance;
+                        bestHorizontal = block;
+                        if (distance <= 0f)
+                        {
+                            break;
+                        }
+                    }
+                }
+
+                return bestHorizontal;
+            }
+
             var best = -1;
             var bestDistance = float.MaxValue;
-            for (var block = 0; block < snapshot.BlockCount; ++block)
+            for (var block = 0; block < count; ++block)
             {
                 var paragraph = snapshot.Paragraphs[block];
                 var offset = snapshot.BlockOffsets[block];

@@ -1,7 +1,5 @@
 using System;
-#if UNITY_EDITOR
-using UnityEditorInternal;
-#endif
+using Milestro.Skia;
 using UnityEngine;
 
 namespace Milestro.Components.Internal
@@ -283,7 +281,7 @@ namespace Milestro.Components.Internal
             if (!Application.isPlaying && this && isActiveAndEnabled)
             {
                 ApplyProducerOutput(force: true);
-                InternalEditorUtility.RepaintAllViews();
+                UnitySkiaRenderTextureSurface.QueueEditorViewRepaint();
             }
 #endif
         }

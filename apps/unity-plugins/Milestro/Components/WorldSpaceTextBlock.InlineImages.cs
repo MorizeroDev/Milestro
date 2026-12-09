@@ -230,7 +230,8 @@ namespace Milestro.Components
             var pixelsToLocal = fitScale * (quadWidth / outWidth);
             var quadRenderer = MeshRendererComponent();
 
-            for (var itemIndex = 0; itemIndex < placeholders.Count; ++itemIndex)
+            TextBlockPlaceholderGeometryList.GetIterationWindow(placeholders, out var startIndex, out var endIndex);
+            for (var itemIndex = startIndex; itemIndex < endIndex; ++itemIndex)
             {
                 var item = placeholders[itemIndex];
                 var style = item.Presentation;
@@ -267,7 +268,13 @@ namespace Milestro.Components
 
             for (var index = used; index < inlineSpriteSlots.Count; ++index)
             {
-                inlineSpriteSlots[index].Deactivate(destroySlicedSprites: false);
+                var slot = inlineSpriteSlots[index];
+                if (!slot.IsActive && (slot.Renderer == null || !slot.Renderer.gameObject.activeSelf))
+                {
+                    continue;
+                }
+
+                slot.Deactivate(destroySlicedSprites: false);
             }
         }
 

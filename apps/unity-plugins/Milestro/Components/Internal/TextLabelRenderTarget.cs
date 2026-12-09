@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Text;
 using Milestro.Model;
 using Milestro.Configuration;
@@ -14,10 +15,10 @@ namespace Milestro.Components.Internal
         private static readonly Rect DefaultUvRect = new Rect(0f, 0f, 1f, 1f);
 
         private readonly UnitySkiaRenderCommandList reusableCommands = new UnitySkiaRenderCommandList();
+        private readonly List<ReusableTextDrawSnapshot> fastSnapshots = new List<ReusableTextDrawSnapshot>(2);
         private ManagedRenderTextureSurface? surface;
-        private ReusableTextDrawSnapshot? fastSnapshot;
-        private int fastSnapshotCapacity;
         private Color32 fastSnapshotColor;
+        private int inFlightSubmissions;
         private SkFont? font;
         private string resolvedFontFamily = "";
         private int resolvedFontWeight = FontWeight.Normal;
@@ -63,7 +64,7 @@ namespace Milestro.Components.Internal
         public Rect OutputUvRect => glyphMeshOutput != null ? DefaultUvRect : surface?.DisplayUvRect ?? DefaultUvRect;
         public int OutputWidth => glyphMeshOutput != null ? logicalSizePixels.x : surface?.Width ?? 0;
         public int OutputHeight => glyphMeshOutput != null ? logicalSizePixels.y : surface?.Height ?? 0;
-        public bool HasOutput => glyphMeshOutput?.IsValid == true || (surface?.HasCompletedOutput ?? false);
+        public bool HasOutput => glyphMeshOutput?.IsValid == true || (surface?.HasPresentableOutput ?? false);
         public long OutputVersion => outputVersion;
         public long VisualVersion => visualVersion;
         internal bool HasPendingWork => !HasOutput || GlyphMeshConfigurationChanged ||
@@ -72,6 +73,7 @@ namespace Milestro.Components.Internal
                                         noAllocMode && noAllocTextChanged;
 
         public event Action<UnitySkiaRenderTextureSurface.RenderSubmissionStatus>? RenderEventCompleted;
+        public event Action? SurfaceLost;
 
         public void MarkPropertiesChanged()
         {
@@ -407,6 +409,8 @@ namespace Milestro.Components.Internal
                 : currentSurface.EnsureExact(sizePixels, colorSpace, out changed);
             if (changed)
             {
+                inFlightSubmissions = 0;
+                Freshness.DiscardAllPending();
                 MarkOutputChanged();
             }
 
@@ -575,13 +579,18 @@ namespace Milestro.Components.Internal
             var text = settings.Text;
             if (font == null || text.Length == 0)
             {
-                if (!surface!.TrySubmitEmptyFast())
+                if (!surface!.TrySubmitEmptyFast(out var replacedEmptyPending))
                 {
                     paintChanged = true;
                     return false;
                 }
 
-                Freshness.Accept();
+                if (!replacedEmptyPending || inFlightSubmissions == 0)
+                {
+                    ++inFlightSubmissions;
+                }
+                Freshness.Accept(true, replacedEmptyPending);
+                MarkOutputChanged();
                 styleChanged = false;
                 paintChanged = false;
                 return true;
@@ -595,16 +604,16 @@ namespace Milestro.Components.Internal
             }
 
             var byteCount = Encoding.UTF8.GetByteCount(text);
+            ReusableTextDrawSnapshot snapshot;
             using (profiling ? TextLabelPipelineProfiler.EnsureSnapshotMarker.Auto() : default)
             {
-                EnsureFastSnapshot(settings, fontChanged, byteCount);
+                snapshot = AcquireFastSnapshot(settings, fontChanged, byteCount);
             }
             if (profiling)
             {
                 TextLabelPipelineProfiler.EnsureSnapshotMs += TextLabelPipelineProfiler.ElapsedMs(phaseStart);
                 phaseStart = TextLabelPipelineProfiler.Timestamp;
             }
-            var snapshot = fastSnapshot!;
             using (profiling ? TextLabelPipelineProfiler.EncodeUpdateTextMarker.Auto() : default)
             {
                 if (byteCount <= 512)
@@ -639,9 +648,10 @@ namespace Milestro.Components.Internal
 
             var baseline = ResolveBaseline(settings, measurement);
             bool submitted;
+            bool replacedFastPending;
             using (profiling ? TextLabelPipelineProfiler.SubmitFastMarker.Auto() : default)
             {
-                submitted = surface!.TrySubmitTextLabelFast(snapshot, baseline);
+                submitted = surface!.TrySubmitTextLabelFast(snapshot, baseline, out replacedFastPending);
             }
             if (!submitted)
             {
@@ -649,7 +659,12 @@ namespace Milestro.Components.Internal
                 return false;
             }
 
-            Freshness.Accept();
+            if (!replacedFastPending || inFlightSubmissions == 0)
+            {
+                ++inFlightSubmissions;
+            }
+            Freshness.Accept(true, replacedFastPending);
+            MarkOutputChanged();
             if (profiling)
             {
                 TextLabelPipelineProfiler.TrySubmitMs += TextLabelPipelineProfiler.ElapsedMs(phaseStart);
@@ -660,34 +675,57 @@ namespace Milestro.Components.Internal
             return true;
         }
 
-        private void EnsureFastSnapshot(TextLabelRenderTargetSettings settings, bool fontChanged, int textByteCount)
+        private ReusableTextDrawSnapshot AcquireFastSnapshot(TextLabelRenderTargetSettings settings,
+            bool fontChanged,
+            int textByteCount)
         {
             var color = (Color32)settings.TextColor;
-            if (fastSnapshot != null &&
-                !fontChanged &&
-                fastSnapshotCapacity >= textByteCount &&
-                ColorsEqual(fastSnapshotColor, color))
+            if (fontChanged || (fastSnapshots.Count > 0 && !ColorsEqual(fastSnapshotColor, color)))
             {
-                return;
+                DisposeFastSnapshot();
             }
 
-            DisposeFastSnapshot();
-            var capacity = Math.Max(64, Mathf.NextPowerOfTwo(Math.Max(1, textByteCount)));
-            fastSnapshot = new ReusableTextDrawSnapshot(font!, capacity, color);
-            fastSnapshotCapacity = capacity;
             fastSnapshotColor = color;
+            for (var i = 0; i < fastSnapshots.Count; ++i)
+            {
+                var existing = fastSnapshots[i];
+                if (existing.AtlasInFlightCount != 0)
+                {
+                    continue;
+                }
+
+                if (existing.Capacity >= textByteCount)
+                {
+                    return existing;
+                }
+
+                fastSnapshots.RemoveAt(i);
+                DisposeSnapshotAfterPendingDraws(existing);
+                break;
+            }
+
+            var capacity = Math.Max(64, Mathf.NextPowerOfTwo(Math.Max(1, textByteCount)));
+            var created = new ReusableTextDrawSnapshot(font!, capacity, color);
+            fastSnapshots.Add(created);
+            return created;
         }
 
         private void DisposeFastSnapshot()
         {
-            var snapshot = fastSnapshot;
-            if (snapshot == null)
+            if (fastSnapshots.Count == 0)
             {
                 return;
             }
 
-            fastSnapshot = null;
-            fastSnapshotCapacity = 0;
+            for (var i = 0; i < fastSnapshots.Count; ++i)
+            {
+                DisposeSnapshotAfterPendingDraws(fastSnapshots[i]);
+            }
+            fastSnapshots.Clear();
+        }
+
+        private void DisposeSnapshotAfterPendingDraws(ReusableTextDrawSnapshot snapshot)
+        {
             if (surface != null)
             {
                 surface.DisposeResourceAfterPendingDraws(snapshot);
@@ -727,12 +765,17 @@ namespace Milestro.Components.Internal
                 throw new InvalidOperationException("Milestro text label render target has no surface.");
             }
 
-            if (!surface.TrySubmit(commands))
+            if (!surface.TrySubmit(commands, out var replacedPending))
             {
                 return false;
             }
 
-            Freshness.Accept(surface.SupportsTextLabelFastSubmit);
+            if (!replacedPending || inFlightSubmissions == 0)
+            {
+                ++inFlightSubmissions;
+            }
+            Freshness.Accept(surface.SupportsTextLabelFastSubmit, replacedPending);
+            MarkOutputChanged();
             return true;
         }
 
@@ -750,7 +793,9 @@ namespace Milestro.Components.Internal
                 return false;
             }
 
+            ++inFlightSubmissions;
             Freshness.Accept(false);
+            MarkOutputChanged();
             return true;
         }
 
@@ -758,21 +803,34 @@ namespace Milestro.Components.Internal
         {
             surface = nextSurface;
             surface.RenderEventCompleted += HandleRenderEventCompleted;
+            surface.SurfaceLost += HandleSurfaceLost;
             surface.BeforeAtlasRelease += DisposeFastSnapshot;
         }
 
         private void DisposeSurface()
         {
-            Freshness.DiscardPending();
+            inFlightSubmissions = 0;
+            Freshness.DiscardAllPending();
             if (surface == null)
             {
                 return;
             }
 
             surface.RenderEventCompleted -= HandleRenderEventCompleted;
+            surface.SurfaceLost -= HandleSurfaceLost;
             surface.Dispose();
             surface.BeforeAtlasRelease -= DisposeFastSnapshot;
             surface = null;
+        }
+
+        private void HandleSurfaceLost()
+        {
+            inFlightSubmissions = 0;
+            Freshness.DiscardAllPending();
+            paintChanged = true;
+            noAllocTextChanged = noAllocMode || noAllocTextChanged;
+            MarkOutputChanged();
+            SurfaceLost?.Invoke();
         }
 
         private void HandleRenderEventCompleted(UnitySkiaRenderTextureSurface.RenderSubmissionStatus status)
@@ -784,26 +842,36 @@ namespace Milestro.Components.Internal
                 TextLabelPipelineProfiler.CompletionCalls++;
             }
 
+            if (inFlightSubmissions <= 0)
+            {
+                return;
+            }
+
+            --inFlightSubmissions;
+            var isLatest = inFlightSubmissions == 0;
             if (status == UnitySkiaRenderTextureSurface.RenderSubmissionStatus.Drawn)
             {
                 Freshness.Complete(Time.frameCount);
-                MarkOutputChanged();
+                RenderEventCompleted?.Invoke(status);
             }
-            else if (status == UnitySkiaRenderTextureSurface.RenderSubmissionStatus.Skipped)
+            else
             {
                 Freshness.DiscardPending();
-                paintChanged = true;
-                noAllocTextChanged = noAllocMode || noAllocTextChanged;
+                if (isLatest)
+                {
+                    if (status == UnitySkiaRenderTextureSurface.RenderSubmissionStatus.Failed)
+                    {
+                        styleChanged = true;
+                    }
+                    paintChanged = true;
+                    noAllocTextChanged = noAllocMode || noAllocTextChanged;
+                    if (!HasOutput)
+                    {
+                        MarkOutputChanged();
+                    }
+                    RenderEventCompleted?.Invoke(status);
+                }
             }
-            else if (status == UnitySkiaRenderTextureSurface.RenderSubmissionStatus.Failed)
-            {
-                Freshness.DiscardPending();
-                styleChanged = true;
-                paintChanged = true;
-                noAllocTextChanged = noAllocMode || noAllocTextChanged;
-            }
-
-            RenderEventCompleted?.Invoke(status);
 
             if (profiling)
             {

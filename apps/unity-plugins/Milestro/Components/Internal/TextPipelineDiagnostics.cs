@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using Unity.Profiling;
 
@@ -6,6 +7,8 @@ namespace Milestro.Components.Internal
 {
     internal struct TextPipelineFreshness
     {
+        private const int InlineQueueCapacity = 4;
+
         internal long RequestedVersion;
         internal long PreparedVersion;
         internal long SubmittedVersion;
@@ -24,7 +27,17 @@ namespace Milestro.Components.Internal
         internal bool UnsupportedSubmission;
         private long windowRequestBoundary;
         private long windowCompletedVersion;
-        private bool submissionPending;
+        private long pendingVersion0;
+        private long pendingVersion1;
+        private long pendingVersion2;
+        private long pendingVersion3;
+        private int pendingFrame0;
+        private int pendingFrame1;
+        private int pendingFrame2;
+        private int pendingFrame3;
+        private int inlineHead;
+        private int inlineCount;
+        private Queue<(long Version, int RequestFrame)>? overflowPending;
 
         internal void BeginWindow()
         {
@@ -49,23 +62,30 @@ namespace Milestro.Components.Internal
             ++PreparationAttempts;
         }
 
-        internal void Accept(bool supportsVersionTracking = true)
+        internal void Accept(bool supportsVersionTracking = true, bool replaceLastPending = false)
         {
             if (!TextPipelineDiagnostics.FreshnessEnabled) return;
             UnsupportedSubmission |= !supportsVersionTracking;
             if (UnsupportedSubmission) return;
             SubmittedVersion = PreparedVersion;
             SubmittedRequestFrame = PreparedRequestFrame;
-            submissionPending = true;
+            if (replaceLastPending && HasPendingSubmissions)
+            {
+                ReplaceTailPending(PreparedVersion, PreparedRequestFrame);
+            }
+            else
+            {
+                EnqueuePending(PreparedVersion, PreparedRequestFrame);
+            }
             ++AcceptedSubmissions;
         }
 
         internal void Complete(int frame)
         {
-            if (!TextPipelineDiagnostics.FreshnessEnabled || !submissionPending || UnsupportedSubmission) return;
-            submissionPending = false;
-            CompletedVersion = SubmittedVersion;
-            CompletedRequestFrame = SubmittedRequestFrame;
+            if (!TextPipelineDiagnostics.FreshnessEnabled || UnsupportedSubmission) return;
+            if (!TryDequeuePending(out var completedVersion, out var completedRequestFrame)) return;
+            CompletedVersion = completedVersion;
+            CompletedRequestFrame = completedRequestFrame;
             CompletedFrame = frame;
             ++Completions;
             if (CompletedVersion <= windowRequestBoundary)
@@ -79,11 +99,134 @@ namespace Milestro.Components.Internal
             windowCompletedVersion = CompletedVersion;
         }
 
-        internal void DiscardPending() => submissionPending = false;
+        internal void DiscardPending()
+        {
+            TryDequeuePending(out _, out _);
+        }
+
+        internal void DiscardAllPending()
+        {
+            inlineHead = 0;
+            inlineCount = 0;
+            overflowPending?.Clear();
+        }
 
         internal void Defer()
         {
             if (TextPipelineDiagnostics.FreshnessEnabled) ++DeferredAttempts;
+        }
+
+        private bool HasPendingSubmissions => inlineCount > 0 || (overflowPending != null && overflowPending.Count > 0);
+
+        private void EnqueuePending(long version, int requestFrame)
+        {
+            if (inlineCount < InlineQueueCapacity && (overflowPending == null || overflowPending.Count == 0))
+            {
+                var slot = (inlineHead + inlineCount) % InlineQueueCapacity;
+                WriteInlineSlot(slot, version, requestFrame);
+                ++inlineCount;
+                return;
+            }
+
+            overflowPending ??= new Queue<(long Version, int RequestFrame)>();
+            overflowPending.Enqueue((version, requestFrame));
+        }
+
+        private void ReplaceTailPending(long version, int requestFrame)
+        {
+            if (overflowPending != null && overflowPending.Count > 0)
+            {
+                var count = overflowPending.Count;
+                for (var i = 0; i < count - 1; ++i)
+                {
+                    overflowPending.Enqueue(overflowPending.Dequeue());
+                }
+                overflowPending.Dequeue();
+                overflowPending.Enqueue((version, requestFrame));
+                return;
+            }
+
+            if (inlineCount > 0)
+            {
+                var tailSlot = (inlineHead + inlineCount - 1) % InlineQueueCapacity;
+                WriteInlineSlot(tailSlot, version, requestFrame);
+            }
+        }
+
+        private bool TryDequeuePending(out long version, out int requestFrame)
+        {
+            if (inlineCount > 0)
+            {
+                ReadInlineSlot(inlineHead, out version, out requestFrame);
+                inlineHead = (inlineHead + 1) % InlineQueueCapacity;
+                --inlineCount;
+                if (overflowPending != null && overflowPending.Count > 0)
+                {
+                    var next = overflowPending.Dequeue();
+                    var tailSlot = (inlineHead + inlineCount) % InlineQueueCapacity;
+                    WriteInlineSlot(tailSlot, next.Version, next.RequestFrame);
+                    ++inlineCount;
+                }
+                return true;
+            }
+
+            if (overflowPending != null && overflowPending.Count > 0)
+            {
+                var next = overflowPending.Dequeue();
+                version = next.Version;
+                requestFrame = next.RequestFrame;
+                return true;
+            }
+
+            version = 0;
+            requestFrame = 0;
+            return false;
+        }
+
+        private void WriteInlineSlot(int slot, long version, int requestFrame)
+        {
+            switch (slot)
+            {
+                case 0:
+                    pendingVersion0 = version;
+                    pendingFrame0 = requestFrame;
+                    break;
+                case 1:
+                    pendingVersion1 = version;
+                    pendingFrame1 = requestFrame;
+                    break;
+                case 2:
+                    pendingVersion2 = version;
+                    pendingFrame2 = requestFrame;
+                    break;
+                default:
+                    pendingVersion3 = version;
+                    pendingFrame3 = requestFrame;
+                    break;
+            }
+        }
+
+        private void ReadInlineSlot(int slot, out long version, out int requestFrame)
+        {
+            switch (slot)
+            {
+                case 0:
+                    version = pendingVersion0;
+                    requestFrame = pendingFrame0;
+                    break;
+                case 1:
+                    version = pendingVersion1;
+                    requestFrame = pendingFrame1;
+                    break;
+                case 2:
+                    version = pendingVersion2;
+                    requestFrame = pendingFrame2;
+                    break;
+                default:
+                    version = pendingVersion3;
+                    requestFrame = pendingFrame3;
+                    break;
+            }
         }
     }
 

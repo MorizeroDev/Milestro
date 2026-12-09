@@ -6,6 +6,7 @@ using Milestro.Components;
 using Milestro.Components.Internal;
 using Milestro.Configuration;
 using Milestro.Model;
+using Milestro.RichTextParser;
 using Milestro.Skia;
 using NUnit.Framework;
 using UnityEngine;
@@ -286,6 +287,7 @@ namespace Milestro.Tests
         public IEnumerator SubsystemRegistrationResetsStaticAtlasEpochCacheAndSurfacePump()
         {
             AssertHasSubsystemRegistrationReset(typeof(RenderTextureAtlas));
+            AssertHasSubsystemRegistrationReset(typeof(ManagedRenderTextureSurface));
             AssertHasSubsystemRegistrationReset(typeof(UnityAutoRenderTextureSurface));
             AssertHasSubsystemRegistrationReset(typeof(UnitySkiaRenderTextureSurface));
 
@@ -315,6 +317,7 @@ namespace Milestro.Tests
                 yield return DrainRenderEvents();
 
                 InvokeSubsystemRegistrationReset(typeof(RenderTextureAtlas));
+                InvokeSubsystemRegistrationReset(typeof(ManagedRenderTextureSurface));
                 InvokeSubsystemRegistrationReset(typeof(UnityAutoRenderTextureSurface));
                 InvokeSubsystemRegistrationReset(typeof(UnitySkiaRenderTextureSurface));
 
@@ -582,6 +585,487 @@ namespace Milestro.Tests
             }
         }
 #endif
+
+        [Test]
+        public void Frame1HasOutputBindsTexturesAndPublishesGeometryImmediatelyBeforeRenderThreadCompletion()
+        {
+            MilestroConfiguration.Configuration.RenderSurface = new RenderSurfaceConfiguration
+            {
+                EnableAtlas = true,
+                AtlasPageSize = 512,
+                EnableTextGlyphMesh = false
+            };
+
+            var canvasObject = new GameObject("M11Frame1Canvas", typeof(RectTransform), typeof(Canvas));
+            try
+            {
+                var canvas = canvasObject.GetComponent<Canvas>();
+                canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+                ((RectTransform)canvasObject.transform).sizeDelta = new Vector2(800f, 600f);
+
+                var blockObject = new GameObject("Frame1Block", typeof(RectTransform));
+                blockObject.transform.SetParent(canvasObject.transform, false);
+                var blockRect = (RectTransform)blockObject.transform;
+                blockRect.sizeDelta = new Vector2(280f, 80f);
+                var textBlock = blockObject.AddComponent<TextBlock>();
+                var blockProducer = blockObject.GetComponent<TextBlockRenderTextureProducer>();
+                blockProducer.richTextParserId = XmlRichTextParser.Id;
+                textBlock.Text = "<p>Hello <a href=\"https://milestro.example\">Link</a> <span id=\"badge\">Badge</span></p>";
+
+                var labelObject = new GameObject("Frame1Label", typeof(RectTransform), typeof(RawImage));
+                labelObject.layer = 5;
+                labelObject.transform.SetParent(canvasObject.transform, false);
+                var labelRect = (RectTransform)labelObject.transform;
+                labelRect.sizeDelta = new Vector2(240f, 48f);
+                var textLabel = labelObject.AddComponent<TextLabel>();
+                textLabel.Configure("Frame 1 Label", 20f, TextLabelHorizontalAlign.Left, Color.white);
+                var labelProducer = labelObject.GetComponent<TextLabelRenderTextureProducer>();
+                var labelImage = labelObject.GetComponent<RawImage>();
+
+                var inputObject = new GameObject("Frame1Input", typeof(RectTransform));
+                inputObject.transform.SetParent(canvasObject.transform, false);
+                ((RectTransform)inputObject.transform).sizeDelta = new Vector2(240f, 48f);
+                var textInput = inputObject.AddComponent<TextInput>();
+                textInput.Text = "Frame 1 Input";
+
+                Canvas.ForceUpdateCanvases();
+
+                Assert.That(blockProducer.HasOutput, Is.True,
+                    "TextBlockRenderTextureProducer.HasOutput must be true on Frame 1 before render-thread CPU readback.");
+                Assert.That(textBlock.Texture, Is.Not.Null,
+                    "TextBlock must bind its RenderTexture on Frame 1 with zero blank frames.");
+                Assert.That(blockProducer.TryGetLinkGeometrySnapshot(out var linkSnapshot, out var generation), Is.True,
+                    "Link geometry must be published immediately on Frame 1.");
+                Assert.That(generation, Is.Not.Zero);
+                Assert.That(linkSnapshot.Links.Count, Is.EqualTo(1));
+                Assert.That(textBlock.TryGetElementGeometryById("badge", out _), Is.True,
+                    "Element geometry must be queryable immediately on Frame 1.");
+
+                Assert.That(labelProducer.HasOutput, Is.True,
+                    "TextLabelRenderTextureProducer.HasOutput must be true on Frame 1 before render-thread CPU readback.");
+                Assert.That(labelImage.enabled, Is.True);
+                Assert.That(labelImage.texture, Is.Not.Null,
+                    "TextLabel RawImage must bind its RenderTexture on Frame 1 with zero blank frames.");
+
+                Assert.That(textInput.Texture, Is.Not.Null,
+                    "TextInput must bind its RenderTexture on Frame 1.");
+
+                // Resize in consecutive frame and verify zero blank flash frames.
+                blockRect.sizeDelta = new Vector2(360f, 120f);
+                labelRect.sizeDelta = new Vector2(320f, 64f);
+                Canvas.ForceUpdateCanvases();
+
+                Assert.That(blockProducer.HasOutput, Is.True,
+                    "Resized TextBlock must remain presentable on the resize frame without dropping to blank.");
+                Assert.That(textBlock.Texture, Is.Not.Null);
+                Assert.That(labelProducer.HasOutput, Is.True,
+                    "Resized TextLabel must remain presentable on the resize frame without dropping to blank.");
+                Assert.That(labelImage.enabled, Is.True);
+                Assert.That(labelImage.texture, Is.Not.Null);
+            }
+            finally
+            {
+                Object.DestroyImmediate(canvasObject);
+                RenderTextureAtlas.Flush();
+                GL.Flush();
+                UnitySkiaRenderTextureSurface.CollectCompletedEventsFromPump();
+            }
+        }
+
+        [Test]
+        public void SupersededInFlightSubmissionFailureDoesNotClobberNewerPublishedGeometryOrDirtyTarget()
+        {
+            MilestroConfiguration.Configuration.RenderSurface = new RenderSurfaceConfiguration
+            {
+                EnableAtlas = true,
+                AtlasPageSize = 512,
+                EnableTextGlyphMesh = false
+            };
+
+            var canvasObject = new GameObject("M11SupersedeCanvas", typeof(RectTransform), typeof(Canvas));
+            try
+            {
+                canvasObject.GetComponent<Canvas>().renderMode = RenderMode.ScreenSpaceOverlay;
+                ((RectTransform)canvasObject.transform).sizeDelta = new Vector2(800f, 600f);
+
+                var blockObject = new GameObject("SupersedeBlock", typeof(RectTransform));
+                blockObject.transform.SetParent(canvasObject.transform, false);
+                ((RectTransform)blockObject.transform).sizeDelta = new Vector2(280f, 80f);
+                var textBlock = blockObject.AddComponent<TextBlock>();
+                var producer = blockObject.GetComponent<TextBlockRenderTextureProducer>();
+                producer.richTextParserId = XmlRichTextParser.Id;
+
+                textBlock.Text = "<p><a href=\"https://first.example\">First</a></p>";
+                producer.RebuildOutput(forceText: true);
+                RenderTextureAtlas.Flush();
+
+                // Second submission while first batch has not yet completed on CPU (or multi-in-flight).
+                textBlock.Text = "<p><a href=\"https://second.example\">Second</a></p>";
+                producer.RebuildOutput(forceText: true);
+
+                Assert.That(producer.TryGetLinkGeometrySnapshot(out var beforeStaleFailure, out var newestGen), Is.True);
+                Assert.That(beforeStaleFailure.Links[0].Href, Is.EqualTo("https://second.example"));
+
+                var target = GetField<TextBlockRenderTarget>(producer, "renderTarget")!;
+                Assert.That(target.HasPendingWork, Is.False);
+
+                // Inject an extra older token ahead of the latest token if the first event already drained on fast GPU,
+                // or complete the older token directly to deterministically test superseded failure handling.
+                var pubField = typeof(TextBlockRenderTarget).GetField("linkGeometryPublication",
+                    BindingFlags.Instance | BindingFlags.NonPublic)!;
+                var seeded = new TextBlockLinkGeometryPublication();
+                var oldSnapshot = beforeStaleFailure;
+                seeded.Submit(hasGeometry: true, oldSnapshot, replaceLastInFlight: false);
+                seeded.Submit(hasGeometry: true, beforeStaleFailure, replaceLastInFlight: false);
+                pubField.SetValue(target, seeded);
+                Assert.That(producer.TryGetLinkGeometrySnapshot(out _, out newestGen), Is.True);
+
+                var handleCompleted = typeof(TextBlockRenderTarget).GetMethod("HandleRenderEventCompleted",
+                    BindingFlags.Instance | BindingFlags.NonPublic)!;
+                handleCompleted.Invoke(target,
+                    new object[] { UnitySkiaRenderTextureSurface.RenderSubmissionStatus.Failed });
+
+                Assert.That(target.HasPendingWork, Is.False,
+                    "Older superseded submission failing must not mark paintChanged on the newer state.");
+                Assert.That(producer.TryGetLinkGeometrySnapshot(out var afterStaleFailure, out var preservedGen), Is.True);
+                Assert.That(preservedGen, Is.EqualTo(newestGen));
+                Assert.That(afterStaleFailure.Links[0].Href, Is.EqualTo("https://second.example"));
+            }
+            finally
+            {
+                Object.DestroyImmediate(canvasObject);
+                RenderTextureAtlas.Flush();
+                GL.Flush();
+                UnitySkiaRenderTextureSurface.CollectCompletedEventsFromPump();
+            }
+        }
+
+        [TestCase(true)]
+        [TestCase(false)]
+        public void LostRenderTextureWithoutDeviceEpochChangeIsDetectedAndAutomaticallyRecovers(bool useAtlas)
+        {
+            MilestroConfiguration.Configuration.RenderSurface = new RenderSurfaceConfiguration
+            {
+                EnableAtlas = useAtlas,
+                AtlasPageSize = 512,
+                EnableTextGlyphMesh = false
+            };
+
+            var canvasObject = new GameObject($"M11LossCanvas_{useAtlas}", typeof(RectTransform), typeof(Canvas));
+            try
+            {
+                canvasObject.GetComponent<Canvas>().renderMode = RenderMode.ScreenSpaceOverlay;
+                ((RectTransform)canvasObject.transform).sizeDelta = new Vector2(800f, 600f);
+
+                var blockObject = new GameObject("LossBlock", typeof(RectTransform));
+                blockObject.transform.SetParent(canvasObject.transform, false);
+                ((RectTransform)blockObject.transform).sizeDelta = new Vector2(240f, 64f);
+                var textBlock = blockObject.AddComponent<TextBlock>();
+                textBlock.Text = "VRAM loss self-healing";
+                var blockProducer = blockObject.GetComponent<TextBlockRenderTextureProducer>();
+
+                var labelObject = new GameObject("LossLabel", typeof(RectTransform), typeof(RawImage));
+                labelObject.layer = 5;
+                labelObject.transform.SetParent(canvasObject.transform, false);
+                ((RectTransform)labelObject.transform).sizeDelta = new Vector2(200f, 40f);
+                var textLabel = labelObject.AddComponent<TextLabel>();
+                textLabel.Configure("Label self-healing", 18f, TextLabelHorizontalAlign.Left, Color.white);
+                var labelProducer = labelObject.GetComponent<TextLabelRenderTextureProducer>();
+
+                var inputObject = new GameObject("LossInput", typeof(RectTransform));
+                inputObject.transform.SetParent(canvasObject.transform, false);
+                ((RectTransform)inputObject.transform).sizeDelta = new Vector2(200f, 40f);
+                var textInput = inputObject.AddComponent<TextInput>();
+                textInput.Text = "Input self-healing";
+
+                Canvas.ForceUpdateCanvases();
+                RenderTextureAtlas.Flush();
+                GL.Flush();
+                UnitySkiaRenderTextureSurface.CollectCompletedEventsFromPump();
+
+                Assert.That(blockProducer.HasOutput, Is.True);
+                Assert.That(labelProducer.HasOutput, Is.True);
+                Assert.That(textInput.Texture, Is.Not.Null);
+
+                var blockRt = blockProducer.OutputTexture as RenderTexture;
+                var labelRt = labelProducer.OutputTexture as RenderTexture;
+                var inputRt = textInput.Texture as RenderTexture;
+                if (blockRt == null || labelRt == null || inputRt == null)
+                {
+                    // Direct3D12 uses external Texture2D rather than Unity RenderTexture.
+                    return;
+                }
+
+                var epochBefore = UnityAutoRenderTextureSurface.ReadCurrentDeviceEpoch();
+                blockRt.Release();
+                if (!ReferenceEquals(labelRt, blockRt))
+                {
+                    labelRt.Release();
+                }
+                if (!ReferenceEquals(inputRt, blockRt) && !ReferenceEquals(inputRt, labelRt))
+                {
+                    inputRt.Release();
+                }
+
+                Assert.That(blockRt.IsCreated(), Is.False);
+                Assert.That(blockProducer.HasOutput, Is.False,
+                    "HasOutput must immediately become false when RenderTexture.IsCreated() is lost.");
+                Assert.That(labelProducer.HasOutput, Is.False);
+                Assert.That(UnityAutoRenderTextureSurface.ReadCurrentDeviceEpoch(), Is.EqualTo(epochBefore));
+
+                // Proactive health check retires dead page/surface and schedules recovery before Canvas rebuild.
+                RenderTextureAtlas.CheckHealth();
+                Canvas.ForceUpdateCanvases();
+
+                Assert.That(blockProducer.HasOutput, Is.True);
+                Assert.That(((RenderTexture)blockProducer.OutputTexture!).IsCreated(), Is.True);
+                Assert.That(textBlock.Texture, Is.SameAs(blockProducer.OutputTexture));
+
+                Assert.That(labelProducer.HasOutput, Is.True);
+                Assert.That(((RenderTexture)labelProducer.OutputTexture!).IsCreated(), Is.True);
+
+                Assert.That(textInput.Texture, Is.Not.Null);
+                Assert.That(((RenderTexture)textInput.Texture!).IsCreated(), Is.True);
+            }
+            finally
+            {
+                Object.DestroyImmediate(canvasObject);
+                RenderTextureAtlas.Flush();
+                GL.Flush();
+                UnitySkiaRenderTextureSurface.CollectCompletedEventsFromPump();
+            }
+        }
+
+        [Test]
+        public void SkippedAndFailedCompletionsScheduleBoundedRetriesAndResetOnContentChange()
+        {
+            MilestroConfiguration.Configuration.RenderSurface = new RenderSurfaceConfiguration
+            {
+                EnableAtlas = true,
+                AtlasPageSize = 512,
+                EnableTextGlyphMesh = false
+            };
+
+            var canvasObject = new GameObject("M11RetryCanvas", typeof(RectTransform), typeof(Canvas));
+            try
+            {
+                canvasObject.GetComponent<Canvas>().renderMode = RenderMode.ScreenSpaceOverlay;
+                ((RectTransform)canvasObject.transform).sizeDelta = new Vector2(800f, 600f);
+
+                var blockObject = new GameObject("RetryBlock", typeof(RectTransform));
+                blockObject.transform.SetParent(canvasObject.transform, false);
+                ((RectTransform)blockObject.transform).sizeDelta = new Vector2(220f, 60f);
+                var textBlock = blockObject.AddComponent<TextBlock>();
+                textBlock.Text = "Retry Block";
+                var blockProducer = blockObject.GetComponent<TextBlockRenderTextureProducer>();
+
+                var labelObject = new GameObject("RetryLabel", typeof(RectTransform), typeof(RawImage));
+                labelObject.layer = 5;
+                labelObject.transform.SetParent(canvasObject.transform, false);
+                ((RectTransform)labelObject.transform).sizeDelta = new Vector2(220f, 40f);
+                var textLabel = labelObject.AddComponent<TextLabel>();
+                textLabel.Configure("Retry Label", 18f, TextLabelHorizontalAlign.Left, Color.white);
+                var labelProducer = labelObject.GetComponent<TextLabelRenderTextureProducer>();
+
+                var inputObject = new GameObject("RetryInput", typeof(RectTransform));
+                inputObject.transform.SetParent(canvasObject.transform, false);
+                ((RectTransform)inputObject.transform).sizeDelta = new Vector2(220f, 40f);
+                var textInput = inputObject.AddComponent<TextInput>();
+                textInput.Text = "Retry Input";
+
+                Canvas.ForceUpdateCanvases();
+
+                var queue = GetStaticField<TextPreparationQueue>(typeof(TextPreparationScheduler), "Queue")!;
+                var blockOnCompleted = typeof(TextBlockRenderTextureProducer).GetMethod("OnRenderEventCompleted",
+                    BindingFlags.Instance | BindingFlags.NonPublic)!;
+                var labelOnCompleted = typeof(TextLabelRenderTextureProducer).GetMethod("OnRenderEventCompleted",
+                    BindingFlags.Instance | BindingFlags.NonPublic)!;
+                var inputOnCompleted = typeof(TextInput).GetMethod("OnRenderEventCompleted",
+                    BindingFlags.Instance | BindingFlags.NonPublic)!;
+                var inputInFlightField = typeof(TextInput).GetField("m_inFlightSubmissions",
+                    BindingFlags.Instance | BindingFlags.NonPublic)!;
+
+                queue.Clear();
+
+                // 1. Skipped must enqueue retry on all three components.
+                blockOnCompleted.Invoke(blockProducer,
+                    new object[] { UnitySkiaRenderTextureSurface.RenderSubmissionStatus.Skipped });
+                labelOnCompleted.Invoke(labelProducer,
+                    new object[] { UnitySkiaRenderTextureSurface.RenderSubmissionStatus.Skipped });
+                inputInFlightField.SetValue(textInput, 1);
+                inputOnCompleted.Invoke(textInput,
+                    new object[] { UnitySkiaRenderTextureSurface.RenderSubmissionStatus.Skipped });
+                Assert.That(queue.Count, Is.EqualTo(3),
+                    "TextBlock, TextLabel, and TextInput must all schedule preparation retry on Skipped.");
+                Assert.That(GetField<bool>(textInput, "paintDirty"), Is.True);
+
+                // 2. Consecutive Failed must retry up to MaxConsecutiveFailedRenderRetries (3) and then stop spinning.
+                for (var attempt = 1; attempt <= 4; ++attempt)
+                {
+                    queue.Clear();
+                    typeof(TextInput).GetField("paintDirty", BindingFlags.Instance | BindingFlags.NonPublic)!
+                        .SetValue(textInput, false);
+                    inputInFlightField.SetValue(textInput, 1);
+
+                    blockOnCompleted.Invoke(blockProducer,
+                        new object[] { UnitySkiaRenderTextureSurface.RenderSubmissionStatus.Failed });
+                    labelOnCompleted.Invoke(labelProducer,
+                        new object[] { UnitySkiaRenderTextureSurface.RenderSubmissionStatus.Failed });
+                    inputOnCompleted.Invoke(textInput,
+                        new object[] { UnitySkiaRenderTextureSurface.RenderSubmissionStatus.Failed });
+
+                    if (attempt <= 3)
+                    {
+                        Assert.That(queue.Count, Is.EqualTo(3),
+                            $"Consecutive Failed attempt {attempt} within cap must schedule retry.");
+                        Assert.That(GetField<bool>(textInput, "paintDirty"), Is.True);
+                    }
+                    else
+                    {
+                        Assert.That(queue.Count, Is.Zero,
+                            "Consecutive Failed beyond cap must stop scheduling infinite retries.");
+                        Assert.That(GetField<bool>(textInput, "paintDirty"), Is.False);
+                    }
+                }
+
+                // 3. Content changes must reset the consecutive-failure counter and re-enable scheduling.
+                textBlock.Text = "Updated Block";
+                textLabel.Text = "Updated Label";
+                textInput.Text = "Updated Input";
+                Assert.That(GetField<int>(blockProducer, "m_consecutiveFailedRenderRetries"), Is.Zero);
+                Assert.That(GetField<int>(labelProducer, "m_consecutiveFailedRenderRetries"), Is.Zero);
+                Assert.That(GetField<bool>(textInput, "paintDirty"), Is.True);
+            }
+            finally
+            {
+                Object.DestroyImmediate(canvasObject);
+                RenderTextureAtlas.Flush();
+                GL.Flush();
+                UnitySkiaRenderTextureSurface.CollectCompletedEventsFromPump();
+            }
+        }
+
+        [Test]
+        public void AtlasToFailedOversizedStandaloneReportsChangedAndClearsPresentableOutputAndInFlightState()
+        {
+            MilestroConfiguration.Configuration.RenderSurface = new RenderSurfaceConfiguration
+            {
+                EnableAtlas = true,
+                AtlasPageSize = 128,
+                MinimumFallbackScale = 0.75f,
+                ScaleQuantum = 0.25f,
+                MaxPixelsPerSurface = 512L * 512L,
+                MaxBytesPerSurface = 512L * 512L * 4L,
+                MaxTransitionBytes = 128L * 128L * 4L,
+                EnableTextGlyphMesh = false
+            };
+
+            using (var directSurface = new ManagedRenderTextureSurface())
+            {
+                Assert.That(directSurface.TryEnsureScreenSpace(new Vector2Int(64, 32),
+                    1f,
+                    ColorSpace.Gamma,
+                    null,
+                    out var initialChanged), Is.True);
+                Assert.That(initialChanged, Is.True);
+                Assert.That(directSurface.TrySubmit(new UnitySkiaRenderCommandList()), Is.True);
+                Assert.That(directSurface.HasPresentableOutput, Is.True);
+                Assert.That(directSurface.HasSurface, Is.True);
+
+                // Candidate 0 (256x256 @ 1.0x) exceeds AtlasPageSize (128), releases the atlas lease,
+                // and fails TransitionBudget; Candidate 1 (192x192 @ 0.75x) also fails TransitionBudget.
+                // changed must remain true across the multi-candidate failure because the active lease was destroyed.
+                Assert.That(directSurface.TryEnsureScreenSpace(new Vector2Int(256, 256),
+                    1f,
+                    ColorSpace.Gamma,
+                    null,
+                    out var failedChanged), Is.False);
+                Assert.That(failedChanged, Is.True,
+                    "Tearing down an active atlas lease before standalone fallback fails must report changed = true.");
+                Assert.That(directSurface.HasPresentableOutput, Is.False);
+                Assert.That(directSurface.HasSurface, Is.False);
+            }
+
+            var canvasObject = new GameObject("M11OversizedFallbackCanvas", typeof(RectTransform), typeof(Canvas));
+            try
+            {
+                canvasObject.GetComponent<Canvas>().renderMode = RenderMode.ScreenSpaceOverlay;
+                ((RectTransform)canvasObject.transform).sizeDelta = new Vector2(800f, 600f);
+
+                var blockObject = new GameObject("OversizedBlock", typeof(RectTransform));
+                blockObject.transform.SetParent(canvasObject.transform, false);
+                var blockRect = (RectTransform)blockObject.transform;
+                blockRect.sizeDelta = new Vector2(96f, 32f);
+                var textBlock = blockObject.AddComponent<TextBlock>();
+                var blockProducer = blockObject.GetComponent<TextBlockRenderTextureProducer>();
+                blockProducer.richTextParserId = XmlRichTextParser.Id;
+                textBlock.Text = "<a href=\"https://milestro.dev\">Link</a>";
+
+                var labelObject = new GameObject("OversizedLabel", typeof(RectTransform), typeof(RawImage));
+                labelObject.layer = 5;
+                labelObject.transform.SetParent(canvasObject.transform, false);
+                var labelRect = (RectTransform)labelObject.transform;
+                labelRect.sizeDelta = new Vector2(96f, 32f);
+                var textLabel = labelObject.AddComponent<TextLabel>();
+                textLabel.Configure("Label", 16f, TextLabelHorizontalAlign.Left, Color.white);
+                var labelProducer = labelObject.GetComponent<TextLabelRenderTextureProducer>();
+
+                var inputObject = new GameObject("OversizedInput", typeof(RectTransform));
+                inputObject.transform.SetParent(canvasObject.transform, false);
+                var inputRect = (RectTransform)inputObject.transform;
+                inputRect.sizeDelta = new Vector2(96f, 32f);
+                var textInput = inputObject.AddComponent<TextInput>();
+                textInput.Text = "Input";
+
+                // Prepare while all three fit in the 128x128 atlas page without flushing the atlas yet,
+                // leaving submissions in-flight on all three components.
+                blockProducer.RebuildOutput(forceText: true);
+                labelProducer.RebuildOutput(forceStyle: true);
+                typeof(TextInput).GetMethod("RebuildResources", BindingFlags.Instance | BindingFlags.NonPublic)!
+                    .Invoke(textInput, null);
+
+                var blockTarget = GetField<TextBlockRenderTarget>(blockProducer, "renderTarget")!;
+                var blockPublication = GetField<TextBlockLinkGeometryPublication>(blockTarget, "linkGeometryPublication")!;
+                var labelTarget = GetField<TextLabelRenderTarget>(labelProducer, "renderTarget")!;
+
+                Assert.That(blockProducer.HasOutput, Is.True);
+                Assert.That(blockPublication.HasInFlight, Is.True);
+                Assert.That(labelProducer.HasOutput, Is.True);
+                Assert.That(GetField<int>(labelTarget, "inFlightSubmissions"), Is.GreaterThan(0));
+                Assert.That(textInput.Texture, Is.Not.Null);
+                Assert.That(GetField<int>(textInput, "m_inFlightSubmissions"), Is.GreaterThan(0));
+
+                // Resize all three beyond the atlas page size AND beyond MaxTransitionBytes so standalone
+                // fallback fails after tearing down each component's active atlas lease.
+                blockRect.sizeDelta = new Vector2(256f, 256f);
+                labelRect.sizeDelta = new Vector2(256f, 256f);
+                inputRect.sizeDelta = new Vector2(256f, 256f);
+
+                blockProducer.RebuildOutput(forceText: false);
+                labelProducer.RebuildOutput(forceStyle: false);
+                typeof(TextInput).GetMethod("RebuildResources", BindingFlags.Instance | BindingFlags.NonPublic)!
+                    .Invoke(textInput, null);
+
+                blockPublication = GetField<TextBlockLinkGeometryPublication>(blockTarget, "linkGeometryPublication");
+                Assert.That(blockProducer.HasOutput, Is.False);
+                Assert.That(blockPublication.HasInFlight, Is.False);
+                Assert.That(blockPublication.InFlightCount, Is.Zero);
+
+                Assert.That(labelProducer.HasOutput, Is.False);
+                Assert.That(GetField<int>(labelTarget, "inFlightSubmissions"), Is.Zero);
+
+                Assert.That(textInput.Texture, Is.Null);
+                Assert.That(GetField<int>(textInput, "m_inFlightSubmissions"), Is.Zero);
+                Assert.That(GetField<bool>(textInput, "paintDirty"), Is.True);
+            }
+            finally
+            {
+                Object.DestroyImmediate(canvasObject);
+                RenderTextureAtlas.Flush();
+                GL.Flush();
+                UnitySkiaRenderTextureSurface.CollectCompletedEventsFromPump();
+            }
+        }
 
         private static IEnumerator DrainRenderEvents()
         {

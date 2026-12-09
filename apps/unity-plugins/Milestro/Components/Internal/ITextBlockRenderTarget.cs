@@ -34,6 +34,11 @@ namespace Milestro.Components.Internal
         ParagraphPayload? ActivePayload => null;
 
         event Action<UnitySkiaRenderTextureSurface.RenderSubmissionStatus>? RenderEventCompleted;
+        event Action? SurfaceLost
+        {
+            add { }
+            remove { }
+        }
 
         void MarkPropertiesChanged();
         void MarkContentChanged();

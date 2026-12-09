@@ -390,6 +390,7 @@ set(
         src/skia/Font.cpp
         src/skia/GlyphLayoutSnapshot.cpp
         src/skia/Image.cpp
+        src/skia/PictureDrawSnapshot.cpp
         src/skia/Path.cpp
         src/skia/Svg.cpp
         src/skia/VertexData.cpp

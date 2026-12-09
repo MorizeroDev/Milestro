@@ -7,6 +7,7 @@ class SkCanvas;
 
 namespace milestro::unity_render {
 
+milestro::skia::PictureDrawSnapshot* RecordDrawCommands(const MilestroUnityDrawCommand* commands, int32_t commandCount);
 void DrawSubmission(SkCanvas* canvas, const MilestroUnityRenderSubmission& submission);
 void ReleaseSubmissionOwnedResources(MilestroUnityRenderSubmission* submission);
 

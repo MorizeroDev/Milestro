@@ -78,6 +78,8 @@ namespace Milestro.Components
         [NonSerialized] private Vector2 syncedPaintPosition;
         [NonSerialized] private Rect syncedClipRect;
         [NonSerialized] private float syncedFitScale;
+        [NonSerialized] private Vector2Int syncedVisibleOutputSize;
+        [NonSerialized] private float syncedFlowStartY = float.NaN;
         [NonSerialized] private Rect syncedPixelAdjustedRect;
         [NonSerialized] private Vector2 syncedPivot;
 
@@ -268,6 +270,8 @@ namespace Milestro.Components
                 syncedPaintPosition == snapshot.PaintPosition &&
                 syncedClipRect == snapshot.ClipRect &&
                 Mathf.Approximately(syncedFitScale, snapshot.FitScale) &&
+                syncedVisibleOutputSize == visibleOutputSize &&
+                syncedFlowStartY.Equals(flowStartY) &&
                 syncedPixelAdjustedRect == pixelAdjustedRect &&
                 syncedPivot == blockPivot)
             {
@@ -282,6 +286,8 @@ namespace Milestro.Components
             syncedPaintPosition = snapshot.PaintPosition;
             syncedClipRect = snapshot.ClipRect;
             syncedFitScale = snapshot.FitScale;
+            syncedVisibleOutputSize = visibleOutputSize;
+            syncedFlowStartY = flowStartY;
             syncedPixelAdjustedRect = pixelAdjustedRect;
             syncedPivot = blockPivot;
         }
@@ -311,7 +317,8 @@ namespace Milestro.Components
                 : 1f;
 
             RectTransform? container = null;
-            for (var index = 0; index < placeholders.Count; ++index)
+            TextBlockPlaceholderGeometryList.GetIterationWindow(placeholders, out var startIndex, out var endIndex);
+            for (var index = startIndex; index < endIndex; ++index)
             {
                 var geometry = placeholders[index];
                 if (!geometry.Visible || string.IsNullOrEmpty(geometry.Key))
@@ -645,7 +652,9 @@ namespace Milestro.Components
                         editPresentation.Placeholders,
                         editPresentation.PaintPosition,
                         editPresentation.ClipRect,
-                        editPresentation.FitScale);
+                        editPresentation.FitScale,
+                        editPresentation.VisibleOutputSize,
+                        editPresentation.FlowStartY);
                     visibleOutputSize = editPresentation.VisibleOutputSize.x > 0 && editPresentation.VisibleOutputSize.y > 0
                         ? editPresentation.VisibleOutputSize
                         : FallbackVisibleOutputSize(block);
@@ -656,16 +665,10 @@ namespace Milestro.Components
 
             if (block.TryGetPlaceholderGeometrySnapshot(out snapshot))
             {
-                if (producer != null && producer.TryGetLinkGeometrySnapshot(out var linkGeo, out _))
-                {
-                    visibleOutputSize = linkGeo.VisibleOutputSize;
-                    flowStartY = linkGeo.FlowStartY;
-                }
-                else
-                {
-                    visibleOutputSize = FallbackVisibleOutputSize(block);
-                }
-
+                visibleOutputSize = snapshot.VisibleOutputSize.x > 0 && snapshot.VisibleOutputSize.y > 0
+                    ? snapshot.VisibleOutputSize
+                    : FallbackVisibleOutputSize(block);
+                flowStartY = snapshot.FlowStartY;
                 return true;
             }
 
@@ -690,7 +693,9 @@ namespace Milestro.Components
                     presentation.Placeholders,
                     presentation.PaintPosition,
                     presentation.ClipRect,
-                    presentation.FitScale);
+                    presentation.FitScale,
+                    presentation.VisibleOutputSize,
+                    presentation.FlowStartY);
                 visibleOutputSize = presentation.VisibleOutputSize.x > 0 && presentation.VisibleOutputSize.y > 0
                     ? presentation.VisibleOutputSize
                     : FallbackVisibleOutputSize(block);

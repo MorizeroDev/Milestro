@@ -93,7 +93,8 @@ namespace Milestro.Components
                 }
             }
 
-            for (var itemIndex = 0; itemIndex < placeholders.Count; ++itemIndex)
+            TextBlockPlaceholderGeometryList.GetIterationWindow(placeholders, out var startIndex, out var endIndex);
+            for (var itemIndex = startIndex; itemIndex < endIndex; ++itemIndex)
             {
                 var item = placeholders[itemIndex];
                 var style = item.Presentation;
@@ -158,8 +159,14 @@ namespace Milestro.Components
             }
             for (var index = used; index < inlineImageViews.Count; ++index)
             {
-                inlineImageViews[index].Clear();
-                inlineImageViews[index].gameObject.SetActive(false);
+                var view = inlineImageViews[index];
+                if (!view.gameObject.activeSelf)
+                {
+                    continue;
+                }
+
+                view.Clear();
+                view.gameObject.SetActive(false);
             }
             if (activatedAny)
             {

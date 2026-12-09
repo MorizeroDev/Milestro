@@ -12,6 +12,7 @@
 #include <cstdint>
 #include <limits>
 #include <memory>
+#include <mutex>
 #include <new>
 #include <vector>
 
@@ -25,6 +26,9 @@ constexpr std::size_t kMaximumRegisteredTargets = 256;
 
 IUnityGraphicsVulkan* gVulkan = nullptr;
 UnityVulkanInstance gInstance{};
+// Leaf lock protecting only gTargets and gNextTargetGeneration.
+// Lock ordering: gRenderSystemMutex -> gSubmissionQueueMutex -> gTargetsMutex.
+std::mutex gTargetsMutex;
 std::vector<std::unique_ptr<VulkanTarget>> gTargets;
 enum class DirectBatchPhase : uint8_t {
     Preparing,
@@ -52,11 +56,16 @@ bool ConfigureEvent(int eventId, UnityVulkanGraphicsQueueAccess queueAccess, uin
     return true;
 }
 
-VulkanTarget* FindTarget(void* handle) {
+VulkanTarget* FindTargetLocked(void* handle) {
     const auto found = std::find_if(gTargets.begin(), gTargets.end(), [handle](const auto& target) {
         return target.get() == handle;
     });
     return found == gTargets.end() ? nullptr : found->get();
+}
+
+bool HasRegisteredTargets() {
+    std::lock_guard targetsLock(gTargetsMutex);
+    return !gTargets.empty();
 }
 
 auto FindDirectBatch(uint64_t token) {
@@ -118,7 +127,8 @@ VulkanTarget* ValidatedTarget(const MilestroUnityRenderSubmission& submission) {
         return nullptr;
     }
 
-    VulkanTarget* target = FindTarget(payload.vulkanTarget);
+    std::lock_guard targetsLock(gTargetsMutex);
+    VulkanTarget* target = FindTargetLocked(payload.vulkanTarget);
     if (target == nullptr || target->generation != payload.vulkanTargetGeneration ||
         target->deviceEpoch != payload.deviceEpoch || target->nativeTexture != payload.nativeTextureHandle ||
         target->width != payload.width || target->height != payload.height || !target->backend.Matches(kind)) {
@@ -128,14 +138,19 @@ VulkanTarget* ValidatedTarget(const MilestroUnityRenderSubmission& submission) {
 }
 
 void DestroyAllTargetsImmediately() {
-    for (auto& target: gTargets) {
+    std::vector<std::unique_ptr<VulkanTarget>> targetsToDestroy;
+    {
+        std::lock_guard targetsLock(gTargetsMutex);
+        targetsToDestroy.swap(gTargets);
+    }
+
+    for (auto& target: targetsToDestroy) {
         VulkanBackendKind kind = VulkanBackendKind::Direct;
         if (target->backend.Matches(VulkanBackendKind::StagingCopy)) {
             kind = VulkanBackendKind::StagingCopy;
         }
         BackendForKind(kind).DestroyTargetImmediately(std::move(target->state));
     }
-    gTargets.clear();
 }
 
 VulkanSubmissionResult PrepareWithBackend(MilestroUnityRenderSubmission* submission, VulkanBackendKind expectedKind) {
@@ -178,7 +193,7 @@ void OnGraphicsDeviceEvent(UnityGfxDeviceEventType eventType,
         return;
     }
 
-    if (gVulkan != nullptr || !gTargets.empty() || !gPreparedDirectBatches.empty()) {
+    if (gVulkan != nullptr || HasRegisteredTargets() || !gPreparedDirectBatches.empty()) {
         DestroyAllTargetsImmediately();
         DirectBackend().Shutdown();
         StagingCopyBackend().Shutdown();
@@ -205,7 +220,10 @@ void OnGraphicsDeviceEvent(UnityGfxDeviceEventType eventType,
     }
 
     try {
-        gTargets.reserve(kMaximumRegisteredTargets);
+        {
+            std::lock_guard targetsLock(gTargetsMutex);
+            gTargets.reserve(kMaximumRegisteredTargets);
+        }
         gPreparedDirectBatches.reserve(kMaximumRegisteredTargets);
     } catch (const std::bad_alloc&) {
         MILESTROLOG_ERROR("Milestro Vulkan target registry allocation failed.");
@@ -244,11 +262,20 @@ int64_t CreateTarget(void* nativeTexture,
     VulkanBackendKind kind = VulkanBackendKind::Direct;
     std::size_t pixelBytes = 0;
     if (gVulkan == nullptr || nativeTexture == nullptr || deviceEpoch == 0 ||
-        !VulkanBackendKindFromRaw(backend, kind) || !TryPixelBytes(width, height, pixelBytes) ||
-        gTargets.size() + DirectBackend().PendingRetirementCount() + StagingCopyBackend().PendingRetirementCount() >=
-                kMaximumRegisteredTargets ||
-        gNextTargetGeneration == std::numeric_limits<uint64_t>::max()) {
+        !VulkanBackendKindFromRaw(backend, kind) || !TryPixelBytes(width, height, pixelBytes)) {
         return MILESTRO_API_RET_FAILED;
+    }
+
+    const std::size_t pendingRetirements =
+            DirectBackend().PendingRetirementCount() + StagingCopyBackend().PendingRetirementCount();
+    uint64_t nextGeneration = 0;
+    {
+        std::lock_guard targetsLock(gTargetsMutex);
+        if (gTargets.size() + pendingRetirements >= kMaximumRegisteredTargets ||
+            gNextTargetGeneration == std::numeric_limits<uint64_t>::max()) {
+            return MILESTRO_API_RET_FAILED;
+        }
+        nextGeneration = gNextTargetGeneration + 1;
     }
 
     std::unique_ptr<VulkanTarget> registered;
@@ -261,18 +288,28 @@ int64_t CreateTarget(void* nativeTexture,
         registered->width = width;
         registered->height = height;
         registered->deviceEpoch = deviceEpoch;
-        registered->generation = gNextTargetGeneration + 1;
+        registered->generation = nextGeneration;
         registered->state = BackendForKind(kind).CreateTarget(registered->generation, pixelBytes);
         if (registered->state == nullptr) {
             return MILESTRO_API_RET_FAILED;
         }
-        gTargets.push_back(std::move(registered));
     } catch (const std::bad_alloc&) {
         return MILESTRO_API_RET_FAILED;
     }
 
-    VulkanTarget* created = gTargets.back().get();
-    gNextTargetGeneration = created->generation;
+    VulkanTarget* created = nullptr;
+    try {
+        std::lock_guard targetsLock(gTargetsMutex);
+        gTargets.push_back(std::move(registered));
+        created = gTargets.back().get();
+        gNextTargetGeneration = created->generation;
+    } catch (const std::bad_alloc&) {
+        if (registered != nullptr) {
+            BackendForKind(kind).DestroyTargetImmediately(std::move(registered->state));
+        }
+        return MILESTRO_API_RET_FAILED;
+    }
+
     target = created;
     generation = created->generation;
     return MILESTRO_API_RET_OK;
@@ -284,20 +321,33 @@ int64_t DestroyTarget(void*& target, uint64_t generation, uint64_t deviceEpoch, 
         return MILESTRO_API_RET_OK;
     }
 
-    const auto found = std::find_if(gTargets.begin(), gTargets.end(), [handle = target](const auto& candidate) {
-        return candidate.get() == handle;
-    });
-    if (found == gTargets.end() || (*found)->generation != generation || (*found)->deviceEpoch != deviceEpoch) {
-        target = nullptr;
-        return MILESTRO_API_RET_OK;
+    VulkanTarget* candidate = nullptr;
+    VulkanBackendKind kind = VulkanBackendKind::Direct;
+    {
+        std::lock_guard targetsLock(gTargetsMutex);
+        candidate = FindTargetLocked(target);
+        if (candidate == nullptr || candidate->generation != generation || candidate->deviceEpoch != deviceEpoch) {
+            target = nullptr;
+            return MILESTRO_API_RET_OK;
+        }
+        kind = candidate->backend.Matches(VulkanBackendKind::StagingCopy) ? VulkanBackendKind::StagingCopy
+                                                                          : VulkanBackendKind::Direct;
     }
 
-    VulkanBackendKind kind = (*found)->backend.Matches(VulkanBackendKind::StagingCopy) ? VulkanBackendKind::StagingCopy
-                                                                                       : VulkanBackendKind::Direct;
-    if (!BackendForKind(kind).RetireTarget((*found)->state)) {
+    if (!BackendForKind(kind).RetireTarget(candidate->state)) {
         return MILESTRO_API_RET_FAILED;
     }
-    gTargets.erase(found);
+
+    {
+        std::lock_guard targetsLock(gTargetsMutex);
+        const auto found = std::find_if(gTargets.begin(), gTargets.end(), [candidate](const auto& item) {
+            return item.get() == candidate;
+        });
+        if (found != gTargets.end()) {
+            gTargets.erase(found);
+        }
+    }
+
     target = nullptr;
     retirementPending = HasPendingRetirements() ? 1 : 0;
     return MILESTRO_API_RET_OK;
@@ -391,9 +441,13 @@ void FailDirectPreparedForTarget(void* target,
                                  uint64_t generation,
                                  uint64_t deviceEpoch,
                                  VulkanSubmissionCompletion complete) {
-    VulkanTarget* registered = FindTarget(target);
-    if (registered == nullptr || registered->generation != generation || registered->deviceEpoch != deviceEpoch) {
-        return;
+    VulkanTarget* registered = nullptr;
+    {
+        std::lock_guard targetsLock(gTargetsMutex);
+        registered = FindTargetLocked(target);
+        if (registered == nullptr || registered->generation != generation || registered->deviceEpoch != deviceEpoch) {
+            return;
+        }
     }
     auto batch = gPreparedDirectBatches.begin();
     while (batch != gPreparedDirectBatches.end()) {

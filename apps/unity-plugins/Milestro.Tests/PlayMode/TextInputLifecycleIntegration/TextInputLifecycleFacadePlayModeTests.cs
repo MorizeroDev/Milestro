@@ -21,6 +21,7 @@ namespace Milestro.Tests.TextInputLifecycle.Integration.PlayMode
                 typeof(TextInputLifecycleIntegrationInputModule));
             var root = new GameObject("Task159 Scenario Root");
             root.SetActive(false);
+            HybridInputRuntime.SetApplicationFocusOverrideForTests(true);
             try
             {
                 var noListener = CreateInput("NoListener", root.transform);
@@ -66,6 +67,7 @@ namespace Milestro.Tests.TextInputLifecycle.Integration.PlayMode
                 TextInputLifecycleIntegrationStableRecorder.Disarm();
                 TextInputLifecycleIntegrationStableRecorder.Reset();
                 HybridInputRuntime.SetProviderOverride(null);
+                HybridInputRuntime.SetApplicationFocusOverrideForTests(null);
                 Object.Destroy(root);
                 Object.Destroy(eventSystemObject);
             }

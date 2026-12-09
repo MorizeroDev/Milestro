@@ -486,7 +486,14 @@ namespace Milestro.Tests
 
                 Assert.That(producer.HasOutput, Is.True);
                 Assert.That(rawImage.enabled, Is.True);
-                Assert.That(rawImage.texture, Is.TypeOf<RenderTexture>());
+                var expectedSurfaceType = SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Direct3D12
+                    ? typeof(Texture2D)
+                    : typeof(RenderTexture);
+                Assert.That(rawImage.texture, Is.TypeOf(expectedSurfaceType));
+                if (rawImage.texture is Texture2D d3d12Surface)
+                {
+                    Assert.That(d3d12Surface.format, Is.Not.EqualTo(TextureFormat.Alpha8));
+                }
                 Assert.That(rawImage.canvasRenderer.hasRectClipping, Is.True);
 
                 // 3. Switch back to white text -> GlyphMesh restored and clipped in a single ForceUpdateCanvases().
