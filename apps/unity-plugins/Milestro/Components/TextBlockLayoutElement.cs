@@ -463,11 +463,20 @@ namespace Milestro.Components
             }
 
             viewport.GetWorldCorners(worldCorners);
+            var visualWorldShift = Vector3.zero;
+            if (ScrollRectComponent() is MilestroScrollRect milestroScrollRect &&
+                milestroScrollRect.TryGetPendingVisualOffset(out var visualTarget, out var visualDelta) &&
+                visualTarget != null &&
+                (transform == visualTarget || transform.IsChildOf(visualTarget)))
+            {
+                visualWorldShift = visualTarget.TransformVector(new Vector3(visualDelta.x, visualDelta.y, 0f));
+            }
+
             var viewportTopInItem = float.NegativeInfinity;
             var viewportBottomInItem = float.PositiveInfinity;
             for (var i = 0; i < worldCorners.Length; ++i)
             {
-                var itemPoint = itemRect.InverseTransformPoint(worldCorners[i]);
+                var itemPoint = itemRect.InverseTransformPoint(worldCorners[i] - visualWorldShift);
                 viewportTopInItem = Mathf.Max(viewportTopInItem, itemPoint.y);
                 viewportBottomInItem = Mathf.Min(viewportBottomInItem, itemPoint.y);
             }

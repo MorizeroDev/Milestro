@@ -1183,6 +1183,115 @@ namespace Milestro.Tests
                 Is.EqualTo(HybridScrollCapability.DeltaOnly));
         }
 
+        [Test]
+        public void ApplyVisualOffsetRefreshesDescendantRectMaskClipping()
+        {
+            var canvasObject = new GameObject("Elastic Clip Canvas", typeof(RectTransform), typeof(Canvas));
+            var scrollObject = new GameObject("ScrollRect", typeof(RectTransform));
+            var viewportObject = new GameObject("Viewport", typeof(RectTransform), typeof(RectMask2D));
+            var contentObject = new GameObject("Content", typeof(RectTransform));
+            var nestedMaskObject = new GameObject("InlinePrefabContainer", typeof(RectTransform), typeof(RectMask2D));
+            var clippableObject = new GameObject("InlinePrefabGraphic", typeof(RectTransform), typeof(CanvasRenderer));
+            HybridInputRuntime.ResetState();
+
+            try
+            {
+                using var providerRegistration = HybridInputRuntime.RegisterProvider(new ScrollProvider(
+                    HybridScrollCapability.DeltaOnly,
+                    eventData => new HybridScrollInput(eventData.scrollDelta, DeltaOnly())));
+                RuntimeDispatcher().RefreshEnvironment(new HybridInputEnvironment(null, 1, true));
+
+                var canvas = canvasObject.GetComponent<Canvas>();
+                canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+                ((RectTransform)canvasObject.transform).sizeDelta = new Vector2(400f, 400f);
+
+                scrollObject.transform.SetParent(canvasObject.transform, false);
+                var scrollRectTransform = (RectTransform)scrollObject.transform;
+                scrollRectTransform.sizeDelta = new Vector2(200f, 200f);
+
+                viewportObject.transform.SetParent(scrollObject.transform, false);
+                var viewportRect = (RectTransform)viewportObject.transform;
+                viewportRect.anchorMin = Vector2.zero;
+                viewportRect.anchorMax = Vector2.one;
+                viewportRect.sizeDelta = Vector2.zero;
+
+                contentObject.transform.SetParent(viewportObject.transform, false);
+                var contentRect = (RectTransform)contentObject.transform;
+                contentRect.SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal, 200f);
+                contentRect.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, 500f);
+
+                nestedMaskObject.transform.SetParent(contentObject.transform, false);
+                var nestedMaskRect = (RectTransform)nestedMaskObject.transform;
+                nestedMaskRect.sizeDelta = new Vector2(120f, 60f);
+
+                clippableObject.transform.SetParent(nestedMaskObject.transform, false);
+                var spy = clippableObject.AddComponent<ClippableSpy>();
+                ((RectTransform)clippableObject.transform).sizeDelta = new Vector2(80f, 24f);
+                spy.RecalculateClipping();
+
+                var owner = scrollObject.AddComponent<MilestroScrollRect>();
+                owner.viewport = viewportRect;
+                owner.content = contentRect;
+                Canvas.ForceUpdateCanvases();
+
+                var nestedMask = nestedMaskObject.GetComponent<RectMask2D>();
+                nestedMask.PerformClipping();
+                Assert.That(spy.HasValidClipRect, Is.True);
+                var baselineClipRect = spy.LastClipRect;
+
+                var settings = Settings(true, 0.5f, 96f, 0.24f, 0.08f);
+                var maxScrollY = InvokePrivate<float>(owner, "MaxScrollY");
+                var y = GetPrivateField<ScrollElasticAxis>(owner, "scrollElasticY");
+                y.Apply(maxScrollY, maxScrollY, 48f, settings, out _);
+                Assert.That(y.Offset, Is.GreaterThan(1f));
+
+                InvokePrivate(owner, "ApplyVisualOffset");
+                Assert.That(spy.LastClipRect.y, Is.GreaterThan(baselineClipRect.y + 0.5f));
+            }
+            finally
+            {
+                HybridInputRuntime.ResetState();
+                UnityEngine.Object.DestroyImmediate(canvasObject);
+            }
+        }
+
+        [ExecuteAlways]
+        private sealed class ClippableSpy : UIBehaviour, IClippable
+        {
+            public Rect LastClipRect { get; private set; }
+            public bool HasValidClipRect { get; private set; }
+            public RectTransform rectTransform => (RectTransform)transform;
+
+            protected override void OnEnable()
+            {
+                base.OnEnable();
+                RecalculateClipping();
+            }
+
+            public void RecalculateClipping()
+            {
+                var mask = MaskUtilities.GetRectMaskForClippable(this);
+                if (mask != null)
+                {
+                    mask.AddClippable(this);
+                }
+            }
+
+            public void Cull(Rect clipRect, bool validRect)
+            {
+            }
+
+            public void SetClipRect(Rect value, bool validRect)
+            {
+                LastClipRect = value;
+                HasValidClipRect = validRect;
+            }
+
+            public void SetClipSoftness(Vector2 clipSoftness)
+            {
+            }
+        }
+
         private static ScrollElasticAxis OverscrolledAxis(ScrollElasticSettings settings)
         {
             var axis = new ScrollElasticAxis();

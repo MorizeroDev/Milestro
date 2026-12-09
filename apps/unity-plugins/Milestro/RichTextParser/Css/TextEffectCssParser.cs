@@ -424,13 +424,18 @@ namespace Milestro.RichTextParser.Css
         }
 
         /// <summary>
-        /// Parses hex/named colors through <see cref="ColorUtils"/> plus the CSS <c>rgb()</c> and
-        /// <c>rgba()</c> functional notations that <see cref="ColorUtils"/> does not understand.
+        /// Parses named colors, hex notations, <c>oklab()</c>, and <c>oklch()</c> through
+        /// <see cref="ColorUtils.TryParseColor"/> plus CSS <c>rgb()</c> and <c>rgba()</c> functional notations.
         /// </summary>
         internal static bool TryParseCssColor(string text, out Color color)
         {
             color = default;
             var value = text.Trim();
+            if (string.IsNullOrEmpty(value))
+            {
+                return false;
+            }
+
             var open = value.IndexOf('(');
             if (open < 0)
             {
@@ -438,6 +443,22 @@ namespace Milestro.RichTextParser.Css
             }
 
             var function = value.Substring(0, open).Trim().ToLowerInvariant();
+            if (function == "oklab" || function == "oklch")
+            {
+                if (!value.EndsWith(")", StringComparison.Ordinal) ||
+                    !ColorUtils.TryParseColor(value, out var parsedColor))
+                {
+                    return false;
+                }
+
+                color = new Color(
+                    Mathf.Clamp01(parsedColor.r),
+                    Mathf.Clamp01(parsedColor.g),
+                    Mathf.Clamp01(parsedColor.b),
+                    Mathf.Clamp01(parsedColor.a));
+                return true;
+            }
+
             if ((function != "rgb" && function != "rgba") || !value.EndsWith(")", StringComparison.Ordinal))
             {
                 return false;

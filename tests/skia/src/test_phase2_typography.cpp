@@ -624,6 +624,34 @@ TEST_F(Phase2TypographyTest, P2_3_HeadMiddleAndTailEllipsisHorizontalAndVertical
     ASSERT_EQ(midBoxes.size(), 2u);
     EXPECT_LT(midBoxes[0].rect.right(), midBoxes[1].rect.left());
 
+    auto expectTrailingGlyphPainted = [](milestro_text::Paragraph* para,
+                                         const milestro_text::Paragraph::GlyphInfoResult& trailing) {
+        SkBitmap bmp;
+        bmp.allocN32Pixels(180, 60);
+        bmp.eraseColor(SK_ColorWHITE);
+        SkCanvas canvas(bmp);
+        para->paint(&canvas, 0, 0);
+
+        const int x0 = std::max(0, static_cast<int>(std::floor(trailing.bounds.left())));
+        const int x1 = std::min(bmp.width(), static_cast<int>(std::ceil(trailing.bounds.right())));
+        const int y0 = std::max(0, static_cast<int>(std::floor(trailing.bounds.top())));
+        const int y1 = std::min(bmp.height(), static_cast<int>(std::ceil(trailing.bounds.bottom())));
+        bool hasInkInTrailingGlyph = false;
+        for (int y = y0; y < y1 && !hasInkInTrailingGlyph; ++y) {
+            for (int x = x0; x < x1; ++x) {
+                if (bmp.getColor(x, y) != SK_ColorWHITE) {
+                    hasInkInTrailingGlyph = true;
+                    break;
+                }
+            }
+        }
+        EXPECT_TRUE(hasInkInTrailingGlyph);
+    };
+    milestro_text::Paragraph::GlyphInfoResult giStartLast;
+    ASSERT_TRUE(hStart->getGlyphInfoAtUtf16(15, giStartLast));
+    expectTrailingGlyphPainted(hStart.get(), giStartLast);
+    expectTrailingGlyphPainted(hMid.get(), giLast);
+
     // Vertical kStart & kMiddle
     const std::string kana = "あいうえおかきくけこ";
     auto makeVert = [&](skia_text::EllipsisPosition pos, skia_text::WritingMode wm) {

@@ -148,6 +148,29 @@ namespace Milestro.Tests
             Assert.That(state.Shadows, Has.Count.EqualTo(1));
         }
 
+        [Test]
+        public void ParsesOklchAndOklabColorsOnFontAndStyle()
+        {
+            var oklchState = ParseSingle("<font color=\"oklch(0.75 0.14 230)\">x</font>");
+            Assert.That(oklchState.Color, Is.Not.Null);
+            Assert.That(oklchState.Color!.Value.b, Is.GreaterThan(oklchState.Color!.Value.r));
+            Assert.That(oklchState.Color!.Value.a, Is.EqualTo(1f).Within(0.01f));
+
+            var cssState = ParseSingle(
+                "<span style=\"color: oklch(72% 0.15 150deg / 80%); background-color: oklab(0.65 -0.1 0.08 / 0.5); " +
+                "-webkit-text-stroke: 1.5px oklch(0.8 0.12 40)\">x</span>");
+            Assert.That(cssState.Color, Is.Not.Null);
+            Assert.That(cssState.Color!.Value.g, Is.GreaterThan(cssState.Color!.Value.r));
+            Assert.That(cssState.Color!.Value.a, Is.EqualTo(0.8f).Within(0.01f));
+            Assert.That(cssState.BackgroundColor, Is.Not.Null);
+            Assert.That(cssState.BackgroundColor!.Value.a, Is.EqualTo(0.5f).Within(0.01f));
+            Assert.That(cssState.OutlineColor, Is.Not.Null);
+
+            var fallback = ParseSingle("<span style=\"color: #22c55e; color: unknown(75%)\">x</span>");
+            Assert.That(fallback.Color, Is.Not.Null);
+            Assert.That(fallback.Color!.Value.g, Is.GreaterThan(0.7f));
+        }
+
         private static TextStyleState ParseSingle(string markup)
         {
             var payload = Parse(markup);

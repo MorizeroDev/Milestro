@@ -1767,6 +1767,13 @@ namespace Milestro.Components.Internal
             return renderTarget != null && renderTarget.TryGetTextQuerySnapshot(out snapshot);
         }
 
+        internal bool TryGetOutputFlowSlice(out float startY, out float endY)
+        {
+            startY = 0f;
+            endY = 0f;
+            return renderTarget != null && renderTarget.TryGetOutputFlowSlice(out startY, out endY);
+        }
+
         private Vector2Int CurrentSize()
         {
             var rectTransform = RectTransformComponent();
@@ -2099,6 +2106,16 @@ namespace Milestro.Components.Internal
                 if (!m_rebuildingResources)
                 {
                     NotifyOutputChanged();
+                    if (isActiveAndEnabled && renderTarget != null && renderTarget.HasPendingWork)
+                    {
+                        RequestPreparation();
+#if UNITY_EDITOR
+                        if (!Application.isPlaying)
+                        {
+                            QueueEditorRebuild();
+                        }
+#endif
+                    }
                 }
 #if UNITY_EDITOR
                 if (!Application.isPlaying && isActiveAndEnabled)

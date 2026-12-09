@@ -73,6 +73,14 @@ namespace Milestro.Components.Internal
             snapshot = default;
             return false;
         }
+
+        bool TryGetOutputFlowSlice(out float startY, out float endY)
+        {
+            startY = 0f;
+            endY = 0f;
+            return false;
+        }
+
         bool Rebuild(TextBlockRenderViewport viewport,
             ColorSpace colorSpace,
             TextBlockRenderTargetSettings settings,

@@ -166,6 +166,40 @@ namespace Milestro.Tests
             }
         }
 
+        [Test]
+        public void MaxLinesWithEllipsisMatchesClampedRenderedContentHeight()
+        {
+            const string content =
+                "<p style=\"width: 180px; --milestro-ellipsis-position: end\">end: Assets/Plugins/Milestro/RichTextParser/Css/TextEffectCssParser.cs</p>" +
+                "<p style=\"width: 180px; --milestro-ellipsis-position: start\">start: Assets/Plugins/Milestro/RichTextParser/Css/TextEffectCssParser.cs</p>" +
+                "<p style=\"width: 180px; --milestro-ellipsis-position: middle\">middle: Assets/Plugins/Milestro/RichTextParser/Css/TextEffectCssParser.cs</p>";
+            var clampedStyle = new ParagraphStyleSettings { maxLines = 1, paragraphSpacing = 6f };
+            var unclampedStyle = new ParagraphStyleSettings { maxLines = 0, paragraphSpacing = 6f };
+            var textStyle = new TextStyleSettings { size = 20f };
+            var clampedSettings = new TextBlockRenderTargetSettings(content, new Margin(), clampedStyle,
+                textStyle, XmlRichTextParser.Id, TextBlockWrapMode.Wrap, TextOverflow.Ellipsis);
+            var unclampedSettings = new TextBlockRenderTargetSettings(content, new Margin(), unclampedStyle,
+                textStyle, XmlRichTextParser.Id, TextBlockWrapMode.Wrap, TextOverflow.Clip);
+
+            using var clampedMeasurement = new TextBlockIntrinsicMeasurement(clampedSettings);
+            using var unclampedMeasurement = new TextBlockIntrinsicMeasurement(unclampedSettings);
+            using var clampedTarget = new TextBlockRenderTarget();
+
+            var available = new UnityEngine.Vector2(220f, 300f);
+            clampedMeasurement.SetAvailableSize(available);
+            unclampedMeasurement.SetAvailableSize(available);
+            var clampedMetrics = clampedMeasurement.Measure(20f, 220f);
+            var unclampedMetrics = unclampedMeasurement.Measure(20f, 220f);
+
+            var viewport = TextBlockRenderViewport.Invisible(new UnityEngine.Vector2Int(220, 300), default);
+            Assert.That(clampedTarget.Rebuild(viewport, UnityEngine.ColorSpace.Gamma,
+                clampedSettings, true, null), Is.True);
+
+            Assert.That(clampedMetrics.ContentHeight, Is.EqualTo(clampedTarget.ContentSize.y).Within(0.5f));
+            Assert.That(clampedMetrics.ContentHeight, Is.LessThan(unclampedMetrics.ContentHeight * 0.75f));
+            Assert.That(clampedMetrics.MinContentWidth, Is.LessThan(clampedMetrics.MaxContentWidth));
+        }
+
         private static TextBlockIntrinsicMeasurement CreateMeasurement(string content,
             TextOverflow overflow,
             float paragraphSpacing)

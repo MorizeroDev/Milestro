@@ -45,6 +45,7 @@ namespace Milestro.Components
     /// <summary>
     /// Hosts, positions, clips, and pools interactive UI prefabs over <see cref="TextBlock"/> inline placeholders.
     /// </summary>
+    [DefaultExecutionOrder(1100)]
     [ExecuteAlways]
     [DisallowMultipleComponent]
     [RequireComponent(typeof(TextBlock))]

@@ -101,6 +101,9 @@ namespace Milestro.Components.Internal
         private Vector2 viewportSize;
         private Vector2 maxScrollOffset;
         private Vector2Int outputVisibleSizePixels = Vector2Int.one;
+        private bool hasOutputFlowSlice;
+        private float outputFlowSliceStartY;
+        private float outputFlowSliceEndY;
         private IReadOnlyList<RichTextParser.LinkAnnotation> linkAnnotations =
             Array.Empty<RichTextParser.LinkAnnotation>();
         private IReadOnlyList<RichTextParser.ParagraphPayload.ElementAnnotation> elementAnnotations =
@@ -512,7 +515,10 @@ namespace Milestro.Components.Internal
             var outputSizePixels = NormalizeSize(viewport.OutputSizePixels);
             var visibleOutputSizePixels = ClampVisibleOutputSize(NormalizeSize(viewport.VisibleOutputSizePixels),
                 outputSizePixels);
-            outputVisibleSizePixels = visibleOutputSizePixels;
+            if (!HasOutput)
+            {
+                outputVisibleSizePixels = visibleOutputSizePixels;
+            }
 
             if (TextBlockVerticalLayoutSupport.IsVertical(effectiveSettings))
             {
@@ -961,6 +967,7 @@ namespace Milestro.Components.Internal
             contentSize = Vector2.zero;
             viewportSize = Vector2.zero;
             maxScrollOffset = Vector2.zero;
+            ClearOutputFlowSlice();
             MarkOutputChanged();
         }
 
@@ -1001,6 +1008,7 @@ namespace Milestro.Components.Internal
             hasContentSnapshot = false;
             contentSnapshot = default;
             linkGeometryPublication.Reset();
+            ClearOutputFlowSlice();
             MarkOutputChanged();
         }
 
@@ -1025,7 +1033,6 @@ namespace Milestro.Components.Internal
             var outputSizePixels = NormalizeSize(viewport.OutputSizePixels);
             var visibleOutputSizePixels = ClampVisibleOutputSize(NormalizeSize(viewport.VisibleOutputSizePixels),
                 outputSizePixels);
-            outputVisibleSizePixels = visibleOutputSizePixels;
 
             var needsDraw = GlyphMeshConfigurationChanged || !HasOutput;
 
@@ -1067,10 +1074,12 @@ namespace Milestro.Components.Internal
                 }
             }
             needsDraw |= paintChanged;
+            needsDraw |= HasOutputViewportMismatch(viewport, visibleOutputSizePixels);
             if (!viewport.DrawOutput)
             {
                 ClearGlyphMeshOutput();
                 ClearSurfaceOutput();
+                ClearOutputFlowSlice();
                 linkGeometryPublication.InvalidatePublished();
                 layoutChanged = false;
                 paintChanged = false;
@@ -1080,6 +1089,7 @@ namespace Milestro.Components.Internal
             needsDraw |= GlyphMeshViewportChanged(viewport);
             if (TryRebuildGlyphMesh(settings, viewport, layoutSizePixels, visibleOutputSizePixels, needsDraw))
             {
+                CommitOutputViewport(viewport, visibleOutputSizePixels);
                 layoutChanged = false;
                 paintChanged = false;
                 return true;
@@ -1094,6 +1104,7 @@ namespace Milestro.Components.Internal
             needsDraw |= surfaceChanged;
             if (!surfaceReady || surface == null || !surface.HasSurface)
             {
+                ClearOutputFlowSlice();
                 layoutChanged = false;
                 paintChanged = true;
                 linkGeometryPublication.InvalidatePublished();
@@ -1102,6 +1113,7 @@ namespace Milestro.Components.Internal
 
             if (!needsDraw)
             {
+                CommitOutputViewport(viewport, visibleOutputSizePixels);
                 return true;
             }
 
@@ -1150,6 +1162,7 @@ namespace Milestro.Components.Internal
                 return false;
             }
 
+            CommitOutputViewport(viewport, visibleOutputSizePixels);
             layoutChanged = false;
             paintChanged = false;
             return true;
@@ -1192,6 +1205,7 @@ namespace Milestro.Components.Internal
             viewportSize = Vector2.zero;
             maxScrollOffset = Vector2.zero;
             outputVisibleSizePixels = Vector2Int.one;
+            ClearOutputFlowSlice();
             linkAnnotations = Array.Empty<RichTextParser.LinkAnnotation>();
             elementAnnotations = Array.Empty<RichTextParser.ParagraphPayload.ElementAnnotation>();
             timelineEvents = Array.Empty<RichTextParser.NarrativeTimelineEvent>();
@@ -1223,7 +1237,6 @@ namespace Milestro.Components.Internal
             var outputSizePixels = NormalizeSize(viewport.OutputSizePixels);
             var visibleOutputSizePixels = ClampVisibleOutputSize(
                 NormalizeSize(viewport.VisibleOutputSizePixels), outputSizePixels);
-            outputVisibleSizePixels = visibleOutputSizePixels;
 
             var needsDraw = !HasOutput;
             var surfaceReady = true;
@@ -1286,9 +1299,11 @@ namespace Milestro.Components.Internal
                 needsDraw = true;
             }
             needsDraw |= paintChanged;
+            needsDraw |= HasOutputViewportMismatch(viewport, visibleOutputSizePixels);
 
             if (!viewport.DrawOutput)
             {
+                ClearOutputFlowSlice();
                 linkGeometryPublication.InvalidatePublished();
                 layoutChanged = false;
                 paintChanged = false;
@@ -1297,6 +1312,7 @@ namespace Milestro.Components.Internal
 
             if (!surfaceReady || surface == null || !surface.HasSurface)
             {
+                ClearOutputFlowSlice();
                 layoutChanged = false;
                 paintChanged = true;
                 linkGeometryPublication.InvalidatePublished();
@@ -1305,6 +1321,7 @@ namespace Milestro.Components.Internal
 
             if (!needsDraw)
             {
+                CommitOutputViewport(viewport, visibleOutputSizePixels);
                 return true;
             }
 
@@ -1352,9 +1369,74 @@ namespace Milestro.Components.Internal
                 return false;
             }
 
+            CommitOutputViewport(viewport, visibleOutputSizePixels);
             layoutChanged = false;
             paintChanged = false;
             return true;
+        }
+
+        public bool TryGetOutputFlowSlice(out float startY, out float endY)
+        {
+            if (!hasOutputFlowSlice || !HasOutput || outputFlowSliceEndY <= outputFlowSliceStartY)
+            {
+                startY = 0f;
+                endY = 0f;
+                return false;
+            }
+
+            startY = outputFlowSliceStartY;
+            endY = outputFlowSliceEndY;
+            return true;
+        }
+
+        private bool HasOutputViewportMismatch(TextBlockRenderViewport viewport, Vector2Int visibleSizePixels)
+        {
+            if (outputVisibleSizePixels != visibleSizePixels)
+            {
+                return true;
+            }
+
+            var nextHasSlice = viewport.DrawOutput && viewport.SliceOutput;
+            if (hasOutputFlowSlice != nextHasSlice)
+            {
+                return true;
+            }
+
+            if (!nextHasSlice)
+            {
+                return false;
+            }
+
+            var nextStartY = scrollOffset.y;
+            var nextEndY = scrollOffset.y + visibleSizePixels.y;
+            return !Mathf.Approximately(outputFlowSliceStartY, nextStartY) ||
+                   !Mathf.Approximately(outputFlowSliceEndY, nextEndY);
+        }
+
+        private void CommitOutputViewport(TextBlockRenderViewport viewport, Vector2Int visibleSizePixels)
+        {
+            var nextHasSlice = viewport.DrawOutput && viewport.SliceOutput;
+            var nextStartY = nextHasSlice ? scrollOffset.y : 0f;
+            var nextEndY = nextHasSlice ? scrollOffset.y + visibleSizePixels.y : 0f;
+            var changed = outputVisibleSizePixels != visibleSizePixels ||
+                          hasOutputFlowSlice != nextHasSlice ||
+                          (nextHasSlice && (!Mathf.Approximately(outputFlowSliceStartY, nextStartY) ||
+                                            !Mathf.Approximately(outputFlowSliceEndY, nextEndY)));
+            outputVisibleSizePixels = visibleSizePixels;
+            hasOutputFlowSlice = nextHasSlice;
+            outputFlowSliceStartY = nextStartY;
+            outputFlowSliceEndY = nextEndY;
+            if (changed && HasOutput)
+            {
+                MarkOutputChanged();
+            }
+        }
+
+        private void ClearOutputFlowSlice()
+        {
+            hasOutputFlowSlice = false;
+            outputFlowSliceStartY = 0f;
+            outputFlowSliceEndY = 0f;
         }
 
         private bool ResolveVerticalParagraphs(IReadOnlyList<Paragraph> targetParagraphs,

@@ -25,6 +25,8 @@ namespace Milestro.Components.Internal
         private Vector2 availableSize;
         private readonly bool empty;
         private readonly List<float> naturalHeights = new List<float>();
+        private readonly List<float> naturalMinWidths = new List<float>();
+        private readonly List<float> naturalMaxWidths = new List<float>();
 
         public TextBlockIntrinsicMeasurement(TextBlockRenderTargetSettings settings)
         {
@@ -36,10 +38,39 @@ namespace Milestro.Components.Internal
 
             this.settings = settings;
             payload = settings.ParseContent();
-            using var paragraphStyle = settings.ParagraphStyle.ToParagraphStyle(false);
-            paragraphStyle.ClearMaxLines();
+            using var unclampedStyle = settings.ParagraphStyle.ToParagraphStyle(false);
+            unclampedStyle.ClearMaxLines();
             using var textStyle = settings.TextStyle.ToTextStyle();
-            paragraphs = payload.ToParagraphs(paragraphStyle, textStyle);
+            var hasLineClamp = settings.ParagraphStyle.singleLine || settings.ParagraphStyle.maxLines > 0;
+            if (hasLineClamp)
+            {
+                var unclampedParagraphs = payload.ToParagraphs(unclampedStyle, textStyle);
+                try
+                {
+                    foreach (var unclamped in unclampedParagraphs)
+                    {
+                        unclamped.Layout(float.MaxValue);
+                        naturalMinWidths.Add(unclamped.MinIntrinsicWidth);
+                        naturalMaxWidths.Add(unclamped.MaxIntrinsicWidth);
+                    }
+                }
+                finally
+                {
+                    foreach (var unclamped in unclampedParagraphs)
+                    {
+                        unclamped.Dispose();
+                    }
+                }
+
+                using var clampedStyle = settings.ParagraphStyle.ToParagraphStyle(
+                    settings.TextOverflow == TextOverflow.Ellipsis);
+                paragraphs = payload.ToParagraphs(clampedStyle, textStyle);
+            }
+            else
+            {
+                paragraphs = payload.ToParagraphs(unclampedStyle, textStyle);
+            }
+
             empty = payload.Placeholders.Count == 0;
             foreach (var block in payload.Blocks)
             {
@@ -48,10 +79,17 @@ namespace Milestro.Components.Internal
                     empty &= string.IsNullOrEmpty(segment.Content);
                 }
             }
-            foreach (var paragraph in paragraphs)
+            for (var index = 0; index < paragraphs.Count; ++index)
             {
+                var paragraph = paragraphs[index];
                 paragraph.Layout(float.MaxValue);
-                var paragraphMaxWidth = paragraph.MaxIntrinsicWidth;
+                if (!hasLineClamp)
+                {
+                    naturalMinWidths.Add(paragraph.MinIntrinsicWidth);
+                    naturalMaxWidths.Add(paragraph.MaxIntrinsicWidth);
+                }
+
+                var paragraphMaxWidth = naturalMaxWidths[index];
                 paragraph.Layout(Paragraph.ResolveNoWrapLayoutWidth(0f, paragraphMaxWidth));
                 naturalHeights.Add(paragraph.Height);
             }
@@ -80,19 +118,21 @@ namespace Milestro.Components.Internal
             for (var index = 0; index < paragraphs.Count; ++index)
             {
                 var paragraph = paragraphs[index];
+                var paragraphMinWidth = naturalMinWidths[index];
+                var paragraphMaxWidth = naturalMaxWidths[index];
                 var horizontalMargins = (marginLefts[index] + marginRights[index]) / scale;
                 var availableWidth = Math.Min(width - horizontalMargins, widths[index] / scale);
                 var usesNaturalLayout = float.IsPositiveInfinity(availableWidth) ||
-                                        availableWidth + 0.001f >= paragraph.MaxIntrinsicWidth;
+                                        availableWidth + 0.001f >= paragraphMaxWidth;
                 paragraph.Layout(usesNaturalLayout
-                    ? Paragraph.ResolveNoWrapLayoutWidth(0f, paragraph.MaxIntrinsicWidth)
+                    ? Paragraph.ResolveNoWrapLayoutWidth(0f, paragraphMaxWidth)
                     : Math.Max(1f, Mathf.Ceil(availableWidth)));
                 measuredWidth = Math.Max(measuredWidth,
                     paragraph.LongestLine * scale + marginLefts[index] + marginRights[index]);
                 measuredMinWidth = Math.Max(measuredMinWidth,
-                    paragraph.MinIntrinsicWidth * scale + marginLefts[index] + marginRights[index]);
+                    paragraphMinWidth * scale + marginLefts[index] + marginRights[index]);
                 measuredMaxWidth = Math.Max(measuredMaxWidth,
-                    paragraph.MaxIntrinsicWidth * scale + marginLefts[index] + marginRights[index]);
+                    paragraphMaxWidth * scale + marginLefts[index] + marginRights[index]);
                 heights.Add(paragraph.Height * scale);
             }
             var height = TextBlockBlockStack.Layout(heights, marginTops, marginBottoms,

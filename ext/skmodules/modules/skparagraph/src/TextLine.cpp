@@ -1887,14 +1887,22 @@ TextLine::ClipContext TextLine::measureTextInsideOneRun(TextRange textRange,
     result.clip.offset(textStartInLine, 0);
     //SkDebugf("@%f[%f:%f)\n", textStartInLine, result.clip.fLeft, result.clip.fRight);
 
-    if (compareRound(result.clip.fRight, fAdvance.fX, fOwner->getApplyRoundingHack()) > 0 && !includeGhostSpaces) {
+    const bool ellipsisPrecedesVisualRight =
+            fEllipsis != nullptr &&
+            (fHasMiddleEllipsis ||
+             (fEllipsisPosition == EllipsisPosition::kStart
+                      ? fOwner->paragraphStyle().getTextDirection() == TextDirection::kLtr
+                      : fOwner->paragraphStyle().getTextDirection() == TextDirection::kRtl));
+    const SkScalar maxVisualRight =
+            fAdvance.fX + (ellipsisPrecedesVisualRight ? fEllipsis->advance().fX : 0.0f);
+    if (compareRound(result.clip.fRight, maxVisualRight, fOwner->getApplyRoundingHack()) > 0 && !includeGhostSpaces) {
         // There are few cases when we need it.
         // The most important one: we measure the text with spaces at the end (or at the beginning in RTL)
         // and we should ignore these spaces
         if (fOwner->paragraphStyle().getTextDirection() == TextDirection::kLtr) {
-            // Clamp only down to clip.fLeft when the entire slice starts at or past fAdvance.fX
+            // Clamp only down to clip.fLeft when the entire slice starts at or past maxVisualRight
             SkScalar clampedRight =
-                    kSpacesAtVisualEnd ? std::max(fAdvance.fX, result.clip.fLeft) : fAdvance.fX;
+                    kSpacesAtVisualEnd ? std::max(maxVisualRight, result.clip.fLeft) : maxVisualRight;
             result.fExcludedTrailingSpaces = std::max(result.clip.fRight - clampedRight, 0.0f);
             result.clippingNeeded = true;
             result.clip.fRight = clampedRight;

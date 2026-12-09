@@ -55,6 +55,7 @@ namespace Milestro.Components
         [NonSerialized] private MovementType savedMovementType;
         [NonSerialized] private bool customDragActive;
         [NonSerialized] private PointerEventData? activeDragEventData;
+        [NonSerialized] private readonly List<RectMask2D> rectMaskScratch = new List<RectMask2D>(4);
 
         public new RectTransform content
         {
@@ -850,6 +851,60 @@ namespace Milestro.Components
             target.anchoredPosition = appliedVisualBasePosition + delta;
             appliedVisualContent = target;
             appliedVisualDelta = delta;
+            RefreshVisualOffsetClipping(target);
+        }
+
+        internal bool TryGetPendingVisualOffset(out RectTransform? targetContent, out Vector2 visualDelta)
+        {
+            targetContent = null;
+            visualDelta = Vector2.zero;
+            if (!isActiveAndEnabled || appliedVisualContent != null || !HasElasticState() || !CanUseCustomElastic())
+            {
+                return false;
+            }
+
+            var target = base.content;
+            var delta = new Vector2(-scrollElasticX.Offset, scrollElasticY.Offset);
+            if (target == null || delta == Vector2.zero)
+            {
+                return false;
+            }
+
+            targetContent = target;
+            visualDelta = delta;
+            return true;
+        }
+
+        private void RefreshVisualOffsetClipping(RectTransform target)
+        {
+            if (!isActiveAndEnabled)
+            {
+                return;
+            }
+
+            rectMaskScratch.Clear();
+            GetComponentsInParent(false, rectMaskScratch);
+            for (var i = 0; i < rectMaskScratch.Count; ++i)
+            {
+                var mask = rectMaskScratch[i];
+                if (mask != null && mask.isActiveAndEnabled)
+                {
+                    mask.PerformClipping();
+                }
+            }
+
+            rectMaskScratch.Clear();
+            target.GetComponentsInChildren(false, rectMaskScratch);
+            for (var i = 0; i < rectMaskScratch.Count; ++i)
+            {
+                var mask = rectMaskScratch[i];
+                if (mask != null && mask.isActiveAndEnabled)
+                {
+                    mask.PerformClipping();
+                }
+            }
+
+            rectMaskScratch.Clear();
         }
 
         private ScrollElasticSettings ElasticSettings()

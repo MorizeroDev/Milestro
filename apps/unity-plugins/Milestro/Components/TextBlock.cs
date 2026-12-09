@@ -854,8 +854,17 @@ namespace Milestro.Components
                     return false;
                 }
 
-                top = Mathf.Clamp(rect.yMax - flowVisibleStartY, rect.yMin, rect.yMax);
-                bottom = Mathf.Clamp(rect.yMax - flowVisibleEndY, rect.yMin, rect.yMax);
+                var sliceStartY = flowVisibleStartY;
+                var sliceEndY = flowVisibleEndY;
+                if (observedProducer != null &&
+                    observedProducer.TryGetOutputFlowSlice(out var renderedStartY, out var renderedEndY))
+                {
+                    sliceStartY = renderedStartY;
+                    sliceEndY = renderedEndY;
+                }
+
+                top = Mathf.Clamp(rect.yMax - sliceStartY, rect.yMin, rect.yMax);
+                bottom = Mathf.Clamp(rect.yMax - sliceEndY, rect.yMin, rect.yMax);
             }
 
             if (rect.width <= 0f || top <= bottom ||
@@ -1757,13 +1766,22 @@ namespace Milestro.Components
                 return;
             }
 
+            var sliceStartY = flowVisibleStartY;
+            var sliceEndY = flowVisibleEndY;
+            if (observedProducer != null &&
+                observedProducer.TryGetOutputFlowSlice(out var renderedStartY, out var renderedEndY))
+            {
+                sliceStartY = renderedStartY;
+                sliceEndY = renderedEndY;
+            }
+
             var rect = GetPixelAdjustedRect();
-            var top = Mathf.Clamp(rect.yMax - flowVisibleStartY, rect.yMin, rect.yMax);
-            var bottom = Mathf.Clamp(rect.yMax - flowVisibleEndY, rect.yMin, rect.yMax);
+            var top = Mathf.Clamp(rect.yMax - sliceStartY, rect.yMin, rect.yMax);
+            var bottom = Mathf.Clamp(rect.yMax - sliceEndY, rect.yMin, rect.yMax);
             if (bottom >= top)
             {
                 DebugFlow("mesh skip empty bounds " +
-                          $"range=[{flowVisibleStartY:F3},{flowVisibleEndY:F3}] " +
+                          $"range=[{sliceStartY:F3},{sliceEndY:F3}] " +
                           $"rect=({rect.xMin:F3},{rect.yMin:F3},{rect.width:F3},{rect.height:F3}) " +
                           $"top={top:F3} bottom={bottom:F3}");
                 return;
@@ -1772,7 +1790,7 @@ namespace Milestro.Components
             var bounds = new Vector4(rect.xMin, bottom, rect.xMax, top);
             var uvRect = UvRect;
             DebugFlow("mesh submit " +
-                      $"range=[{flowVisibleStartY:F3},{flowVisibleEndY:F3}] " +
+                      $"range=[{sliceStartY:F3},{sliceEndY:F3}] " +
                       $"bounds=({bounds.x:F3},{bounds.y:F3},{bounds.z:F3},{bounds.w:F3}) " +
                       $"texture={targetTexture.width}x{targetTexture.height} uv={uvRect}");
 
