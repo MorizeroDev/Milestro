@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
+using System.Runtime.InteropServices;
 using System.Text;
+using AOT;
 using Milestro.Binding;
 using Milestro.Components.Internal;
 using Milestro.Model;
@@ -12,6 +14,48 @@ namespace Milestro.Skia.TextLayout
 {
     public class Paragraph : DisposableNativeObject
     {
+        private static readonly MilestroCTypes.SkiaTextlayoutParagraphRectCallback s_collectRectCallback =
+            CollectRectCallback;
+        private static readonly MilestroCTypes.SkiaTextlayoutParagraphRectCallback s_collectMinMaxRectCallback =
+            CollectMinMaxRectCallback;
+        private static readonly MilestroCTypes.SkiaTextlayoutParagraphTextBoxCallback s_collectTextBoxCallback =
+            CollectTextBoxCallback;
+
+        [MonoPInvokeCallback(typeof(MilestroCTypes.SkiaTextlayoutParagraphRectCallback))]
+        private static ulong CollectRectCallback(IntPtr context, float left, float top, float right, float bottom)
+        {
+            if (context != IntPtr.Zero && GCHandle.FromIntPtr(context).Target is List<Rect> rects)
+            {
+                rects.Add(new Rect(left, top, right - left, bottom - top));
+            }
+
+            return 0;
+        }
+
+        [MonoPInvokeCallback(typeof(MilestroCTypes.SkiaTextlayoutParagraphRectCallback))]
+        private static ulong CollectMinMaxRectCallback(IntPtr context, float left, float top, float right, float bottom)
+        {
+            if (context != IntPtr.Zero && GCHandle.FromIntPtr(context).Target is List<Rect> rects)
+            {
+                rects.Add(Rect.MinMaxRect(left, top, right, bottom));
+            }
+
+            return 0;
+        }
+
+        [MonoPInvokeCallback(typeof(MilestroCTypes.SkiaTextlayoutParagraphTextBoxCallback))]
+        private static ulong CollectTextBoxCallback(IntPtr context,
+            float left, float top, float right, float bottom, int direction)
+        {
+            if (context != IntPtr.Zero && GCHandle.FromIntPtr(context).Target is List<ParagraphTextBox> boxes)
+            {
+                boxes.Add(new ParagraphTextBox(Rect.MinMaxRect(left, top, right, bottom),
+                    direction == 0 ? TextDirection.Rtl : TextDirection.Ltr));
+            }
+
+            return 0;
+        }
+
         internal Paragraph(IntPtr ptr)
             : base(ptr)
         {
@@ -250,16 +294,19 @@ namespace Milestro.Skia.TextLayout
             }
 
             ThrowIfDisposed();
-            MilestroCTypes.SkiaTextlayoutParagraphRectCallback callback = (_, left, top, right, bottom) =>
+            var handle = GCHandle.Alloc(rects);
+            try
             {
-                rects.Add(new Rect(left, top, right - left, bottom - top));
-                return 0;
-            };
-            ExitCodeUtil.ThrowIfFailed(BindingC.SkiaTextlayoutParagraphForEachRectInRange(NativePtr,
-                (ulong)startUtf16,
-                (ulong)endUtf16,
-                IntPtr.Zero,
-                callback));
+                ExitCodeUtil.ThrowIfFailed(BindingC.SkiaTextlayoutParagraphForEachRectInRange(NativePtr,
+                    (ulong)startUtf16,
+                    (ulong)endUtf16,
+                    GCHandle.ToIntPtr(handle),
+                    s_collectRectCallback));
+            }
+            finally
+            {
+                handle.Free();
+            }
             return rects;
         }
 
@@ -276,16 +323,19 @@ namespace Milestro.Skia.TextLayout
             }
 
             ThrowIfDisposed();
-            MilestroCTypes.SkiaTextlayoutParagraphRectCallback callback = (_, left, top, right, bottom) =>
+            var handle = GCHandle.Alloc(rects);
+            try
             {
-                rects.Add(new Rect(left, top, right - left, bottom - top));
-                return 0;
-            };
-            ExitCodeUtil.ThrowIfFailed(BindingC.SkiaTextlayoutParagraphForEachInlineRectInRange(NativePtr,
-                (ulong)startUtf16,
-                (ulong)endUtf16,
-                IntPtr.Zero,
-                callback));
+                ExitCodeUtil.ThrowIfFailed(BindingC.SkiaTextlayoutParagraphForEachInlineRectInRange(NativePtr,
+                    (ulong)startUtf16,
+                    (ulong)endUtf16,
+                    GCHandle.ToIntPtr(handle),
+                    s_collectRectCallback));
+            }
+            finally
+            {
+                handle.Free();
+            }
             return rects;
         }
 
@@ -329,20 +379,21 @@ namespace Milestro.Skia.TextLayout
                 return boxes;
             }
 
-            MilestroCTypes.SkiaTextlayoutParagraphTextBoxCallback callback =
-                (_, left, top, right, bottom, direction) =>
-                {
-                    boxes.Add(new ParagraphTextBox(Rect.MinMaxRect(left, top, right, bottom),
-                        direction == 0 ? TextDirection.Rtl : TextDirection.Ltr));
-                    return 0;
-                };
-            ExitCodeUtil.ThrowIfFailed(BindingC.SkiaTextlayoutParagraphForEachTextBoxInRange(NativePtr,
-                (ulong)startUtf16,
-                (ulong)endUtf16,
-                (int)heightStyle,
-                (int)widthStyle,
-                IntPtr.Zero,
-                callback));
+            var handle = GCHandle.Alloc(boxes);
+            try
+            {
+                ExitCodeUtil.ThrowIfFailed(BindingC.SkiaTextlayoutParagraphForEachTextBoxInRange(NativePtr,
+                    (ulong)startUtf16,
+                    (ulong)endUtf16,
+                    (int)heightStyle,
+                    (int)widthStyle,
+                    GCHandle.ToIntPtr(handle),
+                    s_collectTextBoxCallback));
+            }
+            finally
+            {
+                handle.Free();
+            }
             return boxes;
         }
 
@@ -571,13 +622,16 @@ namespace Milestro.Skia.TextLayout
         {
             ThrowIfDisposed();
             var rects = new List<Rect>();
-            MilestroCTypes.SkiaTextlayoutParagraphRectCallback callback = (_, left, top, right, bottom) =>
+            var handle = GCHandle.Alloc(rects);
+            try
             {
-                rects.Add(Rect.MinMaxRect(left, top, right, bottom));
-                return 0;
-            };
-            ExitCodeUtil.ThrowIfFailed(BindingC.SkiaTextlayoutParagraphGetRectsForPlaceholders(
-                NativePtr, IntPtr.Zero, callback));
+                ExitCodeUtil.ThrowIfFailed(BindingC.SkiaTextlayoutParagraphGetRectsForPlaceholders(
+                    NativePtr, GCHandle.ToIntPtr(handle), s_collectMinMaxRectCallback));
+            }
+            finally
+            {
+                handle.Free();
+            }
             return rects.AsReadOnly();
         }
 
