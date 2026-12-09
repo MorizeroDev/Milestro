@@ -1,3 +1,4 @@
+#nullable enable
 using System.Collections.Generic;
 
 namespace Milestro.RichTextParser
@@ -12,6 +13,8 @@ namespace Milestro.RichTextParser
 
         internal ParagraphBlock? CurrentBlock { get; set; }
 
+        internal ParagraphBlock? PendingPageBreakBlock { get; set; }
+
         internal bool HasActiveLink { get; set; }
 
         internal bool HasActiveRuby { get; set; }
@@ -21,5 +24,9 @@ namespace Milestro.RichTextParser
         internal ICollection<string>? Issues { get; set; }
 
         internal string Locale { get; set; } = "en";
+
+        internal MilestroStyleSheet? StyleSheet { get; set; }
+
+        internal IReadOnlyList<IXmlTagHandler>? CustomTagHandlers { get; set; }
     }
 }

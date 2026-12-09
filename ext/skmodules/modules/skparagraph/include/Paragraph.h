@@ -92,7 +92,8 @@ public:
         return fParagraphStyle.getWritingMode();
     }
     bool isVertical() const {
-        return getWritingMode() == WritingMode::kVerticalRl;
+        const auto mode = getWritingMode();
+        return mode == WritingMode::kVerticalRl || mode == WritingMode::kVerticalLr;
     }
 
     virtual void layout(SkScalar width) = 0;
@@ -108,6 +109,28 @@ public:
     virtual void paint(SkCanvas* canvas, SkScalar x, SkScalar y) = 0;
 
     virtual void paint(ParagraphPainter* painter, SkScalar x, SkScalar y) = 0;
+
+    virtual void paintRevealed(SkCanvas* canvas,
+                               SkScalar x,
+                               SkScalar y,
+                               float revealedGraphemes,
+                               float fadeGraphemes,
+                               SkScalar fadeOffsetY) = 0;
+
+    virtual void paintRevealed(ParagraphPainter* painter,
+                               SkScalar x,
+                               SkScalar y,
+                               float revealedGraphemes,
+                               float fadeGraphemes,
+                               SkScalar fadeOffsetY) = 0;
+
+    virtual size_t getGraphemeCount() const = 0;
+
+    virtual bool getGraphemeUtf16Range(size_t graphemeIndex,
+                                       size_t& startUtf16,
+                                       size_t& endUtf16) const = 0;
+
+    virtual size_t getGraphemeIndexAtUtf16(size_t utf16Offset) const = 0;
 
     // Returns a vector of bounding boxes that enclose all text between
     // start and end glyph indexes, including start and excluding end

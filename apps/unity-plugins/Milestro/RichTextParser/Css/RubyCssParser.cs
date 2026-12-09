@@ -1,3 +1,4 @@
+#nullable enable
 using System;
 using System.Globalization;
 using Milestro.Skia.TextLayout;
@@ -6,14 +7,45 @@ namespace Milestro.RichTextParser.Css
 {
     internal static class RubyCssParser
     {
-        internal static RubyStyle Parse(string declarations)
+        internal static RubyStyle CreateDefault()
         {
-            if (declarations == null) throw new ArgumentNullException(nameof(declarations));
-            var style = new RubyStyle
+            return new RubyStyle
             {
+                Position = RubyPosition.Above,
                 Alignment = RubyAlignment.SpaceAround,
                 Overhang = RubyOverhang.Allow,
             };
+        }
+
+        internal static RubyStyle Clone(RubyStyle source)
+        {
+            if (source == null) throw new ArgumentNullException(nameof(source));
+            return new RubyStyle
+            {
+                TextStyle = source.TextStyle,
+                FontSizeMultiplier = source.FontSizeMultiplier,
+                Gap = source.Gap,
+                Position = source.Position,
+                Alignment = source.Alignment,
+                Overhang = source.Overhang,
+                Overflow = source.Overflow,
+            };
+        }
+
+        internal static RubyStyle Parse(string declarations)
+        {
+            if (declarations == null) throw new ArgumentNullException(nameof(declarations));
+            var style = CreateDefault();
+            Apply(style, declarations, allowTextCssProperties: false, out _);
+            return style;
+        }
+
+        internal static void Apply(RubyStyle style, string declarations, bool allowTextCssProperties, out bool explicitPosition)
+        {
+            if (style == null) throw new ArgumentNullException(nameof(style));
+            if (declarations == null) throw new ArgumentNullException(nameof(declarations));
+
+            explicitPosition = false;
             var parser = new CssDeclarationParser(declarations);
             while (parser.TryRead(out var declaration))
             {
@@ -22,21 +54,31 @@ namespace Milestro.RichTextParser.Css
                     throw new InvalidCastException($"invalid Ruby CSS declaration: {declaration.Raw}");
                 }
 
-                ParseDeclaration(style, declaration);
+                ParseDeclaration(style, declaration, allowTextCssProperties, ref explicitPosition);
             }
-
-            return style;
         }
 
-        private static void ParseDeclaration(RubyStyle style, CssDeclaration declaration)
+        private static void ParseDeclaration(
+            RubyStyle style,
+            CssDeclaration declaration,
+            bool allowTextCssProperties,
+            ref bool explicitPosition)
         {
             var property = declaration.Property;
             var value = declaration.Value;
             var isCustomProperty = property.StartsWith("--", StringComparison.Ordinal);
             if (!isCustomProperty && property.Equals("ruby-position", StringComparison.OrdinalIgnoreCase))
             {
-                if (value.Equals("over", StringComparison.OrdinalIgnoreCase)) style.Position = RubyPosition.Above;
-                else if (value.Equals("under", StringComparison.OrdinalIgnoreCase)) style.Position = RubyPosition.Below;
+                if (value.Equals("over", StringComparison.OrdinalIgnoreCase))
+                {
+                    style.Position = RubyPosition.Above;
+                    explicitPosition = true;
+                }
+                else if (value.Equals("under", StringComparison.OrdinalIgnoreCase))
+                {
+                    style.Position = RubyPosition.Below;
+                    explicitPosition = true;
+                }
                 else throw InvalidProperty(property, value);
             }
             else if (!isCustomProperty && property.Equals("ruby-align", StringComparison.OrdinalIgnoreCase))
@@ -78,6 +120,12 @@ namespace Milestro.RichTextParser.Css
             {
                 if (!TryParseFiniteFloat(value, out var gap) || gap < 0) throw InvalidProperty(property, value);
                 style.Gap = gap;
+            }
+            else if (allowTextCssProperties &&
+                     !property.StartsWith("ruby-", StringComparison.OrdinalIgnoreCase) &&
+                     !property.StartsWith("--milestro-ruby-", StringComparison.OrdinalIgnoreCase))
+            {
+                // Non-ruby properties (e.g. color, font-weight, font-style) are handled by CssParser.
             }
             else
             {

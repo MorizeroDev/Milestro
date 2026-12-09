@@ -1,6 +1,6 @@
 <font size="32"><span lang="ja">
     <p style="margin-top: 0; margin-bottom: 6px"><font color="#7dd3fc" size="56" weight="700">Milestro 縦書き見本帳</font></p>
-    <p style="margin-top: 0; margin-bottom: 18px"><font color="#94a3b8">日本語版。文字は上から下へ、列は右から左へ進みます。コンポーネントの組方向を VerticalRl、文字サイズを３２に設定し、自動文字サイズを無効にしてください。</font></p>
+    <p style="margin-top: 0; margin-bottom: 18px"><font color="#94a3b8">日本語版。文字は上から下へ、列は右から左へ進みます（VerticalLr に切り替えると左から右へ進みます）。コンポーネントの組方向を VerticalRl（または VerticalLr）、文字サイズを３２に設定し、自動文字サイズを無効にしてください。</font></p>
 
     <p style="margin-right: 64px; margin-left: 6px"><font color="#94a3b8" weight="600">01 · 文字の強調と装飾</font></p>
     <p style="margin-bottom: 12px"><b>太字</b>・<strong>強い強調</strong>・<i>斜体</i>・<em>斜体の強調</em>・<u>下線</u>・<s>取り消し線</s>・<del>削除の表現</del></p>
@@ -56,6 +56,7 @@
     <p style="text-orientation: upright; margin-bottom: 12px">直立。ABC123 が一文字ずつ縦に並びます。<span style="text-orientation: mixed">子では混在 ABC123</span>。親に戻ると XYZ も直立します。</p>
     <p style="text-orientation: sideways; margin-bottom: 12px">横倒し。漢字も ABC123 も時計回りに回転します。<span style="text-orientation: upright">子だけ直立</span>。ここから再び横倒しです。</p>
     <p style="margin-bottom: 12px">縦中横の日付：<span style="text-combine-upright: all">2026</span>年<span style="text-combine-upright: all">11</span>月<span style="text-combine-upright: all">01</span>日・第<span style="text-combine-upright: all">12</span>回。指定のない数字：2026。</p>
+    <p style="margin-bottom: 12px">自動の数字縦中横（digits）：<span style="text-combine-upright: digits">令和08年12月09日（2026年は4桁なので直立のまま）</span>・4桁まで自動結合：<span style="text-combine-upright: digits 4">2026年12月09日</span></p>
     <p style="margin-bottom: 12px">幅を圧縮：<span style="text-combine-upright: all; --milestro-text-combine-upright-sizing: squeeze">2026</span>・列幅を拡張：<span style="text-combine-upright: all; --milestro-text-combine-upright-sizing: grow">Milestro</span>。どちらも縦方向には一文字分を占めます。拡張では自然な文字幅を保ちます。</p>
     <p style="margin-bottom: 12px"><span style="text-combine-upright: all">12<span style="text-combine-upright: none">結合しない</span>34</span>・<a href="milestro://action/date" id="vertical-date-link"><font color="#38bdf8"><u>リンク内の縦中横：<span style="text-combine-upright: all">11</span>月</u></font></a></p>
     <p style="margin-bottom: 12px">縦中横の一群では文字スタイルを統一し、改行・画像用の空き枠・ルビの親文字を含めないでください。横倒しの範囲では縦中横は無効です。縦書きでは右から左への本文方向と左右揃えは使えません。</p>
@@ -72,7 +73,7 @@
     <p style="margin-top: 1em; margin-bottom: 0.5em">上に一文字、下に半文字分の余白。基準は外側のタグではなく、コンポーネントの文字サイズ３２です。</p>
     <p style="margin-top: 1%; margin-bottom: 1%">上下それぞれ一パーセント。基準は本文に使える高さです。</p>
     <p style="margin-top: 0; margin-bottom: 16px">段落その一。下余白１６。上下の余白は各段落の列の有効な高さを短くします。</p>
-    <p style="margin-top: 32px; margin-bottom: 16px">段落その二。上余白３２。縦書きでは隣の段落と余白を相殺しません。段落間の横方向の間隔は paragraphSpacing で指定します。</p>
+    <p style="margin-top: 32px; margin-bottom: 16px">段落その二。上余白３２。上下余白は列ごとの縦方向の余白となり、段落と段落の横方向の間隔は左右余白の相殺値と paragraphSpacing の合計で決まります。</p>
 
     <p style="margin-right: 64px; margin-left: 6px"><font color="#94a3b8" weight="600">13 · カーニング</font></p>
     <p style="margin-bottom: 12px"><span style="font-kerning: normal">有効: AVATAR To Wa Yo</span>・<span style="font-kerning: none">無効: AVATAR To Wa Yo</span>・<span style="font-kerning: auto">自動: AVATAR To Wa Yo</span></p>
@@ -96,7 +97,7 @@
 
     <p style="margin-right: 64px; margin-left: 6px"><font color="#94a3b8" weight="600">16 · ルビと読みの配置</font></p>
     <p style="margin-bottom: 12px">標準のルビ：<ruby>漢字<rt>かんじ</rt></ruby>。大きさは親文字の半分、間隔は２、位置は列の右側。均等な外側余白とはみ出しを許し、親文字の幅を保ちます。</p>
-    <p style="margin-bottom: 12px">位置：<ruby style="ruby-position: over">東京<rt>とうきょう</rt></ruby>。縦書きでは右側に置きます。下側の指定も右側へ置き換えられます。</p>
+    <p style="margin-bottom: 12px">位置（右側と左側）：<ruby style="ruby-position: over">東京<rt>とうきょう</rt></ruby>（over＝列の右側）・<ruby style="ruby-position: under">京都<rt>きょうと</rt></ruby>（under＝列の左側）</p>
     <p style="margin-bottom: 12px">先頭揃え・中央揃え：<ruby style="ruby-align: start">文字組版<rt>くみ</rt></ruby>・<ruby style="ruby-align: center">文字組版<rt>くみ</rt></ruby></p>
     <p style="margin-bottom: 12px">外側余白あり・文字間のみ：<ruby style="ruby-align: space-around">文字組版<rt>くみ</rt></ruby>・<ruby style="ruby-align: space-between">文字組版<rt>くみ</rt></ruby></p>
     <p style="margin-bottom: 12px">はみ出しなし：前<ruby style="ruby-overhang: none">字<rt>ながいよみかた</rt></ruby>後・自動：前<ruby style="ruby-overhang: auto">字<rt>ながいよみかた</rt></ruby>後</p>
@@ -104,7 +105,7 @@
     <p style="margin-bottom: 12px">大きさ：半分と四分の三。<ruby style="--milestro-ruby-size: 0.5">漢字<rt>かんじ</rt></ruby>・<ruby style="--milestro-ruby-size: 0.75">漢字<rt>かんじ</rt></ruby></p>
     <p style="margin-bottom: 12px">間隔：ゼロと８。<ruby style="--milestro-ruby-gap: 0">漢字<rt>かんじ</rt></ruby>・<ruby style="--milestro-ruby-gap: 8">漢字<rt>かんじ</rt></ruby></p>
     <p style="margin-bottom: 12px">代替の括弧：<ruby>漢字<rp>（</rp><rt>かんじ</rt><rp>）</rp></ruby>。括弧の内容は表示しません。</p>
-    <p style="margin-bottom: 12px">親文字の装飾：<ruby><font color="#f59e0b"><b>漢字</b></font><rt>かんじ</rt></ruby>・隣り合うルビ：<ruby>東<rt>とう</rt></ruby><ruby>京<rt>きょう</rt></ruby></p>
+    <p style="margin-bottom: 12px">親文字とルビの装飾：<ruby><font color="#f59e0b"><b>漢字</b></font><rt><font color="#38bdf8"><b>かん</b></font><font color="#fbbf24">じ</font></rt></ruby>・両側ルビ：<ruby>東京<rt>とうきょう</rt><rt><font color="#94a3b8">TOKYO</font></rt></ruby>・隣り合うルビ：<ruby>東<rt>とう</rt></ruby><ruby>京<rt>きょう</rt></ruby></p>
     <p style="margin-bottom: 12px">複合指定：<ruby style="ruby-position: over; ruby-align: center; ruby-overhang: none; --milestro-ruby-overflow: inline; --milestro-ruby-size: 0.6; --milestro-ruby-gap: 4">文字組版<rt>くみ</rt></ruby></p>
 
     <p style="margin-right: 64px; margin-left: 6px"><font color="#94a3b8" weight="600">17 · 特殊文字と入れ子の組み合わせ</font></p>
@@ -114,8 +115,9 @@
     <p style="margin-right: 64px; margin-left: 6px"><font color="#94a3b8" weight="600">18 · 行内画像とプレースホルダー</font></p>
     <p style="margin-bottom: 12px">得点：［<placeholder width="24" height="24" key="coin-icon" />］１２００・状態：［<placeholder width="32" height="32" key="status-icon" />］準備完了</p>
     <p style="margin-bottom: 12px">横長：［<placeholder width="64" height="24" />］・縦長：［<placeholder width="24" height="64" key="tall-icon" />］・<a href="milestro://action/reward" id="reward-link"><font color="#34d399"><u>報酬［<placeholder width="32" height="32" key="reward-icon" />］を受け取る</u></font></a></p>
-    <p style="margin-bottom: 12px">括弧の間の空白は意図した表示です。placeholder タグは領域だけを確保し、画像自体は描きません。幅と高さは正の数で指定し、キーは省略できます。配置情報は TextBlock.TryGetPlaceholderGeometrySnapshot から取得し、アプリ側で描画してください。</p>
-    <p style="margin-bottom: 12px">SVG Data URI の剣アイコン：<img src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%3E%3Cpath%20d%3D%22M22%202L22%206L10%2018L6%2014L18%202Z%22%20fill%3D%22%23e2e8f0%22%2F%3E%3Cpath%20d%3D%22M19%205L8%2016%22%20stroke%3D%22%2394a3b8%22%20stroke-width%3D%221.5%22%2F%3E%3Cpath%20d%3D%22M4%2013L11%2020%22%20stroke%3D%22%23f59e0b%22%20stroke-width%3D%223%22%2F%3E%3Cpath%20d%3D%22M3%2020L7%2016%22%20stroke%3D%22%2378350f%22%20stroke-width%3D%224%22%2F%3E%3Ccircle%20cx%3D%222.5%22%20cy%3D%2221%22%20r%3D%222%22%20fill%3D%22%23fbbf24%22%2F%3E%3C%2Fsvg%3E" width="32" height="32"/>（32 × 32）</p>
+    <p style="margin-bottom: 12px">括弧の間の空白は意図した表示です。placeholder タグは領域だけを確保し、TextBlockPrefabHost で UI プレハブを自動配置するか、TextBlock.TryGetPlaceholderGeometrySnapshot から座標を取得して描画できます。</p>
+    <p style="margin-bottom: 12px">操作ボタン提示（&lt;action/&gt;）：<font color="#38bdf8"><b><action name="Interact" fallback="［Ａ］"/></b></font>で調べる・<font color="#34d399"><b><action name="Confirm" fallback="［決定］"/></b></font>で進む（InputPromptService のアイコンまたは代替文字を表示）。</p>
+    <p style="margin-bottom: 12px">SVG Data URI の剣アイコン：<img src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%3E%3Cpath%20d%3D%22M22%202L22%206L10%2018L6%2014L18%202Z%22%20fill%3D%22%23e2e8f0%22%2F%3E%3Cpath%20d%3D%22M19%205L8%2016%22%20stroke%3D%22%2394a3b8%22%20stroke-width%3D%221.5%22%2F%3E%3Cpath%20d%3D%22M4%2013L11%2020%22%20stroke%3D%22%23f59e0b%22%20stroke-width%3D%223%22%2F%3E%3Cpath%20d%3D%22M3%2020L7%2016%22%20stroke%3D%22%2378350f%22%20stroke-width%3D%224%22%2F%3E%3Ccircle%20cx%3D%222.5%22%20cy%3D%2221%22%20r%3D%222%22%20fill%3D%22%23fbbf24%22%2F%3E%3C%2Fsvg%3E" width="32" height="32"/>（原色）・<img src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%3E%3Cpath%20d%3D%22M22%202L22%206L10%2018L6%2014L18%202Z%22%20fill%3D%22%23ffffff%22%2F%3E%3Cpath%20d%3D%22M4%2013L11%2020%22%20stroke%3D%22%23ffffff%22%20stroke-width%3D%223%22%2F%3E%3Cpath%20d%3D%22M3%2020L7%2016%22%20stroke%3D%22%23ffffff%22%20stroke-width%3D%224%22%2F%3E%3C%2Fsvg%3E" width="32" height="32" style="--milestro-sprite-tint: #38bdf8"/>（色調変更）</p>
     <p align="center" style="margin-top: 16px; margin-bottom: 16px"><img src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20160%2096%22%3E%3Crect%20width%3D%22160%22%20height%3D%2296%22%20rx%3D%2212%22%20fill%3D%22%230f172a%22%2F%3E%3Ccircle%20cx%3D%22120%22%20cy%3D%2227%22%20r%3D%2215%22%20fill%3D%22%23fbbf24%22%2F%3E%3Cpath%20d%3D%22M8%2088L52%2034L88%2078L108%2054L152%2088Z%22%20fill%3D%22%2338bdf8%22%2F%3E%3Cpath%20d%3D%22M8%2088L52%2034L67%2056L45%2062L30%2088Z%22%20fill%3D%22%2314b8a6%22%2F%3E%3C%2Fsvg%3E" width="160" height="96"/></p>
 
     <p style="margin-right: 64px; margin-left: 6px"><font color="#94a3b8" weight="600">19 · 範囲内の改段制御</font></p>
@@ -150,4 +152,15 @@
 
     <p style="margin-right: 64px; margin-left: 6px"><font color="#94a3b8" weight="600">26 · 可変フォント軸</font></p>
     <p><span face="&quot;Source Han Sans VF&quot;, sans-serif" style="font-variation-settings: 'wght' 200">細い軸二百</span>・<span face="&quot;Source Han Sans VF&quot;, sans-serif" style="font-variation-settings: 'wght' 500">中間の五百</span>・<span face="&quot;Source Han Sans VF&quot;, sans-serif" style="font-variation-settings: 'wght' 900">太い九百</span>・<span style="font-variation-settings: normal">既定へ戻す</span></p>
+
+    <p style="margin-right: 64px; margin-left: 6px"><font color="#94a3b8" weight="600">27 · 文節改段・最適折り返し・ぶら下げ組版</font></p>
+    <p style="word-break: auto-phrase; margin-bottom: 12px">文節改段（word-break: auto-phrase）：今日は天気がいいので静かな公園へ散歩に出かけましょう。高さを変えても文節の途中で不自然に切れにくくなります。</p>
+    <p style="line-break: strict; margin-bottom: 12px">厳密禁則（line-break: strict）：小書き仮名（っ・ゃ・ゅ・ょ）や長音符（ー）の列頭禁則を厳密に守ります。</p>
+    <p align="Center" style="text-wrap: balance; margin-bottom: 12px"><font color="#7dd3fc" weight="700">見出しの列の長さを均等に整えるバランス組版</font></p>
+    <p style="text-wrap: pretty; hanging-punctuation: first allow-end; margin-bottom: 12px">「最適折り返し（pretty）とぶら下げ組版を組み合わせると、段落末の一文字孤立を抑えつつ句読点の端を美しく揃えられます。」行内コード：<span style="text-transform: uppercase">大文字変換中も<code style="background-color: #1e293b">VerticalLr</code>はそのまま保ちます</span>。</p>
+
+    <p style="margin-right: 64px; margin-left: 6px"><font color="#94a3b8" weight="600">28 · 演出タイムラインと改ページ</font></p>
+    <p style="margin-bottom: 12px">演出タグ：静寂のあと<wait time="0.35"/><event id="sfx" arg="bell"/>……<speed rate="1.5"/>一気に語り、<speed rate="0.8"/>余韻を残す。<event id="chapter" arg="end"/>通常表示では隙間を生まず、TextBlockTypewriter で再レイアウトなしの文字送りを駆動します。</p>
+    <page />
+    <p>改ページ（&lt;page /&gt;）直後の段落。Overflow では連続した次の段落として並び、Page または Linked モードでは新しいページの先頭列になります。</p>
 </span></font>

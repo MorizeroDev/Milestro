@@ -76,8 +76,7 @@ MILESTRO_API int64_t MilestroUnityRenderCreateD3D12ExternalTexture(int32_t width
                                                                    [[milize::CSharpType("IntPtr")]] void*& texture);
 MILESTRO_API int64_t MilestroUnityRenderDestroyD3D12ExternalTexture(
         [[milize::RefType("ref")]] [[milize::CSharpType("IntPtr")]] void*& texture);
-MILESTRO_API int64_t
-MilestroUnityRenderDestroyD3D11Target([[milize::CSharpType("IntPtr")]] void* nativeTexture);
+MILESTRO_API int64_t MilestroUnityRenderDestroyD3D11Target([[milize::CSharpType("IntPtr")]] void* nativeTexture);
 
 
 MILESTRO_API int64_t
@@ -94,9 +93,9 @@ MILESTRO_API int64_t MilestroGameModelNumberWrapperValue(milestro::game::model::
 MILESTRO_API int64_t MilestroSkiaFontRegistryRegisterFontFromFile([[milize::CSharpType("byte*")]] uint8_t* path,
                                                                   uint64_t pathSize);
 MILESTRO_API int64_t MilestroSkiaFontRegistryRegisterFontFromMemory([[milize::CSharpType("byte*")]] uint8_t* data,
-                                                                     uint64_t dataSize,
-                                                                     [[milize::CSharpType("byte*")]] uint8_t* alias,
-                                                                     uint64_t aliasSize);
+                                                                    uint64_t dataSize,
+                                                                    [[milize::CSharpType("byte*")]] uint8_t* alias,
+                                                                    uint64_t aliasSize);
 MILESTRO_API int64_t MilestroSkiaFontRegistryGetRegisteredFontFamilyList(milestro::skia::MilestroFontFamilyList*& ret);
 MILESTRO_API int64_t MilestroSkiaFontRegistryResolveTypeface(milestro::skia::Font*& ret,
                                                              [[milize::CSharpType("byte*")]] uint8_t* family,
@@ -104,35 +103,35 @@ MILESTRO_API int64_t MilestroSkiaFontRegistryResolveTypeface(milestro::skia::Fon
                                                              int32_t weight,
                                                              float size,
                                                              int32_t fallbackToSystem);
-MILESTRO_API int64_t MilestroSkiaFontRegistryResolveTypefaceFromFamilies(
-        milestro::skia::Font*& ret,
-        [[milize::CSharpType("void**")]] uint8_t** families,
-        uint32_t familyCount,
-        int32_t weight,
-        float size,
-        int32_t fallbackToSystem);
-MILESTRO_API int64_t MilestroSkiaFontRegistryResolveTypefaceFromFamilyTokens(
-        milestro::skia::Font*& ret,
-        [[milize::CSharpType("void**")]] uint8_t** families,
-        [[milize::CSharpType("int*")]] int32_t* familyKinds,
-        uint32_t familyCount,
-        int32_t weight,
-        float size,
-        int32_t fallbackToSystem);
+MILESTRO_API int64_t
+MilestroSkiaFontRegistryResolveTypefaceFromFamilies(milestro::skia::Font*& ret,
+                                                    [[milize::CSharpType("void**")]] uint8_t** families,
+                                                    uint32_t familyCount,
+                                                    int32_t weight,
+                                                    float size,
+                                                    int32_t fallbackToSystem);
+MILESTRO_API int64_t
+MilestroSkiaFontRegistryResolveTypefaceFromFamilyTokens(milestro::skia::Font*& ret,
+                                                        [[milize::CSharpType("void**")]] uint8_t** families,
+                                                        [[milize::CSharpType("int*")]] int32_t* familyKinds,
+                                                        uint32_t familyCount,
+                                                        int32_t weight,
+                                                        float size,
+                                                        int32_t fallbackToSystem);
 MILESTRO_API int64_t MilestroSkiaFontRegistryResetFontFamilyKeywordMappings();
-MILESTRO_API int64_t MilestroSkiaFontRegistryReplaceFontFamilyKeywordMappings(
-        [[milize::CSharpType("void**")]] uint8_t** keywords,
-        [[milize::CSharpType("ulong*")]] uint64_t* keywordSizes,
-        [[milize::CSharpType("void**")]] uint8_t** families,
-        [[milize::CSharpType("int*")]] int32_t* familyKinds,
-        [[milize::CSharpType("uint*")]] uint32_t* familyCounts,
-        uint32_t mappingCount);
-MILESTRO_API int64_t MilestroSkiaFontRegistrySetFontFamilyKeywordMapping(
-        [[milize::CSharpType("byte*")]] uint8_t* keyword,
-        uint64_t keywordSize,
-        [[milize::CSharpType("void**")]] uint8_t** families,
-        [[milize::CSharpType("int*")]] int32_t* familyKinds,
-        uint32_t familyCount);
+MILESTRO_API int64_t
+MilestroSkiaFontRegistryReplaceFontFamilyKeywordMappings([[milize::CSharpType("void**")]] uint8_t** keywords,
+                                                         [[milize::CSharpType("ulong*")]] uint64_t* keywordSizes,
+                                                         [[milize::CSharpType("void**")]] uint8_t** families,
+                                                         [[milize::CSharpType("int*")]] int32_t* familyKinds,
+                                                         [[milize::CSharpType("uint*")]] uint32_t* familyCounts,
+                                                         uint32_t mappingCount);
+MILESTRO_API int64_t
+MilestroSkiaFontRegistrySetFontFamilyKeywordMapping([[milize::CSharpType("byte*")]] uint8_t* keyword,
+                                                    uint64_t keywordSize,
+                                                    [[milize::CSharpType("void**")]] uint8_t** families,
+                                                    [[milize::CSharpType("int*")]] int32_t* familyKinds,
+                                                    uint32_t familyCount);
 
 MILESTRO_API int64_t
 MilestroSkiaFontFamilyListDestroy([[milize::RefType("ref")]] milestro::skia::MilestroFontFamilyList*& ret);
@@ -250,33 +249,56 @@ MilestroSkiaReusableTextDrawSnapshotDestroy([[milize::RefType("ref")]] milestro:
 MILESTRO_API int64_t MilestroSkiaGlyphLayoutSnapshotCreateFromText(milestro::skia::TextLineDrawSnapshot* source,
                                                                    milestro::skia::GlyphLayoutSnapshot*& ret);
 MILESTRO_API int64_t MilestroSkiaReusableTextDrawSnapshotCopyGlyphs(milestro::skia::TextLineDrawSnapshot* source,
-    [[milize::CSharpType("byte*")]] uint8_t* fontData,
-    [[milize::CSharpType("byte*")]] uint8_t* glyphData, uint64_t capacityBytes, uint64_t& count);
-MILESTRO_API int64_t MilestroSkiaReusableTextDrawSnapshotCopyLayoutGlyphs(milestro::skia::TextLineDrawSnapshot* source,
-    [[milize::CSharpType("byte*")]] uint8_t* glyphData, uint64_t capacityBytes, uint64_t& count);
+                                                                    [[milize::CSharpType("byte*")]] uint8_t* fontData,
+                                                                    [[milize::CSharpType("byte*")]] uint8_t* glyphData,
+                                                                    uint64_t capacityBytes,
+                                                                    uint64_t& count);
+MILESTRO_API int64_t
+MilestroSkiaReusableTextDrawSnapshotCopyLayoutGlyphs(milestro::skia::TextLineDrawSnapshot* source,
+                                                     [[milize::CSharpType("byte*")]] uint8_t* glyphData,
+                                                     uint64_t capacityBytes,
+                                                     uint64_t& count);
 MILESTRO_API int64_t MilestroSkiaReusableTextDrawSnapshotGetRasterBounds(milestro::skia::TextLineDrawSnapshot* source,
-    uint64_t index, float scale, float phaseX, float phaseY,
-    int32_t& left, int32_t& top, int32_t& width, int32_t& height);
+                                                                         uint64_t index,
+                                                                         float scale,
+                                                                         float phaseX,
+                                                                         float phaseY,
+                                                                         int32_t& left,
+                                                                         int32_t& top,
+                                                                         int32_t& width,
+                                                                         int32_t& height);
 MILESTRO_API int64_t MilestroSkiaReusableTextDrawSnapshotRasterize(milestro::skia::TextLineDrawSnapshot* source,
-    uint64_t index, float scale, float phaseX, float phaseY,
-    [[milize::CSharpType("byte*")]] uint8_t* pixels, uint64_t capacity);
+                                                                   uint64_t index,
+                                                                   float scale,
+                                                                   float phaseX,
+                                                                   float phaseY,
+                                                                   [[milize::CSharpType("byte*")]] uint8_t* pixels,
+                                                                   uint64_t capacity);
 MILESTRO_API int64_t MilestroSkiaGlyphLayoutSnapshotCreateFromParagraph(milestro::skia::textlayout::Paragraph* source,
                                                                         milestro::skia::GlyphLayoutSnapshot*& ret);
-MILESTRO_API int64_t MilestroSkiaGlyphLayoutSnapshotDestroy(
-        [[milize::RefType("ref")]] milestro::skia::GlyphLayoutSnapshot*& ret);
+MILESTRO_API int64_t
+MilestroSkiaGlyphLayoutSnapshotDestroy([[milize::RefType("ref")]] milestro::skia::GlyphLayoutSnapshot*& ret);
 MILESTRO_API int64_t MilestroSkiaGlyphLayoutSnapshotGetGlyphCount(milestro::skia::GlyphLayoutSnapshot* snapshot,
                                                                   uint64_t& count);
 MILESTRO_API int64_t MilestroSkiaGlyphLayoutSnapshotCopyGlyphs(milestro::skia::GlyphLayoutSnapshot* snapshot,
-                                                              [[milize::CSharpType("byte*")]] uint8_t* data,
-                                                              uint64_t capacityBytes);
+                                                               [[milize::CSharpType("byte*")]] uint8_t* data,
+                                                               uint64_t capacityBytes);
 MILESTRO_API int64_t MilestroSkiaGlyphLayoutSnapshotGetRasterBounds(milestro::skia::GlyphLayoutSnapshot* snapshot,
-                                                                    uint64_t index, float scale, float phaseX, float phaseY,
-                                                                    int32_t& left, int32_t& top,
-                                                                    int32_t& width, int32_t& height);
+                                                                    uint64_t index,
+                                                                    float scale,
+                                                                    float phaseX,
+                                                                    float phaseY,
+                                                                    int32_t& left,
+                                                                    int32_t& top,
+                                                                    int32_t& width,
+                                                                    int32_t& height);
 MILESTRO_API int64_t MilestroSkiaGlyphLayoutSnapshotRasterize(milestro::skia::GlyphLayoutSnapshot* snapshot,
-                                                             uint64_t index, float scale, float phaseX, float phaseY,
-                                                             [[milize::CSharpType("byte*")]] uint8_t* pixels,
-                                                             uint64_t capacity);
+                                                              uint64_t index,
+                                                              float scale,
+                                                              float phaseX,
+                                                              float phaseY,
+                                                              [[milize::CSharpType("byte*")]] uint8_t* pixels,
+                                                              uint64_t capacity);
 
 MILESTRO_API int64_t MilestroSkiaPathDestroy(milestro::skia::Path*& ret);
 MILESTRO_API int64_t MilestroSkiaPathToAATriangles(milestro::skia::Path* p,
@@ -337,47 +359,43 @@ MILESTRO_API int64_t MilestroSkiaImageDestroy(milestro::skia::Image*& ret);
 MILESTRO_API int64_t MilestroSkiaTextlayoutParagraphDestroy(milestro::skia::textlayout::Paragraph*& ret);
 MILESTRO_API int64_t MilestroSkiaTextlayoutParagraphRetain(milestro::skia::textlayout::Paragraph* p);
 MILESTRO_API int64_t MilestroSkiaTextlayoutParagraphLayout(milestro::skia::textlayout::Paragraph* p, float width);
-MILESTRO_API int64_t MilestroSkiaTextlayoutContainsStrongRtl(
-        [[milize::CSharpType("byte*")]] uint8_t* text,
-        uint64_t size,
-        int32_t& containsStrongRtl);
-MILESTRO_API int64_t
-MilestroSkiaTextlayoutParagraphLayoutWithInlineExtent(milestro::skia::textlayout::Paragraph* p,
-                                                      float inlineExtent);
+MILESTRO_API int64_t MilestroSkiaTextlayoutContainsStrongRtl([[milize::CSharpType("byte*")]] uint8_t* text,
+                                                             uint64_t size,
+                                                             int32_t& containsStrongRtl);
+MILESTRO_API int64_t MilestroSkiaTextlayoutParagraphLayoutWithInlineExtent(milestro::skia::textlayout::Paragraph* p,
+                                                                           float inlineExtent);
 MILESTRO_API int64_t MilestroSkiaTextlayoutParagraphGetWritingMode(milestro::skia::textlayout::Paragraph* p,
                                                                    int32_t& writingMode);
-MILESTRO_API int64_t MilestroSkiaTextlayoutParagraphGetLayoutMetrics(
-        milestro::skia::textlayout::Paragraph* p,
-        float& physicalWidth,
-        float& physicalHeight,
-        float& contentLeft,
-        float& contentTop,
-        float& contentRight,
-        float& contentBottom,
-        float& inkLeft,
-        float& inkTop,
-        float& inkRight,
-        float& inkBottom,
-        float& longestInlineExtent,
-        float& minIntrinsicInlineExtent,
-        float& maxIntrinsicInlineExtent,
-        uint64_t& columnCount);
-MILESTRO_API int64_t MilestroSkiaTextlayoutParagraphGetColumnMetrics(
-        milestro::skia::textlayout::Paragraph* p,
-        uint64_t columnIndex,
-        uint64_t& lineNumber,
-        int32_t& hardBreak,
-        float& left,
-        float& top,
-        float& right,
-        float& bottom,
-        float& inlineExtent,
-        float& blockThickness,
-        float& physicalBaseline,
-        uint64_t& utf16Start,
-        uint64_t& utf16End,
-        uint64_t& utf16EndExcludingWhitespace,
-        uint64_t& utf16EndIncludingNewline);
+MILESTRO_API int64_t MilestroSkiaTextlayoutParagraphGetLayoutMetrics(milestro::skia::textlayout::Paragraph* p,
+                                                                     float& physicalWidth,
+                                                                     float& physicalHeight,
+                                                                     float& contentLeft,
+                                                                     float& contentTop,
+                                                                     float& contentRight,
+                                                                     float& contentBottom,
+                                                                     float& inkLeft,
+                                                                     float& inkTop,
+                                                                     float& inkRight,
+                                                                     float& inkBottom,
+                                                                     float& longestInlineExtent,
+                                                                     float& minIntrinsicInlineExtent,
+                                                                     float& maxIntrinsicInlineExtent,
+                                                                     uint64_t& columnCount);
+MILESTRO_API int64_t MilestroSkiaTextlayoutParagraphGetColumnMetrics(milestro::skia::textlayout::Paragraph* p,
+                                                                     uint64_t columnIndex,
+                                                                     uint64_t& lineNumber,
+                                                                     int32_t& hardBreak,
+                                                                     float& left,
+                                                                     float& top,
+                                                                     float& right,
+                                                                     float& bottom,
+                                                                     float& inlineExtent,
+                                                                     float& blockThickness,
+                                                                     float& physicalBaseline,
+                                                                     uint64_t& utf16Start,
+                                                                     uint64_t& utf16End,
+                                                                     uint64_t& utf16EndExcludingWhitespace,
+                                                                     uint64_t& utf16EndIncludingNewline);
 MILESTRO_API int64_t MilestroSkiaTextlayoutParagraphGetHeight(milestro::skia::textlayout::Paragraph* p, float& height);
 MILESTRO_API int64_t MilestroSkiaTextlayoutParagraphGetLongestLine(milestro::skia::textlayout::Paragraph* p,
                                                                    float& longestLine);
@@ -385,47 +403,45 @@ MILESTRO_API int64_t MilestroSkiaTextlayoutParagraphGetMinIntrinsicWidth(milestr
                                                                          float& minIntrinsicWidth);
 MILESTRO_API int64_t MilestroSkiaTextlayoutParagraphGetMaxIntrinsicWidth(milestro::skia::textlayout::Paragraph* p,
                                                                          float& maxIntrinsicWidth);
-MILESTRO_API int64_t
-MilestroSkiaTextlayoutParagraphResolveNoWrapContentWidth(milestro::skia::textlayout::Paragraph* p,
-                                                         uint64_t utf16Length,
-                                                         float& width);
+MILESTRO_API int64_t MilestroSkiaTextlayoutParagraphResolveNoWrapContentWidth(milestro::skia::textlayout::Paragraph* p,
+                                                                              uint64_t utf16Length,
+                                                                              float& width);
 MILESTRO_API int64_t MilestroSkiaTextlayoutParagraphHitTestRange(milestro::skia::textlayout::Paragraph* p,
                                                                  uint64_t startUtf16,
                                                                  uint64_t endUtf16,
                                                                  float x,
                                                                  float y,
                                                                  int32_t& hit);
-MILESTRO_API int64_t MilestroSkiaTextlayoutParagraphGetPositionAtUtf16(
-        milestro::skia::textlayout::Paragraph* p,
-        uint64_t utf16,
-        float& x,
-        float& y,
-        int32_t& found);
-MILESTRO_API int64_t MilestroSkiaTextlayoutParagraphForEachRectInRange(
-        milestro::skia::textlayout::Paragraph* p,
-        uint64_t startUtf16,
-        uint64_t endUtf16,
-        [[milize::CSharpType("IntPtr")]] void* context,
-        MilestroSkiaTextlayoutParagraphRectCallback callback);
-MILESTRO_API int64_t MilestroSkiaTextlayoutParagraphForEachInlineRectInRange(
-        milestro::skia::textlayout::Paragraph* p,
-        uint64_t startUtf16,
-        uint64_t endUtf16,
-        [[milize::CSharpType("IntPtr")]] void* context,
-        MilestroSkiaTextlayoutParagraphRectCallback callback);
-MILESTRO_API int64_t MilestroSkiaTextlayoutParagraphGetRectsForPlaceholders(
-        milestro::skia::textlayout::Paragraph* p,
-        [[milize::CSharpType("IntPtr")]] void* context,
-        MilestroSkiaTextlayoutParagraphRectCallback callback);
+MILESTRO_API int64_t MilestroSkiaTextlayoutParagraphGetPositionAtUtf16(milestro::skia::textlayout::Paragraph* p,
+                                                                       uint64_t utf16,
+                                                                       float& x,
+                                                                       float& y,
+                                                                       int32_t& found);
+MILESTRO_API int64_t
+MilestroSkiaTextlayoutParagraphForEachRectInRange(milestro::skia::textlayout::Paragraph* p,
+                                                  uint64_t startUtf16,
+                                                  uint64_t endUtf16,
+                                                  [[milize::CSharpType("IntPtr")]] void* context,
+                                                  MilestroSkiaTextlayoutParagraphRectCallback callback);
+MILESTRO_API int64_t
+MilestroSkiaTextlayoutParagraphForEachInlineRectInRange(milestro::skia::textlayout::Paragraph* p,
+                                                        uint64_t startUtf16,
+                                                        uint64_t endUtf16,
+                                                        [[milize::CSharpType("IntPtr")]] void* context,
+                                                        MilestroSkiaTextlayoutParagraphRectCallback callback);
+MILESTRO_API int64_t
+MilestroSkiaTextlayoutParagraphGetRectsForPlaceholders(milestro::skia::textlayout::Paragraph* p,
+                                                       [[milize::CSharpType("IntPtr")]] void* context,
+                                                       MilestroSkiaTextlayoutParagraphRectCallback callback);
 // Text queries below take UTF-16 code unit offsets. Rect/point coordinates are paragraph-local.
-MILESTRO_API int64_t MilestroSkiaTextlayoutParagraphForEachTextBoxInRange(
-        milestro::skia::textlayout::Paragraph* p,
-        uint64_t startUtf16,
-        uint64_t endUtf16,
-        int32_t heightStyle,
-        int32_t widthStyle,
-        [[milize::CSharpType("IntPtr")]] void* context,
-        MilestroSkiaTextlayoutParagraphTextBoxCallback callback);
+MILESTRO_API int64_t
+MilestroSkiaTextlayoutParagraphForEachTextBoxInRange(milestro::skia::textlayout::Paragraph* p,
+                                                     uint64_t startUtf16,
+                                                     uint64_t endUtf16,
+                                                     int32_t heightStyle,
+                                                     int32_t widthStyle,
+                                                     [[milize::CSharpType("IntPtr")]] void* context,
+                                                     MilestroSkiaTextlayoutParagraphTextBoxCallback callback);
 MILESTRO_API int64_t MilestroSkiaTextlayoutParagraphGetGlyphInfoAtUtf16(milestro::skia::textlayout::Paragraph* p,
                                                                         uint64_t utf16,
                                                                         float& left,
@@ -450,12 +466,12 @@ MILESTRO_API int64_t MilestroSkiaTextlayoutParagraphGetClosestGlyphInfoAt(milest
                                                                           int32_t& isEllipsis,
                                                                           int32_t& exact,
                                                                           int32_t& found);
-MILESTRO_API int64_t MilestroSkiaTextlayoutParagraphGetGlyphPositionAtCoordinate(
-        milestro::skia::textlayout::Paragraph* p,
-        float x,
-        float y,
-        int32_t& position,
-        int32_t& affinity);
+MILESTRO_API int64_t
+MilestroSkiaTextlayoutParagraphGetGlyphPositionAtCoordinate(milestro::skia::textlayout::Paragraph* p,
+                                                            float x,
+                                                            float y,
+                                                            int32_t& position,
+                                                            int32_t& affinity);
 MILESTRO_API int64_t MilestroSkiaTextlayoutParagraphGetWordBoundary(milestro::skia::textlayout::Paragraph* p,
                                                                     uint64_t utf16,
                                                                     uint64_t& startUtf16,
@@ -489,12 +505,29 @@ MILESTRO_API int64_t MilestroSkiaTextlayoutParagraphPaint(milestro::skia::textla
                                                           milestro::skia::Canvas* canvas,
                                                           float x,
                                                           float y);
-MILESTRO_API int64_t MilestroSkiaTextlayoutParagraphSplitGlyph(
-        milestro::skia::textlayout::Paragraph* p,
-        [[milize::CSharpType("IntPtr")]] void* context,
-        float x,
-        float y,
-        MilestroSkiaTextlayoutParagraphSplitGlyphCallback callback);
+MILESTRO_API int64_t MilestroSkiaTextlayoutParagraphGetGraphemeCount(milestro::skia::textlayout::Paragraph* p,
+                                                                     uint64_t& count);
+MILESTRO_API int64_t MilestroSkiaTextlayoutParagraphGetGraphemeUtf16Range(milestro::skia::textlayout::Paragraph* p,
+                                                                          uint64_t graphemeIndex,
+                                                                          uint64_t& startUtf16,
+                                                                          uint64_t& endUtf16,
+                                                                          int32_t& found);
+MILESTRO_API int64_t MilestroSkiaTextlayoutParagraphGetGraphemeIndexAtUtf16(milestro::skia::textlayout::Paragraph* p,
+                                                                            uint64_t utf16Offset,
+                                                                            uint64_t& graphemeIndex);
+MILESTRO_API int64_t MilestroSkiaTextlayoutParagraphPaintRevealed(milestro::skia::textlayout::Paragraph* p,
+                                                                  milestro::skia::Canvas* canvas,
+                                                                  float x,
+                                                                  float y,
+                                                                  float revealedGraphemes,
+                                                                  float fadeGraphemes,
+                                                                  float fadeOffsetY);
+MILESTRO_API int64_t
+MilestroSkiaTextlayoutParagraphSplitGlyph(milestro::skia::textlayout::Paragraph* p,
+                                          [[milize::CSharpType("IntPtr")]] void* context,
+                                          float x,
+                                          float y,
+                                          MilestroSkiaTextlayoutParagraphSplitGlyphCallback callback);
 MILESTRO_API int64_t MilestroSkiaTextlayoutParagraphToSDF(milestro::skia::textlayout::Paragraph* p,
                                                           int32_t sdfWidth,
                                                           int32_t sdfHeight,
@@ -507,243 +540,287 @@ MILESTRO_API int64_t MilestroSkiaTextlayoutParagraphToPath(milestro::skia::textl
                                                            float x,
                                                            float y);
 
-MILESTRO_API int64_t MilestroSkiaTextlayoutEditableTextCreate(milestro::skia::textlayout::EditableText*& ret,
-                                                          milestro::skia::textlayout::ParagraphStyle* paragraphStyle,
-                                                          milestro::skia::textlayout::TextStyle* textStyle);
+MILESTRO_API int64_t
+MilestroSkiaTextlayoutEditableTextCreate(milestro::skia::textlayout::EditableText*& ret,
+                                         milestro::skia::textlayout::ParagraphStyle* paragraphStyle,
+                                         milestro::skia::textlayout::TextStyle* textStyle);
 MILESTRO_API int64_t
 MilestroSkiaTextlayoutEditableTextDestroy([[milize::RefType("ref")]] milestro::skia::textlayout::EditableText*& ret);
 MILESTRO_API int64_t
 MilestroSkiaTextlayoutEditableTextCreateDrawSnapshot(milestro::skia::textlayout::EditableText* editableText,
-                                                 milestro::skia::textlayout::EditableTextDrawSnapshot*& ret);
+                                                     milestro::skia::textlayout::EditableTextDrawSnapshot*& ret);
 MILESTRO_API int64_t MilestroSkiaTextlayoutEditableTextDrawSnapshotDestroy(
         [[milize::RefType("ref")]] milestro::skia::textlayout::EditableTextDrawSnapshot*& ret);
 MILESTRO_API int64_t MilestroSkiaTextlayoutEditableTextSetText(milestro::skia::textlayout::EditableText* editableText,
-                                                           [[milize::CSharpType("void*")]] void* text,
-                                                           uint64_t size);
+                                                               [[milize::CSharpType("void*")]] void* text,
+                                                               uint64_t size);
 MILESTRO_API int64_t MilestroSkiaTextlayoutEditableTextGetText(milestro::skia::textlayout::EditableText* editableText,
-                                                           milestro::game::model::BytesWrapper*& value);
-MILESTRO_API int64_t MilestroSkiaTextlayoutEditableTextSetViewport(milestro::skia::textlayout::EditableText* editableText,
-                                                               float width,
-                                                               float height);
-MILESTRO_API int64_t MilestroSkiaTextlayoutEditableTextSetSoftWrap(milestro::skia::textlayout::EditableText* editableText,
-                                                               int32_t softWrap);
-MILESTRO_API int64_t MilestroSkiaTextlayoutEditableTextGetSoftWrap(milestro::skia::textlayout::EditableText* editableText,
-                                                               int32_t& softWrap);
-MILESTRO_API int64_t MilestroSkiaTextlayoutEditableTextSetFocused(milestro::skia::textlayout::EditableText* editableText,
-                                                              int32_t focused);
-MILESTRO_API int64_t MilestroSkiaTextlayoutEditableTextGetFocused(milestro::skia::textlayout::EditableText* editableText,
-                                                              int32_t& focused);
-MILESTRO_API int64_t MilestroSkiaTextlayoutEditableTextSetTextOverflow(milestro::skia::textlayout::EditableText* editableText,
-                                                                   int32_t textOverflow);
-MILESTRO_API int64_t MilestroSkiaTextlayoutEditableTextGetTextOverflow(milestro::skia::textlayout::EditableText* editableText,
-                                                                   int32_t& textOverflow);
-MILESTRO_API int64_t MilestroSkiaTextlayoutEditableTextSetEllipsis(milestro::skia::textlayout::EditableText* editableText,
-                                                               [[milize::CSharpType("void*")]] void* text,
-                                                               uint64_t size);
-MILESTRO_API int64_t MilestroSkiaTextlayoutEditableTextSetMaskInput(milestro::skia::textlayout::EditableText* editableText,
-                                                                int32_t maskInput);
-MILESTRO_API int64_t MilestroSkiaTextlayoutEditableTextGetMaskInput(milestro::skia::textlayout::EditableText* editableText,
-                                                                int32_t& maskInput);
-MILESTRO_API int64_t MilestroSkiaTextlayoutEditableTextSetMaskChar(milestro::skia::textlayout::EditableText* editableText,
-                                                               [[milize::CSharpType("void*")]] void* text,
-                                                               uint64_t size);
-MILESTRO_API int64_t MilestroSkiaTextlayoutEditableTextSetCaretColor(milestro::skia::textlayout::EditableText* editableText,
-                                                                 int32_t r,
-                                                                 int32_t g,
-                                                                 int32_t b,
-                                                                 int32_t a);
-MILESTRO_API int64_t MilestroSkiaTextlayoutEditableTextSetSelectionColor(milestro::skia::textlayout::EditableText* editableText,
-                                                                     int32_t r,
-                                                                     int32_t g,
-                                                                     int32_t b,
-                                                                     int32_t a);
-MILESTRO_API int64_t MilestroSkiaTextlayoutEditableTextSetCaretWidth(milestro::skia::textlayout::EditableText* editableText,
-                                                                 float width);
-MILESTRO_API int64_t MilestroSkiaTextlayoutEditableTextSetCaretVisible(milestro::skia::textlayout::EditableText* editableText,
-                                                                   int32_t visible);
-MILESTRO_API int64_t MilestroSkiaTextlayoutEditableTextSetAutoMargin(milestro::skia::textlayout::EditableText* editableText,
-                                                                 int32_t left,
-                                                                 int32_t top,
-                                                                 int32_t right,
-                                                                 int32_t bottom);
-MILESTRO_API int64_t MilestroSkiaTextlayoutEditableTextGetAutoMargin(milestro::skia::textlayout::EditableText* editableText,
-                                                                 int32_t& left,
-                                                                 int32_t& top,
-                                                                 int32_t& right,
-                                                                 int32_t& bottom);
-MILESTRO_API int64_t MilestroSkiaTextlayoutEditableTextInsertText(milestro::skia::textlayout::EditableText* editableText,
-                                                              [[milize::CSharpType("void*")]] void* text,
-                                                              uint64_t size);
-MILESTRO_API int64_t MilestroSkiaTextlayoutEditableTextSetComposition(milestro::skia::textlayout::EditableText* editableText,
-                                                                  [[milize::CSharpType("void*")]] void* text,
-                                                                  uint64_t size,
-                                                                  int32_t& changed);
-MILESTRO_API int64_t MilestroSkiaTextlayoutEditableTextCommitComposition(milestro::skia::textlayout::EditableText* editableText,
-                                                                     [[milize::CSharpType("void*")]] void* text,
-                                                                     uint64_t size,
-                                                                     int32_t& changed);
-MILESTRO_API int64_t MilestroSkiaTextlayoutEditableTextClearComposition(milestro::skia::textlayout::EditableText* editableText,
-                                                                    int32_t& changed);
-MILESTRO_API int64_t MilestroSkiaTextlayoutEditableTextDeleteBackward(milestro::skia::textlayout::EditableText* editableText,
-                                                                  int32_t& changed);
-MILESTRO_API int64_t MilestroSkiaTextlayoutEditableTextDeleteForward(milestro::skia::textlayout::EditableText* editableText,
-                                                                 int32_t& changed);
+                                                               milestro::game::model::BytesWrapper*& value);
+MILESTRO_API int64_t
+MilestroSkiaTextlayoutEditableTextSetViewport(milestro::skia::textlayout::EditableText* editableText,
+                                              float width,
+                                              float height);
+MILESTRO_API int64_t
+MilestroSkiaTextlayoutEditableTextSetSoftWrap(milestro::skia::textlayout::EditableText* editableText, int32_t softWrap);
+MILESTRO_API int64_t
+MilestroSkiaTextlayoutEditableTextGetSoftWrap(milestro::skia::textlayout::EditableText* editableText,
+                                              int32_t& softWrap);
+MILESTRO_API int64_t
+MilestroSkiaTextlayoutEditableTextSetFocused(milestro::skia::textlayout::EditableText* editableText, int32_t focused);
+MILESTRO_API int64_t
+MilestroSkiaTextlayoutEditableTextGetFocused(milestro::skia::textlayout::EditableText* editableText, int32_t& focused);
+MILESTRO_API int64_t
+MilestroSkiaTextlayoutEditableTextSetTextOverflow(milestro::skia::textlayout::EditableText* editableText,
+                                                  int32_t textOverflow);
+MILESTRO_API int64_t
+MilestroSkiaTextlayoutEditableTextGetTextOverflow(milestro::skia::textlayout::EditableText* editableText,
+                                                  int32_t& textOverflow);
+MILESTRO_API int64_t
+MilestroSkiaTextlayoutEditableTextSetEllipsis(milestro::skia::textlayout::EditableText* editableText,
+                                              [[milize::CSharpType("void*")]] void* text,
+                                              uint64_t size);
+MILESTRO_API int64_t
+MilestroSkiaTextlayoutEditableTextSetMaskInput(milestro::skia::textlayout::EditableText* editableText,
+                                               int32_t maskInput);
+MILESTRO_API int64_t
+MilestroSkiaTextlayoutEditableTextGetMaskInput(milestro::skia::textlayout::EditableText* editableText,
+                                               int32_t& maskInput);
+MILESTRO_API int64_t
+MilestroSkiaTextlayoutEditableTextSetMaskChar(milestro::skia::textlayout::EditableText* editableText,
+                                              [[milize::CSharpType("void*")]] void* text,
+                                              uint64_t size);
+MILESTRO_API int64_t
+MilestroSkiaTextlayoutEditableTextSetCaretColor(milestro::skia::textlayout::EditableText* editableText,
+                                                int32_t r,
+                                                int32_t g,
+                                                int32_t b,
+                                                int32_t a);
+MILESTRO_API int64_t
+MilestroSkiaTextlayoutEditableTextSetSelectionColor(milestro::skia::textlayout::EditableText* editableText,
+                                                    int32_t r,
+                                                    int32_t g,
+                                                    int32_t b,
+                                                    int32_t a);
+MILESTRO_API int64_t
+MilestroSkiaTextlayoutEditableTextSetCaretWidth(milestro::skia::textlayout::EditableText* editableText, float width);
+MILESTRO_API int64_t
+MilestroSkiaTextlayoutEditableTextSetCaretVisible(milestro::skia::textlayout::EditableText* editableText,
+                                                  int32_t visible);
+MILESTRO_API int64_t
+MilestroSkiaTextlayoutEditableTextSetAutoMargin(milestro::skia::textlayout::EditableText* editableText,
+                                                int32_t left,
+                                                int32_t top,
+                                                int32_t right,
+                                                int32_t bottom);
+MILESTRO_API int64_t
+MilestroSkiaTextlayoutEditableTextGetAutoMargin(milestro::skia::textlayout::EditableText* editableText,
+                                                int32_t& left,
+                                                int32_t& top,
+                                                int32_t& right,
+                                                int32_t& bottom);
+MILESTRO_API int64_t
+MilestroSkiaTextlayoutEditableTextInsertText(milestro::skia::textlayout::EditableText* editableText,
+                                             [[milize::CSharpType("void*")]] void* text,
+                                             uint64_t size);
+MILESTRO_API int64_t
+MilestroSkiaTextlayoutEditableTextSetComposition(milestro::skia::textlayout::EditableText* editableText,
+                                                 [[milize::CSharpType("void*")]] void* text,
+                                                 uint64_t size,
+                                                 int32_t& changed);
+MILESTRO_API int64_t
+MilestroSkiaTextlayoutEditableTextCommitComposition(milestro::skia::textlayout::EditableText* editableText,
+                                                    [[milize::CSharpType("void*")]] void* text,
+                                                    uint64_t size,
+                                                    int32_t& changed);
+MILESTRO_API int64_t
+MilestroSkiaTextlayoutEditableTextClearComposition(milestro::skia::textlayout::EditableText* editableText,
+                                                   int32_t& changed);
+MILESTRO_API int64_t
+MilestroSkiaTextlayoutEditableTextDeleteBackward(milestro::skia::textlayout::EditableText* editableText,
+                                                 int32_t& changed);
+MILESTRO_API int64_t
+MilestroSkiaTextlayoutEditableTextDeleteForward(milestro::skia::textlayout::EditableText* editableText,
+                                                int32_t& changed);
 MILESTRO_API int64_t MilestroSkiaTextlayoutEditableTextUndo(milestro::skia::textlayout::EditableText* editableText,
-                                                        int32_t& changed);
+                                                            int32_t& changed);
 MILESTRO_API int64_t MilestroSkiaTextlayoutEditableTextRedo(milestro::skia::textlayout::EditableText* editableText,
-                                                        int32_t& changed);
-MILESTRO_API int64_t MilestroSkiaTextlayoutEditableTextBreakUndoGroup(milestro::skia::textlayout::EditableText* editableText);
-MILESTRO_API int64_t MilestroSkiaTextlayoutEditableTextMovePrevious(milestro::skia::textlayout::EditableText* editableText,
-                                                                int32_t& changed);
-MILESTRO_API int64_t MilestroSkiaTextlayoutEditableTextMoveNext(milestro::skia::textlayout::EditableText* editableText,
                                                             int32_t& changed);
 MILESTRO_API int64_t
+MilestroSkiaTextlayoutEditableTextBreakUndoGroup(milestro::skia::textlayout::EditableText* editableText);
+MILESTRO_API int64_t
+MilestroSkiaTextlayoutEditableTextMovePrevious(milestro::skia::textlayout::EditableText* editableText,
+                                               int32_t& changed);
+MILESTRO_API int64_t MilestroSkiaTextlayoutEditableTextMoveNext(milestro::skia::textlayout::EditableText* editableText,
+                                                                int32_t& changed);
+MILESTRO_API int64_t
 MilestroSkiaTextlayoutEditableTextMovePreviousExtendingSelection(milestro::skia::textlayout::EditableText* editableText,
+                                                                 int32_t extendSelection,
+                                                                 int32_t& changed);
+MILESTRO_API int64_t
+MilestroSkiaTextlayoutEditableTextMoveNextExtendingSelection(milestro::skia::textlayout::EditableText* editableText,
                                                              int32_t extendSelection,
                                                              int32_t& changed);
 MILESTRO_API int64_t
-MilestroSkiaTextlayoutEditableTextMoveNextExtendingSelection(milestro::skia::textlayout::EditableText* editableText,
-                                                         int32_t extendSelection,
-                                                         int32_t& changed);
-MILESTRO_API int64_t
 MilestroSkiaTextlayoutEditableTextMoveUpExtendingSelection(milestro::skia::textlayout::EditableText* editableText,
-                                                       int32_t extendSelection,
-                                                       int32_t& changed);
+                                                           int32_t extendSelection,
+                                                           int32_t& changed);
 MILESTRO_API int64_t
 MilestroSkiaTextlayoutEditableTextMoveDownExtendingSelection(milestro::skia::textlayout::EditableText* editableText,
-                                                         int32_t extendSelection,
-                                                         int32_t& changed);
-MILESTRO_API int64_t
-MilestroSkiaTextlayoutEditableTextMoveLineStartExtendingSelection(milestro::skia::textlayout::EditableText* editableText,
-                                                              int32_t extendSelection,
-                                                              int32_t& changed);
+                                                             int32_t extendSelection,
+                                                             int32_t& changed);
+MILESTRO_API int64_t MilestroSkiaTextlayoutEditableTextMoveLineStartExtendingSelection(
+        milestro::skia::textlayout::EditableText* editableText,
+        int32_t extendSelection,
+        int32_t& changed);
 MILESTRO_API int64_t
 MilestroSkiaTextlayoutEditableTextMoveLineEndExtendingSelection(milestro::skia::textlayout::EditableText* editableText,
+                                                                int32_t extendSelection,
+                                                                int32_t& changed);
+MILESTRO_API int64_t MilestroSkiaTextlayoutEditableTextMoveDocumentStartExtendingSelection(
+        milestro::skia::textlayout::EditableText* editableText,
+        int32_t extendSelection,
+        int32_t& changed);
+MILESTRO_API int64_t MilestroSkiaTextlayoutEditableTextMoveDocumentEndExtendingSelection(
+        milestro::skia::textlayout::EditableText* editableText,
+        int32_t extendSelection,
+        int32_t& changed);
+MILESTRO_API int64_t MilestroSkiaTextlayoutEditableTextHitTest(milestro::skia::textlayout::EditableText* editableText,
+                                                               float x,
+                                                               float y,
+                                                               int32_t& changed);
+MILESTRO_API int64_t
+MilestroSkiaTextlayoutEditableTextHitTestExtendingSelection(milestro::skia::textlayout::EditableText* editableText,
+                                                            float x,
+                                                            float y,
                                                             int32_t extendSelection,
                                                             int32_t& changed);
 MILESTRO_API int64_t
-MilestroSkiaTextlayoutEditableTextMoveDocumentStartExtendingSelection(milestro::skia::textlayout::EditableText* editableText,
-                                                                  int32_t extendSelection,
-                                                                  int32_t& changed);
-MILESTRO_API int64_t
-MilestroSkiaTextlayoutEditableTextMoveDocumentEndExtendingSelection(milestro::skia::textlayout::EditableText* editableText,
-                                                                int32_t extendSelection,
-                                                                int32_t& changed);
-MILESTRO_API int64_t MilestroSkiaTextlayoutEditableTextHitTest(milestro::skia::textlayout::EditableText* editableText,
-                                                           float x,
-                                                           float y,
-                                                           int32_t& changed);
-MILESTRO_API int64_t
-MilestroSkiaTextlayoutEditableTextHitTestExtendingSelection(milestro::skia::textlayout::EditableText* editableText,
-                                                        float x,
-                                                        float y,
-                                                        int32_t extendSelection,
-                                                        int32_t& changed);
-MILESTRO_API int64_t MilestroSkiaTextlayoutEditableTextEnsureCaretVisible(milestro::skia::textlayout::EditableText* editableText);
+MilestroSkiaTextlayoutEditableTextEnsureCaretVisible(milestro::skia::textlayout::EditableText* editableText);
 MILESTRO_API int64_t MilestroSkiaTextlayoutEditableTextScrollByX(milestro::skia::textlayout::EditableText* editableText,
-                                                             float delta,
-                                                             int32_t& changed);
-MILESTRO_API int64_t MilestroSkiaTextlayoutEditableTextScrollByY(milestro::skia::textlayout::EditableText* editableText,
-                                                             float delta,
-                                                             int32_t& changed);
-MILESTRO_API int64_t MilestroSkiaTextlayoutEditableTextGetCursor(milestro::skia::textlayout::EditableText* editableText,
-                                                             uint64_t& utf8Offset,
-                                                             uint64_t& utf16Offset,
-                                                             int32_t& affinity);
-MILESTRO_API int64_t MilestroSkiaTextlayoutEditableTextSetCursorUtf8(milestro::skia::textlayout::EditableText* editableText,
-                                                                 uint64_t utf8Offset,
-                                                                 int32_t affinity);
-MILESTRO_API int64_t MilestroSkiaTextlayoutEditableTextGetSelection(milestro::skia::textlayout::EditableText* editableText,
-                                                                uint64_t& anchorUtf8,
-                                                                uint64_t& focusUtf8,
-                                                                uint64_t& startUtf8,
-                                                                uint64_t& endUtf8,
-                                                                int32_t& anchorAffinity,
-                                                                int32_t& focusAffinity,
-                                                                int32_t& hasSelection);
-MILESTRO_API int64_t MilestroSkiaTextlayoutEditableTextGetSelectedText(milestro::skia::textlayout::EditableText* editableText,
-                                                                   milestro::game::model::BytesWrapper*& ret);
-MILESTRO_API int64_t MilestroSkiaTextlayoutEditableTextSetSelectionUtf8(milestro::skia::textlayout::EditableText* editableText,
-                                                                    uint64_t anchorUtf8,
-                                                                    uint64_t focusUtf8,
-                                                                    int32_t anchorAffinity,
-                                                                    int32_t focusAffinity,
-                                                                    int32_t& changed);
-MILESTRO_API int64_t MilestroSkiaTextlayoutEditableTextClearSelection(milestro::skia::textlayout::EditableText* editableText,
-                                                                  int32_t& changed);
-MILESTRO_API int64_t MilestroSkiaTextlayoutEditableTextDeleteWordBackward(milestro::skia::textlayout::EditableText* editableText,
-                                                                       int32_t& changed);
-MILESTRO_API int64_t MilestroSkiaTextlayoutEditableTextDeleteWordForward(milestro::skia::textlayout::EditableText* editableText,
-                                                                      int32_t& changed);
-MILESTRO_API int64_t MilestroSkiaTextlayoutEditableTextMovePreviousWordExtendingSelection(milestro::skia::textlayout::EditableText* editableText,
-                                                                                       int32_t extendSelection,
-                                                                                       int32_t& changed);
-MILESTRO_API int64_t MilestroSkiaTextlayoutEditableTextMoveNextWordExtendingSelection(milestro::skia::textlayout::EditableText* editableText,
-                                                                                   int32_t extendSelection,
-                                                                                   int32_t stopAtWordEnd,
-                                                                                   int32_t& changed);
-MILESTRO_API int64_t MilestroSkiaTextlayoutEditableTextMovePageUpExtendingSelection(milestro::skia::textlayout::EditableText* editableText,
-                                                                                 int32_t extendSelection,
-                                                                                 int32_t& changed);
-MILESTRO_API int64_t MilestroSkiaTextlayoutEditableTextMovePageDownExtendingSelection(milestro::skia::textlayout::EditableText* editableText,
-                                                                                   int32_t extendSelection,
-                                                                                   int32_t& changed);
-MILESTRO_API int64_t MilestroSkiaTextlayoutEditableTextSelectWordAt(milestro::skia::textlayout::EditableText* editableText,
-                                                                 float x,
-                                                                 float y,
+                                                                 float delta,
                                                                  int32_t& changed);
-MILESTRO_API int64_t MilestroSkiaTextlayoutEditableTextSelectParagraphAt(milestro::skia::textlayout::EditableText* editableText,
-                                                                      float x,
-                                                                      float y,
-                                                                      int32_t& changed);
+MILESTRO_API int64_t MilestroSkiaTextlayoutEditableTextScrollByY(milestro::skia::textlayout::EditableText* editableText,
+                                                                 float delta,
+                                                                 int32_t& changed);
+MILESTRO_API int64_t MilestroSkiaTextlayoutEditableTextGetCursor(milestro::skia::textlayout::EditableText* editableText,
+                                                                 uint64_t& utf8Offset,
+                                                                 uint64_t& utf16Offset,
+                                                                 int32_t& affinity);
+MILESTRO_API int64_t
+MilestroSkiaTextlayoutEditableTextSetCursorUtf8(milestro::skia::textlayout::EditableText* editableText,
+                                                uint64_t utf8Offset,
+                                                int32_t affinity);
+MILESTRO_API int64_t
+MilestroSkiaTextlayoutEditableTextGetSelection(milestro::skia::textlayout::EditableText* editableText,
+                                               uint64_t& anchorUtf8,
+                                               uint64_t& focusUtf8,
+                                               uint64_t& startUtf8,
+                                               uint64_t& endUtf8,
+                                               int32_t& anchorAffinity,
+                                               int32_t& focusAffinity,
+                                               int32_t& hasSelection);
+MILESTRO_API int64_t
+MilestroSkiaTextlayoutEditableTextGetSelectedText(milestro::skia::textlayout::EditableText* editableText,
+                                                  milestro::game::model::BytesWrapper*& ret);
+MILESTRO_API int64_t
+MilestroSkiaTextlayoutEditableTextSetSelectionUtf8(milestro::skia::textlayout::EditableText* editableText,
+                                                   uint64_t anchorUtf8,
+                                                   uint64_t focusUtf8,
+                                                   int32_t anchorAffinity,
+                                                   int32_t focusAffinity,
+                                                   int32_t& changed);
+MILESTRO_API int64_t
+MilestroSkiaTextlayoutEditableTextClearSelection(milestro::skia::textlayout::EditableText* editableText,
+                                                 int32_t& changed);
+MILESTRO_API int64_t
+MilestroSkiaTextlayoutEditableTextDeleteWordBackward(milestro::skia::textlayout::EditableText* editableText,
+                                                     int32_t& changed);
+MILESTRO_API int64_t
+MilestroSkiaTextlayoutEditableTextDeleteWordForward(milestro::skia::textlayout::EditableText* editableText,
+                                                    int32_t& changed);
+MILESTRO_API int64_t MilestroSkiaTextlayoutEditableTextMovePreviousWordExtendingSelection(
+        milestro::skia::textlayout::EditableText* editableText,
+        int32_t extendSelection,
+        int32_t& changed);
+MILESTRO_API int64_t
+MilestroSkiaTextlayoutEditableTextMoveNextWordExtendingSelection(milestro::skia::textlayout::EditableText* editableText,
+                                                                 int32_t extendSelection,
+                                                                 int32_t stopAtWordEnd,
+                                                                 int32_t& changed);
+MILESTRO_API int64_t
+MilestroSkiaTextlayoutEditableTextMovePageUpExtendingSelection(milestro::skia::textlayout::EditableText* editableText,
+                                                               int32_t extendSelection,
+                                                               int32_t& changed);
+MILESTRO_API int64_t
+MilestroSkiaTextlayoutEditableTextMovePageDownExtendingSelection(milestro::skia::textlayout::EditableText* editableText,
+                                                                 int32_t extendSelection,
+                                                                 int32_t& changed);
+MILESTRO_API int64_t
+MilestroSkiaTextlayoutEditableTextSelectWordAt(milestro::skia::textlayout::EditableText* editableText,
+                                               float x,
+                                               float y,
+                                               int32_t& changed);
+MILESTRO_API int64_t
+MilestroSkiaTextlayoutEditableTextSelectParagraphAt(milestro::skia::textlayout::EditableText* editableText,
+                                                    float x,
+                                                    float y,
+                                                    int32_t& changed);
 // direction: 0 = left-to-right, 1 = right-to-left, 2 = auto (first strong character).
-MILESTRO_API int64_t MilestroSkiaTextlayoutEditableTextSetParagraphDirection(milestro::skia::textlayout::EditableText* editableText,
-                                                                          int32_t direction);
+MILESTRO_API int64_t
+MilestroSkiaTextlayoutEditableTextSetParagraphDirection(milestro::skia::textlayout::EditableText* editableText,
+                                                        int32_t direction);
 MILESTRO_API int64_t MilestroSkiaTextlayoutEditableTextSelectAll(milestro::skia::textlayout::EditableText* editableText,
-                                                             int32_t& changed);
-MILESTRO_API int64_t MilestroSkiaTextlayoutEditableTextUtf8ToUtf16(milestro::skia::textlayout::EditableText* editableText,
-                                                               uint64_t utf8Offset,
-                                                               uint64_t& utf16Offset);
-MILESTRO_API int64_t MilestroSkiaTextlayoutEditableTextUtf16ToUtf8(milestro::skia::textlayout::EditableText* editableText,
-                                                               uint64_t utf16Offset,
-                                                               uint64_t& utf8Offset);
+                                                                 int32_t& changed);
+MILESTRO_API int64_t
+MilestroSkiaTextlayoutEditableTextUtf8ToUtf16(milestro::skia::textlayout::EditableText* editableText,
+                                              uint64_t utf8Offset,
+                                              uint64_t& utf16Offset);
+MILESTRO_API int64_t
+MilestroSkiaTextlayoutEditableTextUtf16ToUtf8(milestro::skia::textlayout::EditableText* editableText,
+                                              uint64_t utf16Offset,
+                                              uint64_t& utf8Offset);
 MILESTRO_API int64_t MilestroSkiaTextlayoutEditableTextSnapUtf8(milestro::skia::textlayout::EditableText* editableText,
-                                                            uint64_t utf8Offset,
-                                                            int32_t mode,
-                                                            uint64_t& snappedUtf8Offset);
-MILESTRO_API int64_t MilestroSkiaTextlayoutEditableTextGetCaretRect(milestro::skia::textlayout::EditableText* editableText,
-                                                                float& left,
-                                                                float& top,
-                                                                float& right,
-                                                                float& bottom);
-MILESTRO_API int64_t MilestroSkiaTextlayoutEditableTextGetCompositionRect(milestro::skia::textlayout::EditableText* editableText,
-                                                                      float& left,
-                                                                      float& top,
-                                                                      float& right,
-                                                                      float& bottom);
-MILESTRO_API int64_t MilestroSkiaTextlayoutEditableTextGetMetrics(milestro::skia::textlayout::EditableText* editableText,
-                                                              float& height,
-                                                              float& longestLine,
-                                                              float& minIntrinsicWidth,
-                                                              float& maxIntrinsicWidth,
-                                                              float& contentWidth,
-                                                              float& scrollX,
-                                                              float& scrollY,
-                                                              float& viewportWidth,
-                                                              float& viewportHeight);
-MILESTRO_API int64_t MilestroSkiaTextlayoutEditableTextGetLineCount(milestro::skia::textlayout::EditableText* editableText,
-                                                                uint64_t& lineCount);
-MILESTRO_API int64_t MilestroSkiaTextlayoutEditableTextGetLineMetrics(milestro::skia::textlayout::EditableText* editableText,
-                                                                  uint64_t lineNumber,
-                                                                  uint64_t& startUtf8,
-                                                                  uint64_t& endUtf8,
-                                                                  float& ascent,
-                                                                  float& descent,
-                                                                  float& unscaledAscent,
-                                                                  float& height,
-                                                                  float& width,
-                                                                  float& left,
-                                                                  float& baseline);
+                                                                uint64_t utf8Offset,
+                                                                int32_t mode,
+                                                                uint64_t& snappedUtf8Offset);
+MILESTRO_API int64_t
+MilestroSkiaTextlayoutEditableTextGetCaretRect(milestro::skia::textlayout::EditableText* editableText,
+                                               float& left,
+                                               float& top,
+                                               float& right,
+                                               float& bottom);
+MILESTRO_API int64_t
+MilestroSkiaTextlayoutEditableTextGetCompositionRect(milestro::skia::textlayout::EditableText* editableText,
+                                                     float& left,
+                                                     float& top,
+                                                     float& right,
+                                                     float& bottom);
+MILESTRO_API int64_t
+MilestroSkiaTextlayoutEditableTextGetMetrics(milestro::skia::textlayout::EditableText* editableText,
+                                             float& height,
+                                             float& longestLine,
+                                             float& minIntrinsicWidth,
+                                             float& maxIntrinsicWidth,
+                                             float& contentWidth,
+                                             float& scrollX,
+                                             float& scrollY,
+                                             float& viewportWidth,
+                                             float& viewportHeight);
+MILESTRO_API int64_t
+MilestroSkiaTextlayoutEditableTextGetLineCount(milestro::skia::textlayout::EditableText* editableText,
+                                               uint64_t& lineCount);
+MILESTRO_API int64_t
+MilestroSkiaTextlayoutEditableTextGetLineMetrics(milestro::skia::textlayout::EditableText* editableText,
+                                                 uint64_t lineNumber,
+                                                 uint64_t& startUtf8,
+                                                 uint64_t& endUtf8,
+                                                 float& ascent,
+                                                 float& descent,
+                                                 float& unscaledAscent,
+                                                 float& height,
+                                                 float& width,
+                                                 float& left,
+                                                 float& baseline);
 
 MILESTRO_API int64_t MilestroSkiaTextlayoutParagraphBuilderCreate(milestro::skia::textlayout::ParagraphBuilder*& ret,
                                                                   milestro::skia::textlayout::ParagraphStyle* style);
@@ -757,20 +834,31 @@ MILESTRO_API int64_t MilestroSkiaTextlayoutParagraphBuilderBuild(milestro::skia:
 MILESTRO_API int64_t MilestroSkiaTextlayoutParagraphBuilderAddText(milestro::skia::textlayout::ParagraphBuilder* b,
                                                                    [[milize::CSharpType("byte*")]] uint8_t* text,
                                                                    size_t len);
-MILESTRO_API int64_t MilestroSkiaTextlayoutParagraphBuilderAddPlaceholder(
-        milestro::skia::textlayout::ParagraphBuilder* b,
-        float width, float height, int32_t alignment, int32_t baseline, float baselineOffset);
+MILESTRO_API int64_t
+MilestroSkiaTextlayoutParagraphBuilderAddPlaceholder(milestro::skia::textlayout::ParagraphBuilder* b,
+                                                     float width,
+                                                     float height,
+                                                     int32_t alignment,
+                                                     int32_t baseline,
+                                                     float baselineOffset);
 MILESTRO_API int64_t MilestroSkiaTextlayoutParagraphBuilderAddRuby(milestro::skia::textlayout::ParagraphBuilder* b,
-                                                                size_t startUtf8, size_t endUtf8,
-                                                                [[milize::CSharpType("byte*")]] const uint8_t* text, size_t len);
-MILESTRO_API int64_t MilestroSkiaTextlayoutParagraphBuilderAddTateChuYoko(
-        milestro::skia::textlayout::ParagraphBuilder* b, size_t startUtf8, size_t endUtf8,
-        int32_t sizing);
-MILESTRO_API int64_t MilestroSkiaTextlayoutParagraphBuilderAddOrientationOverride(
-        milestro::skia::textlayout::ParagraphBuilder* b, size_t startUtf8, size_t endUtf8,
-        int32_t orientation);
-MILESTRO_API int64_t MilestroSkiaTextlayoutParagraphBuilderAddNoWrap(
-        milestro::skia::textlayout::ParagraphBuilder* b, size_t startUtf8, size_t endUtf8);
+                                                                   size_t startUtf8,
+                                                                   size_t endUtf8,
+                                                                   [[milize::CSharpType("byte*")]] const uint8_t* text,
+                                                                   size_t len);
+MILESTRO_API int64_t
+MilestroSkiaTextlayoutParagraphBuilderAddTateChuYoko(milestro::skia::textlayout::ParagraphBuilder* b,
+                                                     size_t startUtf8,
+                                                     size_t endUtf8,
+                                                     int32_t sizing);
+MILESTRO_API int64_t
+MilestroSkiaTextlayoutParagraphBuilderAddOrientationOverride(milestro::skia::textlayout::ParagraphBuilder* b,
+                                                             size_t startUtf8,
+                                                             size_t endUtf8,
+                                                             int32_t orientation);
+MILESTRO_API int64_t MilestroSkiaTextlayoutParagraphBuilderAddNoWrap(milestro::skia::textlayout::ParagraphBuilder* b,
+                                                                     size_t startUtf8,
+                                                                     size_t endUtf8);
 MILESTRO_API int64_t
 MilestroSkiaTextlayoutParagraphBuilderAddRubyWithStyle(milestro::skia::textlayout::ParagraphBuilder* b,
                                                        size_t startUtf8,
@@ -784,6 +872,24 @@ MilestroSkiaTextlayoutParagraphBuilderAddRubyWithStyle(milestro::skia::textlayou
                                                        int32_t alignment,
                                                        int32_t overhang,
                                                        int32_t overflow);
+MILESTRO_API int64_t
+MilestroSkiaTextlayoutParagraphBuilderAddRubyWithRuns(milestro::skia::textlayout::ParagraphBuilder* b,
+                                                      size_t startUtf8,
+                                                      size_t endUtf8,
+                                                      [[milize::CSharpType("void**")]] const uint8_t** runTexts,
+                                                      [[milize::CSharpType("ulong*")]] const uint64_t* runLengths,
+                                                      [[milize::CSharpType("int*")]] const int32_t* hasColors,
+                                                      [[milize::CSharpType("uint*")]] const uint32_t* colorsArgb,
+                                                      [[milize::CSharpType("int*")]] const int32_t* fontWeights,
+                                                      [[milize::CSharpType("int*")]] const int32_t* fontSlants,
+                                                      uint32_t runCount,
+                                                      milestro::skia::textlayout::TextStyle* rubyTextStyle,
+                                                      float fontSizeMultiplier,
+                                                      float gap,
+                                                      int32_t position,
+                                                      int32_t alignment,
+                                                      int32_t overhang,
+                                                      int32_t overflow);
 
 MILESTRO_API int64_t MilestroSkiaTextlayoutParagraphStyleCreate(milestro::skia::textlayout::ParagraphStyle*& ret);
 MILESTRO_API int64_t MilestroSkiaTextlayoutParagraphStyleDestroy(milestro::skia::textlayout::ParagraphStyle*& ret);
@@ -855,10 +961,48 @@ MILESTRO_API int64_t
 MilestroSkiaTextlayoutParagraphStyleGetRenderSoftHyphens(milestro::skia::textlayout::ParagraphStyle* s, int32_t& v);
 MILESTRO_API int64_t
 MilestroSkiaTextlayoutParagraphStyleSetRenderSoftHyphens(milestro::skia::textlayout::ParagraphStyle* s, int32_t v);
+MILESTRO_API int64_t MilestroSkiaTextlayoutParagraphStyleGetTextAutospace(milestro::skia::textlayout::ParagraphStyle* s,
+                                                                          int32_t& v);
+MILESTRO_API int64_t MilestroSkiaTextlayoutParagraphStyleSetTextAutospace(milestro::skia::textlayout::ParagraphStyle* s,
+                                                                          int32_t v);
 MILESTRO_API int64_t
-MilestroSkiaTextlayoutParagraphStyleGetTextAutospace(milestro::skia::textlayout::ParagraphStyle* s, int32_t& v);
+MilestroSkiaTextlayoutParagraphStyleGetEllipsisPosition(milestro::skia::textlayout::ParagraphStyle* s, int32_t& v);
 MILESTRO_API int64_t
-MilestroSkiaTextlayoutParagraphStyleSetTextAutospace(milestro::skia::textlayout::ParagraphStyle* s, int32_t v);
+MilestroSkiaTextlayoutParagraphStyleSetEllipsisPosition(milestro::skia::textlayout::ParagraphStyle* s, int32_t v);
+MILESTRO_API int64_t
+MilestroSkiaTextlayoutParagraphStyleGetEllipsisMiddleRatio(milestro::skia::textlayout::ParagraphStyle* s, float& v);
+MILESTRO_API int64_t
+MilestroSkiaTextlayoutParagraphStyleSetEllipsisMiddleRatio(milestro::skia::textlayout::ParagraphStyle* s, float v);
+MILESTRO_API int64_t
+MilestroSkiaTextlayoutParagraphStyleGetLeadingDistribution(milestro::skia::textlayout::ParagraphStyle* s, int32_t& v);
+MILESTRO_API int64_t
+MilestroSkiaTextlayoutParagraphStyleSetLeadingDistribution(milestro::skia::textlayout::ParagraphStyle* s, int32_t v);
+MILESTRO_API int64_t MilestroSkiaTextlayoutParagraphStyleGetTextBoxTrim(milestro::skia::textlayout::ParagraphStyle* s,
+                                                                        int32_t& v);
+MILESTRO_API int64_t MilestroSkiaTextlayoutParagraphStyleSetTextBoxTrim(milestro::skia::textlayout::ParagraphStyle* s,
+                                                                        int32_t v);
+MILESTRO_API int64_t MilestroSkiaTextlayoutParagraphStyleGetTextBoxEdge(milestro::skia::textlayout::ParagraphStyle* s,
+                                                                        int32_t& overEdge,
+                                                                        int32_t& underEdge);
+MILESTRO_API int64_t MilestroSkiaTextlayoutParagraphStyleSetTextBoxEdge(milestro::skia::textlayout::ParagraphStyle* s,
+                                                                        int32_t overEdge,
+                                                                        int32_t underEdge);
+MILESTRO_API int64_t MilestroSkiaTextlayoutParagraphStyleGetWordBreak(milestro::skia::textlayout::ParagraphStyle* s,
+                                                                      int32_t& v);
+MILESTRO_API int64_t MilestroSkiaTextlayoutParagraphStyleSetWordBreak(milestro::skia::textlayout::ParagraphStyle* s,
+                                                                      int32_t v);
+MILESTRO_API int64_t
+MilestroSkiaTextlayoutParagraphStyleGetLineBreakStrictness(milestro::skia::textlayout::ParagraphStyle* s, int32_t& v);
+MILESTRO_API int64_t
+MilestroSkiaTextlayoutParagraphStyleSetLineBreakStrictness(milestro::skia::textlayout::ParagraphStyle* s, int32_t v);
+MILESTRO_API int64_t MilestroSkiaTextlayoutParagraphStyleGetTextWrapMode(milestro::skia::textlayout::ParagraphStyle* s,
+                                                                         int32_t& v);
+MILESTRO_API int64_t MilestroSkiaTextlayoutParagraphStyleSetTextWrapMode(milestro::skia::textlayout::ParagraphStyle* s,
+                                                                         int32_t v);
+MILESTRO_API int64_t
+MilestroSkiaTextlayoutParagraphStyleGetHangingPunctuation(milestro::skia::textlayout::ParagraphStyle* s, int32_t& v);
+MILESTRO_API int64_t
+MilestroSkiaTextlayoutParagraphStyleSetHangingPunctuation(milestro::skia::textlayout::ParagraphStyle* s, int32_t v);
 
 MILESTRO_API int64_t MilestroSkiaTextlayoutStrutStyleCreate(milestro::skia::textlayout::StrutStyle*& ret);
 
@@ -908,9 +1052,8 @@ MILESTRO_API int64_t MilestroSkiaTextlayoutStrutStyleGetHalfLeading(milestro::sk
                                                                     int32_t& halfLeading);
 
 MILESTRO_API int64_t MilestroSkiaTextlayoutTextStyleCreate(milestro::skia::textlayout::TextStyle*& ret);
-MILESTRO_API int64_t MilestroSkiaTextlayoutTextStyleCreateRichTextBase(
-        milestro::skia::textlayout::TextStyle* source,
-        milestro::skia::textlayout::TextStyle*& ret);
+MILESTRO_API int64_t MilestroSkiaTextlayoutTextStyleCreateRichTextBase(milestro::skia::textlayout::TextStyle* source,
+                                                                       milestro::skia::textlayout::TextStyle*& ret);
 MILESTRO_API int64_t MilestroSkiaTextlayoutTextStyleDestroy(milestro::skia::textlayout::TextStyle*& ret);
 MILESTRO_API int64_t MilestroSkiaTextlayoutTextStyleSetColor(milestro::skia::textlayout::TextStyle* s,
                                                              int32_t r,
@@ -988,8 +1131,9 @@ MILESTRO_API int64_t MilestroSkiaTextlayoutTextStyleAddFontFeature(milestro::ski
 MILESTRO_API int64_t MilestroSkiaTextlayoutTextStyleSetFontFeature(milestro::skia::textlayout::TextStyle* s,
                                                                    [[milize::CSharpType("byte*")]] uint8_t* fontFeature,
                                                                    int32_t value);
-MILESTRO_API int64_t MilestroSkiaTextlayoutTextStyleRemoveFontFeature(milestro::skia::textlayout::TextStyle* s,
-                                                                      [[milize::CSharpType("byte*")]] uint8_t* fontFeature);
+MILESTRO_API int64_t
+MilestroSkiaTextlayoutTextStyleRemoveFontFeature(milestro::skia::textlayout::TextStyle* s,
+                                                 [[milize::CSharpType("byte*")]] uint8_t* fontFeature);
 MILESTRO_API int64_t MilestroSkiaTextlayoutTextStyleCopyFontFeaturesFrom(milestro::skia::textlayout::TextStyle* s,
                                                                          milestro::skia::textlayout::TextStyle* other);
 MILESTRO_API int64_t MilestroSkiaTextlayoutTextStyleResetFontFeatures(milestro::skia::textlayout::TextStyle* s);
@@ -998,10 +1142,11 @@ MILESTRO_API int64_t MilestroSkiaTextlayoutTextStyleGetFontSize(milestro::skia::
 MILESTRO_API int64_t MilestroSkiaTextlayoutTextStyleSetFontFamilies(milestro::skia::textlayout::TextStyle* s,
                                                                     [[milize::CSharpType("void**")]] uint8_t** families,
                                                                     uint32_t size);
-MILESTRO_API int64_t MilestroSkiaTextlayoutTextStyleSetFontFamilyTokens(milestro::skia::textlayout::TextStyle* s,
-                                                                        [[milize::CSharpType("void**")]] uint8_t** families,
-                                                                        [[milize::CSharpType("int*")]] int32_t* familyKinds,
-                                                                        uint32_t size);
+MILESTRO_API int64_t
+MilestroSkiaTextlayoutTextStyleSetFontFamilyTokens(milestro::skia::textlayout::TextStyle* s,
+                                                   [[milize::CSharpType("void**")]] uint8_t** families,
+                                                   [[milize::CSharpType("int*")]] int32_t* familyKinds,
+                                                   uint32_t size);
 MILESTRO_API int64_t MilestroSkiaTextlayoutTextStyleSetBaselineShift(milestro::skia::textlayout::TextStyle* s,
                                                                      float baselineShift);
 MILESTRO_API int64_t MilestroSkiaTextlayoutTextStyleGetBaselineShift(milestro::skia::textlayout::TextStyle* s,
@@ -1036,26 +1181,36 @@ MILESTRO_API int64_t MilestroSkiaTextlayoutTextStyleSetPlaceholder(milestro::ski
 MILESTRO_API int64_t MilestroSkiaTextlayoutTextStyleIsPlaceholder(milestro::skia::textlayout::TextStyle* s,
                                                                   int32_t& isPlaceholder);
 MILESTRO_API int64_t MilestroSkiaTextlayoutTextStyleSetOutline(milestro::skia::textlayout::TextStyle* s,
-                                                               int32_t colorR, int32_t colorG, int32_t colorB,
-                                                               int32_t colorA, float width);
+                                                               int32_t colorR,
+                                                               int32_t colorG,
+                                                               int32_t colorB,
+                                                               int32_t colorA,
+                                                               float width);
 MILESTRO_API int64_t MilestroSkiaTextlayoutTextStyleGetOutline(milestro::skia::textlayout::TextStyle* s,
-                                                               int32_t& colorR, int32_t& colorG, int32_t& colorB,
-                                                               int32_t& colorA, float& width);
+                                                               int32_t& colorR,
+                                                               int32_t& colorG,
+                                                               int32_t& colorB,
+                                                               int32_t& colorA,
+                                                               float& width);
 MILESTRO_API int64_t MilestroSkiaTextlayoutTextStyleClearOutline(milestro::skia::textlayout::TextStyle* s);
 MILESTRO_API int64_t MilestroSkiaTextlayoutTextStyleGetFontVariationNumber(milestro::skia::textlayout::TextStyle* s,
                                                                            uint64_t& num);
 MILESTRO_API int64_t MilestroSkiaTextlayoutTextStyleGetFontVariationAt(milestro::skia::textlayout::TextStyle* s,
-                                                                       uint64_t index, uint32_t& tag, float& value);
+                                                                       uint64_t index,
+                                                                       uint32_t& tag,
+                                                                       float& value);
 MILESTRO_API int64_t MilestroSkiaTextlayoutTextStyleSetFontVariation(milestro::skia::textlayout::TextStyle* s,
-                                                                     uint32_t tag, float value);
+                                                                     uint32_t tag,
+                                                                     float value);
 MILESTRO_API int64_t MilestroSkiaTextlayoutTextStyleRemoveFontVariation(milestro::skia::textlayout::TextStyle* s,
                                                                         uint32_t tag);
 MILESTRO_API int64_t MilestroSkiaTextlayoutTextStyleResetFontVariations(milestro::skia::textlayout::TextStyle* s);
-MILESTRO_API int64_t MilestroSkiaTextlayoutTextStyleCopyFontVariationsFrom(milestro::skia::textlayout::TextStyle* s,
-                                                                           milestro::skia::textlayout::TextStyle* other);
+MILESTRO_API int64_t
+MilestroSkiaTextlayoutTextStyleCopyFontVariationsFrom(milestro::skia::textlayout::TextStyle* s,
+                                                      milestro::skia::textlayout::TextStyle* other);
 
 MILESTRO_API int64_t MilestroStringComparatorCreate(milestro::unicode::StringComparator*& ret,
-                                                   [[milize::CSharpType("byte*")]] uint8_t* collation);
+                                                    [[milize::CSharpType("byte*")]] uint8_t* collation);
 MILESTRO_API int64_t
 MilestroStringComparatorDestroy([[milize::RefType("ref")]] milestro::unicode::StringComparator*& ret);
 MILESTRO_API int64_t MilestroStringComparatorCompare(milestro::unicode::StringComparator* cmp,

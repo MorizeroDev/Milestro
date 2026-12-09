@@ -13,7 +13,7 @@ namespace milestro::skia::textlayout {
 
 class MILESTRO_API ParagraphBuilder {
 public:
-    explicit ParagraphBuilder(ParagraphStyle *style) {
+    explicit ParagraphBuilder(ParagraphStyle* style) {
         auto fontCollection = GetFontCollection();
         auto unicodeProvider = GetUnicodeProvider();
         builder = fontCollection->MakeParagraphBuilder(*style, unicodeProvider->unwrap());
@@ -21,7 +21,7 @@ public:
 
     MILESTRO_DECLARE_NON_COPYABLE(ParagraphBuilder)
 
-    void pushStyle(TextStyle *style) {
+    void pushStyle(TextStyle* style) {
         GetFontCollection()->PushStyle(builder.get(), *style);
     };
 
@@ -29,14 +29,16 @@ public:
         builder->pop();
     };
 
-    void addText(const char *text, size_t len) {
+    void addText(const char* text, size_t len) {
         builder->addText(text, len);
     }
 
-    void addPlaceholder(float width, float height,
-                        ::skia::textlayout::PlaceholderAlignment alignment = ::skia::textlayout::PlaceholderAlignment::kMiddle,
-                        ::skia::textlayout::TextBaseline baseline = ::skia::textlayout::TextBaseline::kAlphabetic,
-                        float baselineOffset = 0) {
+    void addPlaceholder(
+            float width,
+            float height,
+            ::skia::textlayout::PlaceholderAlignment alignment = ::skia::textlayout::PlaceholderAlignment::kMiddle,
+            ::skia::textlayout::TextBaseline baseline = ::skia::textlayout::TextBaseline::kAlphabetic,
+            float baselineOffset = 0) {
         builder->addPlaceholder({width, height, alignment, baseline, baselineOffset});
     }
 
@@ -48,22 +50,27 @@ public:
         builder->addRuby({{startUtf8, endUtf8}, std::string(text, length), style.spawn()});
     }
 
-    void addTateChuYoko(size_t startUtf8, size_t endUtf8,
-                        ::skia::textlayout::TateChuYokoSizing sizing =
-                                ::skia::textlayout::TateChuYokoSizing::kSqueeze) {
+    void addRubyWithRuns(size_t startUtf8,
+                         size_t endUtf8,
+                         std::vector<::skia::textlayout::RubyTextRun> runs,
+                         const RubyStyle& style) {
+        builder->addRuby({{startUtf8, endUtf8}, std::move(runs), style.spawn()});
+    }
+
+    void
+    addTateChuYoko(size_t startUtf8,
+                   size_t endUtf8,
+                   ::skia::textlayout::TateChuYokoSizing sizing = ::skia::textlayout::TateChuYokoSizing::kSqueeze) {
         builder->addTateChuYoko({startUtf8, endUtf8}, sizing);
     }
 
-    void addOrientationOverride(
-            ::skia::textlayout::TextRange range,
-            ::skia::textlayout::VerticalTextOrientation orientation) {
+    void addOrientationOverride(::skia::textlayout::TextRange range,
+                                ::skia::textlayout::VerticalTextOrientation orientation) {
         builder->addOrientationOverride(range, orientation);
     }
 
-    void addOrientationOverride(
-            size_t startUtf8,
-            size_t endUtf8,
-            ::skia::textlayout::VerticalTextOrientation orientation) {
+    void
+    addOrientationOverride(size_t startUtf8, size_t endUtf8, ::skia::textlayout::VerticalTextOrientation orientation) {
         builder->addOrientationOverride({startUtf8, endUtf8}, orientation);
     }
 
@@ -71,7 +78,7 @@ public:
         builder->addNoWrap({startUtf8, endUtf8});
     }
 
-    Paragraph *build() {
+    Paragraph* build() {
         auto paragraph = builder->Build();
         auto ret = new Paragraph(std::move(paragraph));
         return ret;
@@ -81,6 +88,6 @@ private:
     std::unique_ptr<::skia::textlayout::ParagraphBuilder> builder;
 };
 
-}
+} // namespace milestro::skia::textlayout
 
 #endif //MILESTRO_SKIA_TEXTLAYOUT_PARAGRAPHBUILDER_H

@@ -140,6 +140,23 @@ namespace Milestro.Tests
             Assert.That(projected.FontSize, Is.EqualTo(source.FontSize));
         }
 
+        [Test]
+        public void CodeTagUsesMonospaceAndResetsTextTransform()
+        {
+            var payload = new XmlRichTextParser().Parse(
+                "<span style=\"text-transform: uppercase\">ab<code>chws</code>cd</span>",
+                new RichTextParseContext());
+
+            Assert.That(payload.Blocks.Count, Is.EqualTo(1));
+            var segments = payload.Blocks[0].Segments;
+            Assert.That(segments.Count, Is.EqualTo(3));
+            Assert.That(segments[0].Content, Is.EqualTo("AB"));
+            Assert.That(segments[1].Content, Is.EqualTo("chws"));
+            Assert.That(segments[1].TextStyle.FontFamilies, Is.EqualTo(new[] { "monospace" }));
+            Assert.That(segments[1].TextStyle.TextTransform, Is.EqualTo(TextTransform.None));
+            Assert.That(segments[2].Content, Is.EqualTo("CD"));
+        }
+
         private static TextStyle CreateBase()
         {
             var source = new TextStyle

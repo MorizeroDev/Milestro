@@ -98,6 +98,41 @@ void TextWrapper::lookAhead(SkScalar maxWidth,
     // hyphen does too. When the last break opportunity is a soft hyphen that doesn't fit with its
     // hyphen, remember the words before it: if the line has to end there, end it before instead.
     // (Like browsers, keep the soft hyphen break if there's no earlier opportunity on the line.)
+    const uint32_t hangingFlags = fParent->paragraphStyle().getHangingPunctuation();
+    const bool allowEndHang = (hangingFlags & HangingPunctuationFlags::kHangingAllowEnd) != 0;
+    const bool allowLastHang = (hangingFlags & HangingPunctuationFlags::kHangingLast) != 0;
+    int hungPunctCount = 0;
+    auto canHangEndCluster = [&](Cluster* candidate) -> bool {
+        if ((!allowEndHang && !allowLastHang) || maxWidth <= 0 || lineMayEllipsize) {
+            return false;
+        }
+        if (hungPunctCount >= 2) {
+            return false;
+        }
+        const SkScalar beforeWidth = fWords.width() + fClusters.width();
+        if (hungPunctCount == 0 && breaker.breakLine(beforeWidth)) {
+            return false;
+        }
+        const SkUnichar cp = fParent->firstCodePointOfCluster(*candidate);
+        if (!ParagraphImpl::IsHangingClosingPunctuation(cp)) {
+            return false;
+        }
+        if (allowEndHang) {
+            return true;
+        }
+        // kHangingLast only hangs punctuation at the end of a hard line / paragraph.
+        for (auto next = candidate + 1; next < endOfClusters; ++next) {
+            if (next->isHardBreak()) {
+                return true;
+            }
+            if (!next->isWhitespaceBreak() &&
+                !ParagraphImpl::IsHangingClosingPunctuation(fParent->firstCodePointOfCluster(*next))) {
+                return false;
+            }
+        }
+        return true;
+    };
+
     bool softHyphenBreakTooWide = false;
     TextStretch wordsBeforeSoftHyphen;
     bool brokeForWidth = false;
@@ -107,6 +142,7 @@ void TextWrapper::lookAhead(SkScalar maxWidth,
                 // TODO: Trying to deal with flutter rounding problem. Must be removed...
                 SkScalar width = fWords.width() + (fClusters.width() + cluster->width());
                 breaker.breakLine(width) &&
+                !canHangEndCluster(cluster) &&
                 !fParent->isNoWrapBoundary(cluster->textRange().start,
                                                     fWords.empty() && fClusters.empty())) {
             if (cluster->isWhitespaceBreak() && cluster->isSoftBreak(fParent)) {
@@ -260,6 +296,11 @@ void TextWrapper::lookAhead(SkScalar maxWidth,
             fWords.extend(fParent, cluster);
             softHyphenBreakTooWide = false;
         } else {
+            if (breaker.breakLine(fWords.width() + fClusters.width() + cluster->width()) &&
+                ParagraphImpl::IsHangingClosingPunctuation(
+                        fParent->firstCodePointOfCluster(*cluster))) {
+                ++hungPunctCount;
+            }
             fClusters.extend(fParent, cluster);
 
             // Keep adding clusters/words
@@ -437,6 +478,14 @@ void TextWrapper::breakTextIntoLines(ParagraphImpl* parent,
     while (fEndLine.endCluster() != end) {
 
         auto lineWidth = fLineNumber == 1 ? parent->firstLineWidth(maxWidth) : maxWidth;
+        if (fLineNumber == 1 && !endlessLine &&
+            (parent->paragraphStyle().getHangingPunctuation() &
+             HangingPunctuationFlags::kHangingFirst) != 0 &&
+            fEndLine.endCluster() < end &&
+            ParagraphImpl::IsHangingOpeningPunctuation(
+                    parent->firstCodePointOfCluster(*fEndLine.endCluster()))) {
+            lineWidth += fEndLine.endCluster()->width();
+        }
         auto lastLine = (hasEllipsis && unlimitedLines) || fLineNumber >= maxLines;
 #ifdef SK_IGNORE_ELLIPSIZE_TRUNCATED_LINES
         needEllipsis = hasEllipsis && !endlessLine && lastLine;

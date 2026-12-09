@@ -142,11 +142,7 @@ TEST(SkiaVerticalParagraphWrapper, P07_P08_P09_P12_CAbiPlaceholderQueriesAndVali
     float anchorX = -1;
     float anchorY = -1;
     int32_t anchorFound = 0;
-    EXPECT_EQ(MilestroSkiaTextlayoutParagraphGetPositionAtUtf16(empty.get(),
-                                                                0,
-                                                                anchorX,
-                                                                anchorY,
-                                                                anchorFound),
+    EXPECT_EQ(MilestroSkiaTextlayoutParagraphGetPositionAtUtf16(empty.get(), 0, anchorX, anchorY, anchorFound),
               MILESTRO_API_RET_OK);
     EXPECT_EQ(anchorFound, 1);
     EXPECT_TRUE(paragraph->hitTestRange(0, 2, rect.centerX(), rect.centerY()));
@@ -154,10 +150,8 @@ TEST(SkiaVerticalParagraphWrapper, P07_P08_P09_P12_CAbiPlaceholderQueriesAndVali
     EXPECT_EQ(MilestroSkiaTextlayoutParagraphGetRectsForPlaceholders(nullptr, &range, CollectRect),
               MILESTRO_API_RET_FAILED);
     EXPECT_NE(MilestroSkiaTextlayoutParagraphGetRectsForPlaceholders(paragraph.get(), &range, nullptr), 0);
-    EXPECT_EQ(MilestroSkiaTextlayoutParagraphBuilderAddPlaceholder(&builder, 0, 25, 5, 0, 0),
-              MILESTRO_API_RET_FAILED);
-    EXPECT_EQ(MilestroSkiaTextlayoutParagraphBuilderAddPlaceholder(&builder, 12, 25, 6, 0, 0),
-              MILESTRO_API_RET_FAILED);
+    EXPECT_EQ(MilestroSkiaTextlayoutParagraphBuilderAddPlaceholder(&builder, 0, 25, 5, 0, 0), MILESTRO_API_RET_FAILED);
+    EXPECT_EQ(MilestroSkiaTextlayoutParagraphBuilderAddPlaceholder(&builder, 12, 25, 6, 0, 0), MILESTRO_API_RET_FAILED);
 }
 
 TEST(SkiaVerticalParagraphWrapper, MatchesCoreMetricsRangesHitTestingAndPaths) {
@@ -270,8 +264,7 @@ TEST(SkiaVerticalParagraphWrapper, TextIndentUsesTheSameWrapperMetricsRangesAndP
     std::unique_ptr<milestro_text::Paragraph> paragraph(builder.build());
     ASSERT_NE(paragraph, nullptr);
 
-    EXPECT_EQ(MilestroSkiaTextlayoutParagraphLayoutWithInlineExtent(paragraph.get(), 180),
-              MILESTRO_API_RET_OK);
+    EXPECT_EQ(MilestroSkiaTextlayoutParagraphLayoutWithInlineExtent(paragraph.get(), 180), MILESTRO_API_RET_OK);
     const auto& metrics = paragraph->getLayoutMetrics();
     ASSERT_FALSE(metrics.columns.empty());
     EXPECT_NEAR(metrics.columns[0].physicalBounds.top(), 24, kTolerance);
@@ -279,10 +272,8 @@ TEST(SkiaVerticalParagraphWrapper, TextIndentUsesTheSameWrapperMetricsRangesAndP
 
     auto* core = paragraph->unwrap();
     ASSERT_NE(core, nullptr);
-    const auto coreBoxes = core->getRectsForRange(0,
-                                                  1,
-                                                  skia_text::RectHeightStyle::kTight,
-                                                  skia_text::RectWidthStyle::kTight);
+    const auto coreBoxes =
+            core->getRectsForRange(0, 1, skia_text::RectHeightStyle::kTight, skia_text::RectWidthStyle::kTight);
     ASSERT_EQ(coreBoxes.size(), 1u);
     EXPECT_NEAR(coreBoxes.front().rect.top(), 24, kTolerance);
 
@@ -319,8 +310,7 @@ TEST(SkiaVerticalParagraphWrapper, JustifyUsesTheSameWrapperMetricsRangesAndPath
 
     auto measure = BuildVerticalParagraph("天", textStyle);
     ASSERT_NE(measure, nullptr);
-    EXPECT_EQ(MilestroSkiaTextlayoutParagraphLayoutWithInlineExtent(measure.get(), 1000),
-              MILESTRO_API_RET_OK);
+    EXPECT_EQ(MilestroSkiaTextlayoutParagraphLayoutWithInlineExtent(measure.get(), 1000), MILESTRO_API_RET_OK);
     const SkScalar advance = measure->getLayoutMetrics().longestInlineExtent;
     ASSERT_GT(advance, 0);
     const SkScalar height = advance * 4 + 16;
@@ -341,10 +331,8 @@ TEST(SkiaVerticalParagraphWrapper, JustifyUsesTheSameWrapperMetricsRangesAndPath
     auto justified = build(skia_text::TextAlign::kJustify);
     ASSERT_NE(start, nullptr);
     ASSERT_NE(justified, nullptr);
-    EXPECT_EQ(MilestroSkiaTextlayoutParagraphLayoutWithInlineExtent(start.get(), height),
-              MILESTRO_API_RET_OK);
-    EXPECT_EQ(MilestroSkiaTextlayoutParagraphLayoutWithInlineExtent(justified.get(), height),
-              MILESTRO_API_RET_OK);
+    EXPECT_EQ(MilestroSkiaTextlayoutParagraphLayoutWithInlineExtent(start.get(), height), MILESTRO_API_RET_OK);
+    EXPECT_EQ(MilestroSkiaTextlayoutParagraphLayoutWithInlineExtent(justified.get(), height), MILESTRO_API_RET_OK);
 
     const auto& startMetrics = start->getLayoutMetrics();
     const auto& metrics = justified->getLayoutMetrics();
@@ -361,8 +349,10 @@ TEST(SkiaVerticalParagraphWrapper, JustifyUsesTheSameWrapperMetricsRangesAndPath
     EXPECT_EQ(justified->forEachRectInRange(3, 4, &rects, CollectRect), 0u);
     ASSERT_EQ(startRects.rects.size(), 1u);
     ASSERT_EQ(rects.rects.size(), 1u);
-    const auto coreBoxes = justified->unwrap()->getRectsForRange(
-            3, 4, skia_text::RectHeightStyle::kTight, skia_text::RectWidthStyle::kTight);
+    const auto coreBoxes = justified->unwrap()->getRectsForRange(3,
+                                                                 4,
+                                                                 skia_text::RectHeightStyle::kTight,
+                                                                 skia_text::RectWidthStyle::kTight);
     ASSERT_EQ(coreBoxes.size(), 1u);
     ExpectRectsNear({coreBoxes.front().rect}, rects.rects);
     EXPECT_NEAR(rects.rects.front().top(), startRects.rects.front().top() + 3 * step, kTolerance);
@@ -376,26 +366,27 @@ TEST(SkiaVerticalParagraphWrapper, JustifyUsesTheSameWrapperMetricsRangesAndPath
 TEST(SkiaVerticalParagraphWrapper, CAbiWritingModeValidatesAndRoundTrips) {
     milestro_text::ParagraphStyle paragraphStyle;
     int32_t writingMode = -1;
-    EXPECT_EQ(MilestroSkiaTextlayoutParagraphStyleGetWritingMode(&paragraphStyle, writingMode),
-              MILESTRO_API_RET_OK);
+    EXPECT_EQ(MilestroSkiaTextlayoutParagraphStyleGetWritingMode(&paragraphStyle, writingMode), MILESTRO_API_RET_OK);
     EXPECT_EQ(writingMode, static_cast<int32_t>(skia_text::WritingMode::kHorizontalTb));
 
     EXPECT_EQ(MilestroSkiaTextlayoutParagraphStyleSetWritingMode(
                       &paragraphStyle,
                       static_cast<int32_t>(skia_text::WritingMode::kVerticalRl)),
               MILESTRO_API_RET_OK);
-    EXPECT_EQ(MilestroSkiaTextlayoutParagraphStyleGetWritingMode(&paragraphStyle, writingMode),
-              MILESTRO_API_RET_OK);
+    EXPECT_EQ(MilestroSkiaTextlayoutParagraphStyleGetWritingMode(&paragraphStyle, writingMode), MILESTRO_API_RET_OK);
     EXPECT_EQ(writingMode, static_cast<int32_t>(skia_text::WritingMode::kVerticalRl));
 
-    EXPECT_EQ(MilestroSkiaTextlayoutParagraphStyleSetWritingMode(&paragraphStyle, -1),
-              MILESTRO_API_RET_FAILED);
-    EXPECT_EQ(MilestroSkiaTextlayoutParagraphStyleSetWritingMode(&paragraphStyle, 2),
-              MILESTRO_API_RET_FAILED);
-    EXPECT_EQ(MilestroSkiaTextlayoutParagraphStyleGetWritingMode(nullptr, writingMode),
-              MILESTRO_API_RET_FAILED);
-    EXPECT_EQ(MilestroSkiaTextlayoutParagraphStyleSetWritingMode(nullptr, 0),
-              MILESTRO_API_RET_FAILED);
+    EXPECT_EQ(MilestroSkiaTextlayoutParagraphStyleSetWritingMode(
+                      &paragraphStyle,
+                      static_cast<int32_t>(skia_text::WritingMode::kVerticalLr)),
+              MILESTRO_API_RET_OK);
+    EXPECT_EQ(MilestroSkiaTextlayoutParagraphStyleGetWritingMode(&paragraphStyle, writingMode), MILESTRO_API_RET_OK);
+    EXPECT_EQ(writingMode, static_cast<int32_t>(skia_text::WritingMode::kVerticalLr));
+
+    EXPECT_EQ(MilestroSkiaTextlayoutParagraphStyleSetWritingMode(&paragraphStyle, -1), MILESTRO_API_RET_FAILED);
+    EXPECT_EQ(MilestroSkiaTextlayoutParagraphStyleSetWritingMode(&paragraphStyle, 3), MILESTRO_API_RET_FAILED);
+    EXPECT_EQ(MilestroSkiaTextlayoutParagraphStyleGetWritingMode(nullptr, writingMode), MILESTRO_API_RET_FAILED);
+    EXPECT_EQ(MilestroSkiaTextlayoutParagraphStyleSetWritingMode(nullptr, 0), MILESTRO_API_RET_FAILED);
 }
 
 TEST(SkiaVerticalParagraphWrapper, CAbiExposesLineHeightColumnMetricsAndFailures) {
@@ -417,8 +408,8 @@ TEST(SkiaVerticalParagraphWrapper, CAbiExposesLineHeightColumnMetricsAndFailures
     textStyle.setHeightOverride(true);
     textStyle.setHeight(1.5f);
     auto paragraph = BuildVerticalParagraph("漢", textStyle);
-    ASSERT_EQ(MilestroSkiaTextlayoutParagraphLayoutWithInlineExtent(
-                      paragraph.get(), std::numeric_limits<float>::infinity()),
+    ASSERT_EQ(MilestroSkiaTextlayoutParagraphLayoutWithInlineExtent(paragraph.get(),
+                                                                    std::numeric_limits<float>::infinity()),
               MILESTRO_API_RET_OK);
 
     float physicalWidth = 0;
@@ -496,8 +487,7 @@ TEST(SkiaVerticalParagraphWrapper, CAbiExposesLineHeightColumnMetricsAndFailures
     invalidStyle.setHeightOverride(true);
     invalidStyle.setHeight(0);
     auto invalid = BuildVerticalParagraph("漢", invalidStyle);
-    EXPECT_EQ(MilestroSkiaTextlayoutParagraphLayoutWithInlineExtent(invalid.get(), 200),
-              MILESTRO_API_RET_FAILED);
+    EXPECT_EQ(MilestroSkiaTextlayoutParagraphLayoutWithInlineExtent(invalid.get(), 200), MILESTRO_API_RET_FAILED);
     EXPECT_EQ(MilestroSkiaTextlayoutParagraphGetLayoutMetrics(invalid.get(),
                                                               physicalWidth,
                                                               physicalHeight,
@@ -514,8 +504,7 @@ TEST(SkiaVerticalParagraphWrapper, CAbiExposesLineHeightColumnMetricsAndFailures
                                                               maxIntrinsicInlineExtent,
                                                               columnCount),
               MILESTRO_API_RET_FAILED);
-    EXPECT_EQ(MilestroSkiaTextlayoutParagraphGetHeight(invalid.get(), physicalHeight),
-              MILESTRO_API_RET_OK);
+    EXPECT_EQ(MilestroSkiaTextlayoutParagraphGetHeight(invalid.get(), physicalHeight), MILESTRO_API_RET_OK);
     EXPECT_EQ(physicalHeight, 0);
 }
 
@@ -540,27 +529,21 @@ TEST(SkiaVerticalParagraphWrapper, CAbiLayoutMetricsColumnsAndInvalidParameters)
 
     float height = -1;
     float longestLine = -1;
-    EXPECT_EQ(MilestroSkiaTextlayoutParagraphLayoutWithInlineExtent(
-                      paragraph.get(), std::numeric_limits<float>::quiet_NaN()),
+    EXPECT_EQ(MilestroSkiaTextlayoutParagraphLayoutWithInlineExtent(paragraph.get(),
+                                                                    std::numeric_limits<float>::quiet_NaN()),
               MILESTRO_API_RET_FAILED);
-    EXPECT_EQ(MilestroSkiaTextlayoutParagraphLayoutWithInlineExtent(paragraph.get(), -1),
-              MILESTRO_API_RET_FAILED);
-    EXPECT_EQ(MilestroSkiaTextlayoutParagraphLayoutWithInlineExtent(nullptr, 180),
-              MILESTRO_API_RET_FAILED);
-    EXPECT_EQ(MilestroSkiaTextlayoutParagraphGetHeight(paragraph.get(), height),
-              MILESTRO_API_RET_OK);
+    EXPECT_EQ(MilestroSkiaTextlayoutParagraphLayoutWithInlineExtent(paragraph.get(), -1), MILESTRO_API_RET_FAILED);
+    EXPECT_EQ(MilestroSkiaTextlayoutParagraphLayoutWithInlineExtent(nullptr, 180), MILESTRO_API_RET_FAILED);
+    EXPECT_EQ(MilestroSkiaTextlayoutParagraphGetHeight(paragraph.get(), height), MILESTRO_API_RET_OK);
     EXPECT_EQ(height, 0);
-    EXPECT_EQ(MilestroSkiaTextlayoutParagraphGetLongestLine(paragraph.get(), longestLine),
-              MILESTRO_API_RET_OK);
+    EXPECT_EQ(MilestroSkiaTextlayoutParagraphGetLongestLine(paragraph.get(), longestLine), MILESTRO_API_RET_OK);
     EXPECT_EQ(longestLine, 0);
     EXPECT_EQ(MilestroSkiaTextlayoutParagraphLayout(nullptr, 180), MILESTRO_API_RET_FAILED);
     EXPECT_EQ(MilestroSkiaTextlayoutParagraphLayout(paragraph.get(), 180), MILESTRO_API_RET_OK);
-    EXPECT_EQ(MilestroSkiaTextlayoutParagraphLayoutWithInlineExtent(paragraph.get(), 180),
-              MILESTRO_API_RET_OK);
+    EXPECT_EQ(MilestroSkiaTextlayoutParagraphLayoutWithInlineExtent(paragraph.get(), 180), MILESTRO_API_RET_OK);
 
     int32_t writingMode = -1;
-    EXPECT_EQ(MilestroSkiaTextlayoutParagraphGetWritingMode(paragraph.get(), writingMode),
-              MILESTRO_API_RET_OK);
+    EXPECT_EQ(MilestroSkiaTextlayoutParagraphGetWritingMode(paragraph.get(), writingMode), MILESTRO_API_RET_OK);
     EXPECT_EQ(writingMode, static_cast<int32_t>(skia_text::WritingMode::kVerticalRl));
 
     float physicalWidth = 0;
@@ -669,8 +652,7 @@ TEST(SkiaVerticalParagraphWrapper, CAbiLayoutMetricsColumnsAndInvalidParameters)
                                                               columnCount),
               MILESTRO_API_RET_FAILED);
 
-    EXPECT_EQ(MilestroSkiaTextlayoutParagraphLayout(paragraph.get(), -1),
-              MILESTRO_API_RET_FAILED);
+    EXPECT_EQ(MilestroSkiaTextlayoutParagraphLayout(paragraph.get(), -1), MILESTRO_API_RET_FAILED);
     EXPECT_EQ(MilestroSkiaTextlayoutParagraphGetLayoutMetrics(paragraph.get(),
                                                               physicalWidth,
                                                               physicalHeight,
@@ -703,15 +685,13 @@ TEST(SkiaVerticalParagraphWrapper, CAbiLayoutMetricsColumnsAndInvalidParameters)
                                                               utf16EndExcludingWhitespace,
                                                               utf16EndIncludingNewline),
               MILESTRO_API_RET_FAILED);
-    EXPECT_EQ(MilestroSkiaTextlayoutParagraphGetHeight(paragraph.get(), height),
-              MILESTRO_API_RET_OK);
+    EXPECT_EQ(MilestroSkiaTextlayoutParagraphGetHeight(paragraph.get(), height), MILESTRO_API_RET_OK);
     EXPECT_EQ(height, 0);
-    EXPECT_EQ(MilestroSkiaTextlayoutParagraphGetLongestLine(paragraph.get(), longestLine),
-              MILESTRO_API_RET_OK);
+    EXPECT_EQ(MilestroSkiaTextlayoutParagraphGetLongestLine(paragraph.get(), longestLine), MILESTRO_API_RET_OK);
     EXPECT_EQ(longestLine, 0);
 
-    EXPECT_EQ(MilestroSkiaTextlayoutParagraphLayoutWithInlineExtent(
-                      paragraph.get(), std::numeric_limits<float>::quiet_NaN()),
+    EXPECT_EQ(MilestroSkiaTextlayoutParagraphLayoutWithInlineExtent(paragraph.get(),
+                                                                    std::numeric_limits<float>::quiet_NaN()),
               MILESTRO_API_RET_FAILED);
     EXPECT_EQ(MilestroSkiaTextlayoutParagraphGetLayoutMetrics(paragraph.get(),
                                                               physicalWidth,
@@ -762,8 +742,7 @@ TEST(SkiaVerticalParagraphWrapper, EllipsisUsesTheSameCAbiMetricsRangesVisitorAn
     std::unique_ptr<milestro_text::Paragraph> paragraph(builder.build());
     ASSERT_NE(paragraph, nullptr);
 
-    EXPECT_EQ(MilestroSkiaTextlayoutParagraphLayoutWithInlineExtent(paragraph.get(), 96),
-              MILESTRO_API_RET_OK);
+    EXPECT_EQ(MilestroSkiaTextlayoutParagraphLayoutWithInlineExtent(paragraph.get(), 96), MILESTRO_API_RET_OK);
     const auto& metrics = paragraph->getLayoutMetrics();
     ASSERT_EQ(metrics.columns.size(), 1u);
     EXPECT_EQ(metrics.columns[0].utf16Start, 0u);
@@ -846,10 +825,8 @@ TEST(SkiaVerticalParagraphWrapper, EllipsisUsesTheSameCAbiMetricsRangesVisitorAn
     EXPECT_NEAR(bottom, metrics.columns[0].physicalBounds.bottom(), kTolerance);
 
     auto* core = paragraph->unwrap();
-    const auto coreBoxes = core->getRectsForRange(0,
-                                                  4,
-                                                  skia_text::RectHeightStyle::kTight,
-                                                  skia_text::RectWidthStyle::kTight);
+    const auto coreBoxes =
+            core->getRectsForRange(0, 4, skia_text::RectHeightStyle::kTight, skia_text::RectWidthStyle::kTight);
     ASSERT_EQ(coreBoxes.size(), 1u);
     RectCollector rects;
     EXPECT_EQ(paragraph->forEachRectInRange(0, 4, &rects, CollectRect), 0u);
@@ -859,10 +836,7 @@ TEST(SkiaVerticalParagraphWrapper, EllipsisUsesTheSameCAbiMetricsRangesVisitorAn
     RectCollector hiddenRects;
     EXPECT_EQ(paragraph->forEachRectInRange(1, 4, &hiddenRects, CollectRect), 0u);
     EXPECT_TRUE(hiddenRects.rects.empty());
-    EXPECT_TRUE(core->getRectsForRange(1,
-                                       4,
-                                       skia_text::RectHeightStyle::kTight,
-                                       skia_text::RectWidthStyle::kTight)
+    EXPECT_TRUE(core->getRectsForRange(1, 4, skia_text::RectHeightStyle::kTight, skia_text::RectWidthStyle::kTight)
                         .empty());
 
     const SkPath corePath = CorePath(core);
@@ -878,8 +852,7 @@ TEST(SkiaVerticalParagraphWrapper, EllipsisUsesTheSameCAbiMetricsRangesVisitorAn
 
     bool sawAffix = false;
     size_t visitorGlyphs = 0;
-    core->extendedVisit([&](int line,
-                            const skia_text::Paragraph::ExtendedVisitorInfo* info) {
+    core->extendedVisit([&](int line, const skia_text::Paragraph::ExtendedVisitorInfo* info) {
         if (info == nullptr) {
             return;
         }
@@ -934,19 +907,13 @@ TEST(SkiaVerticalParagraphWrapper, DecorationOnlyChangesInkAcrossWrapperMetricsR
     EXPECT_NEAR(decoratedMetrics.contentBounds.right(), plainMetrics.contentBounds.right(), kTolerance);
     EXPECT_NEAR(decoratedMetrics.contentBounds.bottom(), plainMetrics.contentBounds.bottom(), kTolerance);
     EXPECT_NEAR(decoratedMetrics.longestInlineExtent, plainMetrics.longestInlineExtent, kTolerance);
-    EXPECT_NEAR(decoratedMetrics.minIntrinsicInlineExtent,
-                plainMetrics.minIntrinsicInlineExtent,
-                kTolerance);
-    EXPECT_NEAR(decoratedMetrics.maxIntrinsicInlineExtent,
-                plainMetrics.maxIntrinsicInlineExtent,
-                kTolerance);
+    EXPECT_NEAR(decoratedMetrics.minIntrinsicInlineExtent, plainMetrics.minIntrinsicInlineExtent, kTolerance);
+    EXPECT_NEAR(decoratedMetrics.maxIntrinsicInlineExtent, plainMetrics.maxIntrinsicInlineExtent, kTolerance);
     ASSERT_EQ(decoratedMetrics.columns.size(), plainMetrics.columns.size());
     for (size_t index = 0; index < plainMetrics.columns.size(); ++index) {
         EXPECT_EQ(decoratedMetrics.columns[index].utf16Start, plainMetrics.columns[index].utf16Start);
         EXPECT_EQ(decoratedMetrics.columns[index].utf16End, plainMetrics.columns[index].utf16End);
-        EXPECT_NEAR(decoratedMetrics.columns[index].inlineExtent,
-                    plainMetrics.columns[index].inlineExtent,
-                    kTolerance);
+        EXPECT_NEAR(decoratedMetrics.columns[index].inlineExtent, plainMetrics.columns[index].inlineExtent, kTolerance);
         EXPECT_NEAR(decoratedMetrics.columns[index].blockThickness,
                     plainMetrics.columns[index].blockThickness,
                     kTolerance);
@@ -999,11 +966,10 @@ TEST(SkiaVerticalParagraphWrapper, DecorationOnlyChangesInkAcrossWrapperMetricsR
     EXPECT_EQ(columnCount, plainMetrics.columns.size());
 
     const size_t utf16Length = Utf16Length(text);
-    const auto plainBoxes = plain->unwrap()->getRectsForRange(
-            0,
-            static_cast<unsigned>(utf16Length),
-            skia_text::RectHeightStyle::kTight,
-            skia_text::RectWidthStyle::kTight);
+    const auto plainBoxes = plain->unwrap()->getRectsForRange(0,
+                                                              static_cast<unsigned>(utf16Length),
+                                                              skia_text::RectHeightStyle::kTight,
+                                                              skia_text::RectWidthStyle::kTight);
     RectCollector rects;
     EXPECT_EQ(decorated->forEachRectInRange(0, utf16Length, &rects, CollectRect), 0u);
     std::vector<SkRect> expectedRects;
@@ -1034,10 +1000,9 @@ TEST(SkiaVerticalParagraphWrapper, CAbiStrongRtlCheckUsesIcuDirection) {
 
     int32_t containsStrongRtl = -1;
     const std::string neutral = "\xD8\x8C\xE6\xBC\xA2";
-    EXPECT_EQ(MilestroSkiaTextlayoutContainsStrongRtl(
-                      reinterpret_cast<uint8_t*>(const_cast<char*>(neutral.data())),
-                      neutral.size(),
-                      containsStrongRtl),
+    EXPECT_EQ(MilestroSkiaTextlayoutContainsStrongRtl(reinterpret_cast<uint8_t*>(const_cast<char*>(neutral.data())),
+                                                      neutral.size(),
+                                                      containsStrongRtl),
               MILESTRO_API_RET_OK);
     EXPECT_EQ(containsStrongRtl, 0);
 
@@ -1058,26 +1023,22 @@ TEST(SkiaVerticalParagraphWrapper, CAbiStrongRtlCheckUsesIcuDirection) {
     EXPECT_EQ(containsStrongRtl, 0);
 
     const std::string arabic = "\xD9\x85\xD8\xB1\xD8\xAD\xD8\xA8\xD8\xA7";
-    EXPECT_EQ(MilestroSkiaTextlayoutContainsStrongRtl(
-                      reinterpret_cast<uint8_t*>(const_cast<char*>(arabic.data())),
-                      arabic.size(),
-                      containsStrongRtl),
+    EXPECT_EQ(MilestroSkiaTextlayoutContainsStrongRtl(reinterpret_cast<uint8_t*>(const_cast<char*>(arabic.data())),
+                                                      arabic.size(),
+                                                      containsStrongRtl),
               MILESTRO_API_RET_OK);
     EXPECT_EQ(containsStrongRtl, 1);
 
     const std::string hebrew = "\xD7\xA9\xD7\x9C\xD7\x95\xD7\x9D";
-    EXPECT_EQ(MilestroSkiaTextlayoutContainsStrongRtl(
-                      reinterpret_cast<uint8_t*>(const_cast<char*>(hebrew.data())),
-                      hebrew.size(),
-                      containsStrongRtl),
+    EXPECT_EQ(MilestroSkiaTextlayoutContainsStrongRtl(reinterpret_cast<uint8_t*>(const_cast<char*>(hebrew.data())),
+                                                      hebrew.size(),
+                                                      containsStrongRtl),
               MILESTRO_API_RET_OK);
     EXPECT_EQ(containsStrongRtl, 1);
 
-    EXPECT_EQ(MilestroSkiaTextlayoutContainsStrongRtl(nullptr, 0, containsStrongRtl),
-              MILESTRO_API_RET_OK);
+    EXPECT_EQ(MilestroSkiaTextlayoutContainsStrongRtl(nullptr, 0, containsStrongRtl), MILESTRO_API_RET_OK);
     EXPECT_EQ(containsStrongRtl, 0);
-    EXPECT_EQ(MilestroSkiaTextlayoutContainsStrongRtl(nullptr, 1, containsStrongRtl),
-              MILESTRO_API_RET_FAILED);
+    EXPECT_EQ(MilestroSkiaTextlayoutContainsStrongRtl(nullptr, 1, containsStrongRtl), MILESTRO_API_RET_FAILED);
 }
 
 TEST(SkiaVerticalParagraphWrapper, CAbiLayoutMetricsRejectHorizontalParagraph) {
@@ -1100,17 +1061,14 @@ TEST(SkiaVerticalParagraphWrapper, CAbiLayoutMetricsRejectHorizontalParagraph) {
     paragraph->layout(200);
 
     int32_t writingMode = -1;
-    EXPECT_EQ(MilestroSkiaTextlayoutParagraphGetWritingMode(paragraph.get(), writingMode),
-              MILESTRO_API_RET_OK);
+    EXPECT_EQ(MilestroSkiaTextlayoutParagraphGetWritingMode(paragraph.get(), writingMode), MILESTRO_API_RET_OK);
     EXPECT_EQ(writingMode, static_cast<int32_t>(skia_text::WritingMode::kHorizontalTb));
 
     float height = 0;
     float longestLine = 0;
-    EXPECT_EQ(MilestroSkiaTextlayoutParagraphGetHeight(paragraph.get(), height),
-              MILESTRO_API_RET_OK);
+    EXPECT_EQ(MilestroSkiaTextlayoutParagraphGetHeight(paragraph.get(), height), MILESTRO_API_RET_OK);
     EXPECT_GT(height, 0);
-    EXPECT_EQ(MilestroSkiaTextlayoutParagraphGetLongestLine(paragraph.get(), longestLine),
-              MILESTRO_API_RET_OK);
+    EXPECT_EQ(MilestroSkiaTextlayoutParagraphGetLongestLine(paragraph.get(), longestLine), MILESTRO_API_RET_OK);
     EXPECT_GT(longestLine, 0);
 
     float physicalWidth = 0;

@@ -20,7 +20,7 @@ namespace Milestro.Tests
         private const string LinkedMixedText = "<a href=\"vertical\">" + MixedText + "</a>";
 
         [TestCase("over", RubyPosition.Above, false)]
-        [TestCase("under", RubyPosition.Above, true)]
+        [TestCase("under", RubyPosition.Below, false)]
         public void RB14_RubyMarkupAndCssStayVertical(string position, RubyPosition expected, bool diagnostic)
         {
             var content = "<ruby style=\"ruby-position: " + position +
@@ -158,9 +158,11 @@ namespace Milestro.Tests
             using var builder = new ParagraphBuilder(style);
             builder.AddRubyText("漢字", "かな", new RubyStyle { Position = RubyPosition.Below });
             using var paragraph = builder.Build();
-            Assert.Throws<Exception>(() => paragraph.LayoutWithInlineExtent(200));
-            using var valid = BuildParagraph("<ruby>漢字<rt>かな</rt></ruby>", VerticalStyle(), TextStyle());
-            Assert.DoesNotThrow(() => valid.LayoutWithInlineExtent(200));
+            Assert.DoesNotThrow(() => paragraph.LayoutWithInlineExtent(200));
+            Assert.That(paragraph.LayoutMetrics.Columns.Count, Is.EqualTo(1));
+            using var plain = BuildParagraph("漢字", VerticalStyle(), TextStyle());
+            plain.LayoutWithInlineExtent(200);
+            Assert.That(paragraph.LayoutMetrics.PhysicalSize.x, Is.GreaterThan(plain.LayoutMetrics.PhysicalSize.x));
         }
 
         [Test]
@@ -1999,15 +2001,15 @@ namespace Milestro.Tests
         public void TC12_InvalidCombineValueDefaultsToNoneAndReportsIssue()
         {
             var vertical = TextBlockVerticalLayoutSupport.PrepareRenderConfiguration(VerticalSettings(
-                "<span style=\"text-combine-upright: digits\">12</span>"));
+                "<span style=\"text-combine-upright: digits 5\">12</span>"));
             Assert.That(vertical.Diagnostic, Is.Not.Null);
             Assert.That(vertical.Diagnostic!.Message,
-                Does.Contain("text-combine-upright=digits defaulted to none"));
+                Does.Contain("text-combine-upright=digits 5 defaulted to none"));
             Assert.That(vertical.Payload.TateChuYokoAnnotations, Is.Empty);
 
             var horizontal = TextBlockVerticalLayoutSupport.PrepareRenderConfiguration(
                 new TextBlockRenderTargetSettings(
-                    "<span style=\"text-combine-upright: digits\">12</span>",
+                    "<span style=\"text-combine-upright: digits 5\">12</span>",
                     Margin.FixedZero(),
                     new ParagraphStyleSettings { writingMode = WritingMode.HorizontalTb },
                     TextStyle(30f, 0f),
@@ -2016,7 +2018,7 @@ namespace Milestro.Tests
                     TextOverflow.Clip));
             Assert.That(horizontal.Diagnostic, Is.Not.Null);
             Assert.That(horizontal.Diagnostic!.Message,
-                Does.Contain("text-combine-upright=digits defaulted to none"));
+                Does.Contain("text-combine-upright=digits 5 defaulted to none"));
             Assert.That(horizontal.Payload.TateChuYokoAnnotations, Is.Empty);
         }
 

@@ -69,28 +69,32 @@ namespace Milestro.Components.Internal
 
         public TextBlockVerticalMeasurement Measure(float contentHeight)
         {
-            contentHeight = FloatUtil.IsFinite(contentHeight) ? Math.Max(0f, contentHeight) : 0f;
+            var unconstrainedInline = float.IsPositiveInfinity(contentHeight);
+            contentHeight = unconstrainedInline
+                ? float.PositiveInfinity
+                : (FloatUtil.IsFinite(contentHeight) ? Math.Max(0f, contentHeight) : 0f);
             if (cache.TryGetValue(contentHeight, out var cached))
             {
                 return cached;
             }
 
+            var wraps = !unconstrainedInline && TextBlockVerticalBlockLayout.UsesFiniteInlineExtent(settings);
             if (paragraphs.Count == 0)
             {
-                return new TextBlockVerticalMeasurement(0f, contentHeight);
+                return new TextBlockVerticalMeasurement(0f, unconstrainedInline ? 0f : contentHeight);
             }
 
-            var wraps = TextBlockVerticalBlockLayout.UsesFiniteInlineExtent(settings);
+            var marginReferenceHeight = unconstrainedInline ? 0f : contentHeight;
             var margins = TextBlockVerticalBlockLayout.ResolveMargins(
                 payload.Blocks.Select(block => block.Style.MarginTop).ToArray(),
                 payload.Blocks.Select(block => block.Style.MarginBottom).ToArray(),
-                contentHeight, settings);
+                marginReferenceHeight, settings);
             var blockMargins = TextBlockVerticalBlockLayout.ResolveBlockMargins(
                 payload.Blocks.Select(block => block.Style.MarginRight).ToArray(),
                 payload.Blocks.Select(block => block.Style.MarginLeft).ToArray(),
                 settings.MarginReferenceSize.x, settings);
             var inlineWidths = TextBlockVerticalBlockLayout.ResolveInlineWidths(
-                payload.Blocks.Select(block => block.Style.Width).ToArray(), contentHeight, settings);
+                payload.Blocks.Select(block => block.Style.Width).ToArray(), marginReferenceHeight, settings);
             var layout = TextBlockVerticalBlockLayout.Layout(paragraphs,
                 wraps ? contentHeight : float.PositiveInfinity,
                 settings.ParagraphStyle.paragraphSpacing, margins, blockMargins, inlineWidths);
@@ -131,16 +135,27 @@ namespace Milestro.Components.Internal
             {
                 throw new ArgumentNullException(nameof(measurement));
             }
+
+            float usedHeight;
+            float contentHeight;
+            TextBlockVerticalMeasurement measured;
             if (request.HeightMode != TextHeightMode.Fixed)
             {
-                throw new ArgumentException("Vertical content sizing requires a fixed height.",
-                    nameof(request));
+                var probeInlineExtent = FloatUtil.IsFinite(request.HeightCap) && request.HeightCap > 0f
+                    ? Math.Max(0f, request.HeightCap - margin.FixedVerticalSize)
+                    : float.PositiveInfinity;
+                measured = measurement.Measure(probeInlineExtent);
+                contentHeight = Math.Max(0f, measured.PhysicalHeight);
+                usedHeight = Math.Max(0f, contentHeight + margin.FixedVerticalSize);
+            }
+            else
+            {
+                usedHeight = NonNegative(assignedHeight);
+                contentHeight = Math.Max(0f,
+                    usedHeight - margin.FixedVerticalSize);
+                measured = measurement.Measure(contentHeight);
             }
 
-            var usedHeight = NonNegative(assignedHeight);
-            var contentHeight = Math.Max(0f,
-                usedHeight - margin.FixedVerticalSize);
-            var measured = measurement.Measure(contentHeight);
             var contentWidth = measured.PhysicalWidth;
             var contribution = Math.Max(0f,
                 contentWidth + margin.FixedHorizontalSize);

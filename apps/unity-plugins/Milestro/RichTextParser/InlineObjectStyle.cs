@@ -1,5 +1,6 @@
 using System;
 using System.Globalization;
+using Milestro.Model;
 using Milestro.ResourceManagement;
 using Milestro.RichTextParser.Css;
 using UnityEngine;
@@ -38,9 +39,107 @@ namespace Milestro.RichTextParser
         internal Vector2 Position = new Vector2(0.5f, 0.5f);
         internal float Opacity = 1f;
         internal bool Visible = true;
+        internal bool TintWithTextColor;
+        internal Color32? TintColor;
+        internal Color32? InheritedTextColor;
+        internal InlineSpriteAnimation? Animation;
         internal InlineImageBinding? Binding;
         internal Rect ContentRect;
         internal Vector2 OuterSize;
+
+        internal Color ResolveEffectiveColor(Color32 defaultTextColor, float revealAlpha = 1f)
+        {
+            Color baseColor = Color.white;
+            if (TintColor.HasValue)
+            {
+                baseColor = TintColor.Value;
+            }
+            else if (TintWithTextColor)
+            {
+                baseColor = InheritedTextColor ?? defaultTextColor;
+            }
+
+            baseColor.a *= Mathf.Clamp01(Opacity) * Mathf.Clamp01(revealAlpha);
+            return baseColor;
+        }
+
+        internal InlineObjectStyle Clone()
+        {
+            return new InlineObjectStyle
+            {
+                Width = Width,
+                Height = Height,
+                Top = Top,
+                Right = Right,
+                Bottom = Bottom,
+                Left = Left,
+                Alignment = Alignment,
+                Fit = Fit,
+                Position = Position,
+                Opacity = Opacity,
+                Visible = Visible,
+                TintWithTextColor = TintWithTextColor,
+                TintColor = TintColor,
+                InheritedTextColor = InheritedTextColor,
+                Animation = Animation,
+                Binding = Binding,
+                ContentRect = ContentRect,
+                OuterSize = OuterSize,
+            };
+        }
+
+        internal void ApplyTint(string rawValue)
+        {
+            var trimmed = rawValue?.Trim() ?? string.Empty;
+            if (trimmed.Equals("true", StringComparison.OrdinalIgnoreCase) ||
+                trimmed.Equals("currentcolor", StringComparison.OrdinalIgnoreCase))
+            {
+                TintWithTextColor = true;
+                TintColor = null;
+                return;
+            }
+
+            if (trimmed.Equals("false", StringComparison.OrdinalIgnoreCase) ||
+                trimmed.Equals("none", StringComparison.OrdinalIgnoreCase))
+            {
+                TintWithTextColor = false;
+                TintColor = null;
+                return;
+            }
+
+            if (TextEffectCssParser.TryParseCssColor(trimmed, out var color))
+            {
+                TintColor = (Color32)color;
+                TintWithTextColor = false;
+                return;
+            }
+
+            throw new ArgumentException($"Invalid inline sprite tint '{rawValue}'.");
+        }
+
+        internal void ApplyAnimation(
+            string rawValue,
+            int? columnsOverride = null,
+            int? rowsOverride = null,
+            bool? loopOverride = null)
+        {
+            var trimmed = rawValue?.Trim() ?? string.Empty;
+            if (trimmed.Equals("none", StringComparison.OrdinalIgnoreCase))
+            {
+                Animation = null;
+                return;
+            }
+
+            var columns = columnsOverride ?? Animation?.Columns ?? 0;
+            var rows = rowsOverride ?? Animation?.Rows ?? 0;
+            var loop = loopOverride ?? Animation?.Loop ?? true;
+            if (!InlineSpriteAnimation.TryParse(trimmed, out var animation, columns, rows, loop))
+            {
+                throw new ArgumentException($"Invalid inline sprite animation '{rawValue}'.");
+            }
+
+            Animation = animation;
+        }
 
         internal void Resolve(float fontSize)
         {
@@ -70,7 +169,8 @@ namespace Milestro.RichTextParser
             while (parser.TryRead(out var declaration))
             {
                 if (!declaration.IsValid) continue;
-                var value = declaration.Value.ToString().Trim().ToLowerInvariant();
+                var rawValue = declaration.Value.ToString().Trim();
+                var value = rawValue.ToLowerInvariant();
                 switch (declaration.Property.ToString().ToLowerInvariant())
                 {
                     case "width": Width = value == "auto" ? null : InlineLength.Parse(value, true); break;
@@ -116,6 +216,12 @@ namespace Milestro.RichTextParser
                         break;
                     case "visibility":
                         Visible = value switch { "visible" => true, "hidden" => false, _ => throw new ArgumentException("Invalid inline visibility.") };
+                        break;
+                    case "--milestro-sprite-tint":
+                        ApplyTint(rawValue);
+                        break;
+                    case "--milestro-sprite-anim":
+                        ApplyAnimation(rawValue);
                         break;
                 }
             }

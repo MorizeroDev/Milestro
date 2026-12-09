@@ -74,8 +74,13 @@ struct VerticalColumnGeometry {
     std::vector<SkScalar> justificationShifts;
     bool ellipsized = false;
     VerticalAffix affix;
+    bool hasMiddleGap = false;
+    ClusterRange elidedClusters = EMPTY_CLUSTERS;
+    TextRange elidedText = EMPTY_TEXT;
     SkScalar rubyGrowth = 0;
     SkScalar rubyBaseAscent = 0;
+    SkScalar rubyGrowthLeft = 0;
+    SkScalar rubyBaseDescent = 0;
 };
 
 struct VerticalRubySpan {
@@ -111,9 +116,11 @@ struct VerticalTateChuYokoSpan {
 struct VerticalDecorationSegment {
     size_t column = 0;
     TextDecoration decoration = TextDecoration::kNoDecoration;
+    TextDecorationStyle decorationStyle = TextDecorationStyle::kSolid;
     SkRect rect = SkRect::MakeEmpty();
     SkColor color = SK_ColorTRANSPARENT;
     SkScalar thickness = 0;
+    SkScalar fontSize = 14.0f;
 };
 
 struct VerticalBackgroundSegment {
@@ -194,6 +201,23 @@ public:
     const ParagraphLayoutMetrics& getLayoutMetrics() const override;
     void paint(SkCanvas* canvas, SkScalar x, SkScalar y) override;
     void paint(ParagraphPainter* canvas, SkScalar x, SkScalar y) override;
+    void paintRevealed(SkCanvas* canvas,
+                       SkScalar x,
+                       SkScalar y,
+                       float revealedGraphemes,
+                       float fadeGraphemes,
+                       SkScalar fadeOffsetY) override;
+    void paintRevealed(ParagraphPainter* painter,
+                       SkScalar x,
+                       SkScalar y,
+                       float revealedGraphemes,
+                       float fadeGraphemes,
+                       SkScalar fadeOffsetY) override;
+    size_t getGraphemeCount() const override;
+    bool getGraphemeUtf16Range(size_t graphemeIndex,
+                               size_t& startUtf16,
+                               size_t& endUtf16) const override;
+    size_t getGraphemeIndexAtUtf16(size_t utf16Offset) const override;
     std::vector<TextBox> getRectsForRange(unsigned start,
                                           unsigned end,
                                           RectHeightStyle rectHeightStyle,
@@ -278,7 +302,16 @@ public:
     std::vector<RubyPlacement> rubyPlacements(const TextLine& line) const;
     const RubySpan* rubySpanAt(TextIndex index) const;
     bool rubyBoundary(ClusterIndex index) const;
-    void ensureUTF16Mapping();
+    void ensureUTF16Mapping() const;
+    void ensureGraphemeMapping() const;
+    size_t getGraphemeIndexAtUtf8(TextIndex utf8Offset) const;
+    TextRange getGraphemeUtf8Range(size_t graphemeIndex) const;
+    float graphemeRevealWeight(size_t graphemeIndex,
+                               float revealedGraphemes,
+                               float fadeGraphemes) const;
+    static bool IsHangingOpeningPunctuation(SkUnichar ch);
+    static bool IsHangingClosingPunctuation(SkUnichar ch);
+    SkUnichar firstCodePointOfCluster(const Cluster& cluster) const;
     skia_private::TArray<TextIndex> countSurroundingGraphemes(TextRange textRange) const;
     TextIndex findNextGraphemeBoundary(TextIndex utf8) const;
     TextIndex findPreviousGraphemeBoundary(TextIndex utf8) const;
@@ -345,6 +378,7 @@ public:
     void resolveStrut();
 
     bool computeCodeUnitProperties();
+    void applyWordBreakAndLineBreakStrictness();
     void applyNoWrapRanges();
     void applySpacingAndBuildClusterTable();
     void applyCjkPunctuationCompression();
@@ -352,6 +386,10 @@ public:
     void buildClusterTable();
     bool shapeTextIntoEndlessLine();
     void breakShapedTextIntoLines(SkScalar maxWidth);
+    void breakShapedTextIntoLinesSinglePass(SkScalar maxWidth);
+    bool breakShapedTextIntoLinesPretty(SkScalar maxWidth);
+    void applyTextBoxTrim();
+    void applyHangingPunctuationToLines(SkScalar maxWidth);
     bool validateVerticalConfiguration(SkScalar inlineExtent);
     void layoutVertical(SkScalar inlineExtent);
     bool shapeVerticalRuns();
@@ -361,6 +399,12 @@ public:
     std::vector<std::pair<const VerticalRubySpan*, SkPoint>> verticalRubyPlacements(size_t column) const;
     void breakShapedTextIntoVerticalColumns(SkScalar maxInlineExtent);
     void paintVertical(ParagraphPainter* painter, SkScalar x, SkScalar y);
+    void paintVerticalRevealed(ParagraphPainter* painter,
+                               SkScalar x,
+                               SkScalar y,
+                               float revealedGraphemes,
+                               float fadeGraphemes,
+                               SkScalar fadeOffsetY);
     std::vector<TextBox> getVerticalRectsForRange(unsigned start, unsigned end, bool inlineBox = false);
     PositionWithAffinity getVerticalGlyphPositionAtCoordinate(SkScalar dx, SkScalar dy);
     bool getVerticalGlyphClusterAt(TextIndex codeUnitIndex, GlyphClusterInfo* glyphInfo);
@@ -420,6 +464,10 @@ public:
         return (fCodeUnitProperties[index] & property) == property;
     }
 
+    bool hasEmergencyBreakBefore(size_t index) const {
+        return index < SkToSizeT(fEmergencyBreakBefore.size()) && fEmergencyBreakBefore[index] != 0;
+    }
+
     bool isNoWrapBoundary(TextIndex index, bool atLineStart) const {
         for (const auto& range : fNoWrapRanges) {
             if (atLineStart && index == range.start && index < range.end) {
@@ -477,9 +525,13 @@ private:
     std::vector<SkUnicode::BidiRegion> fBidiRegions;
     // These two arrays are used in measuring methods (getRectsForRange, getGlyphPositionAtCoordinate)
     // They are filled lazily whenever they need and cached
-    skia_private::TArray<TextIndex, true> fUTF8IndexForUTF16Index;
-    skia_private::TArray<size_t, true> fUTF16IndexForUTF8Index;
-    SkOnce fillUTF16MappingOnce;
+    mutable skia_private::TArray<TextIndex, true> fUTF8IndexForUTF16Index;
+    mutable skia_private::TArray<size_t, true> fUTF16IndexForUTF8Index;
+    mutable SkOnce fillUTF16MappingOnce;
+    mutable skia_private::TArray<TextIndex, true> fGraphemeUtf8Bounds;
+    mutable skia_private::TArray<size_t, true> fGraphemes16;
+    mutable SkOnce fFillGraphemesOnce;
+    skia_private::TArray<uint8_t, true> fEmergencyBreakBefore;
     size_t fUnresolvedGlyphs;
     // Null if all codepoints resolved. ParagraphCache shares the set, so it does not change once
     // shaping is done; the next shaping makes a new set

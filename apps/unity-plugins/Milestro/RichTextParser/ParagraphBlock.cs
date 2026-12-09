@@ -14,6 +14,8 @@ namespace Milestro.RichTextParser
 
         public List<TextSegment> Segments { get; } = new List<TextSegment>();
 
+        public bool ForcePageBreak { get; set; }
+
         internal int StartUtf16 { get; set; }
 
         internal int LengthUtf16 { get; set; }

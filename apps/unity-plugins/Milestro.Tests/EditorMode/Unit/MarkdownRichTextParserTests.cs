@@ -1,7 +1,9 @@
 using System.Linq;
 using Milestro.RichText.Markdown;
 using Milestro.RichTextParser;
+using Milestro.Skia;
 using NUnit.Framework;
+using UnityEngine;
 
 namespace Milestro.Tests
 {
@@ -132,7 +134,10 @@ namespace Milestro.Tests
             var inlineCode = Segment(payload, "x < y").TextStyle;
             Assert.That(inlineCode.FontWeight, Is.Null);
             Assert.That(inlineCode.Italic, Is.False);
-            Assert.That(inlineCode.FontSizeScale, Is.Null);
+            Assert.That(inlineCode.FontSizeScale, Is.EqualTo(MarkdownRichTextParser.DefaultOptions.CodeFontSizeScale));
+            Assert.That(inlineCode.FontFamilyTokens, Is.EqualTo(new[] { FontFamilyToken.Bare("monospace") }));
+            Assert.That(inlineCode.BackgroundColor,
+                Is.EqualTo((Color?)MarkdownRichTextParser.DefaultOptions.InlineCodeBackgroundColor));
             Assert.That(payload.Blocks[1].Segments.Single().TextStyle.FontWeight, Is.Null);
             Assert.That(payload.Blocks[2].Segments.Single().TextStyle.FontWeight, Is.Null);
         }
@@ -166,7 +171,10 @@ namespace Milestro.Tests
 
             Assert.That(PlainTexts(payload), Is.EqualTo(new[]
             {
-                "soft\nbreak\nhard\nline", "inline <span>x</span>", "<div>\nraw\n</div>",
+                "soft\nbreak\nhard\nline",
+                MarkdownStyleOptions.DefaultThematicBreakText,
+                "inline <span>x</span>",
+                "<div>\nraw\n</div>",
             }));
         }
 
@@ -211,7 +219,7 @@ namespace Milestro.Tests
 
             Assert.That(PlainTexts(payload), Is.EqualTo(new[]
             {
-                "| a | b |\n| --- | --- |", "• [ ] task",
+                "| a | b |\n| --- | --- |", "☐ task",
             }));
         }
 

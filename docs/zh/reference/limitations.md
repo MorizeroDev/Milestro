@@ -57,8 +57,8 @@ TouchScreenKeyboard 负责软键盘开闭及文本/选区同步，不拥有 Unit
 MSAA 目标不支持，GLES 不接受 BGRA32；桌面 OpenGL/Vulkan 为实验选项。
 详见 [渲染](rendering.md)。
 
-竖排仅用于 Canvas TextBlock，要求固定高度；不支持 vertical-lr、RTL、TextInput 编辑、TextLabel
-和世界空间竖排。Ruby 为单层注音；img 不自动绘图。详见 [文本](../guides/text.md) 与 [Ruby](ruby-layout.md)。
+竖排用于 Canvas TextBlock 与 WorldSpaceTextBlock（支持 `vertical-rl` 与 `vertical-lr` 及自适应尺寸）；
+不支持强 RTL 竖排、TextInput 编辑与 TextLabel 竖排。Markdown 模块不内置二维表格布局（表格语法保持纯文本降级）。详见 [文本](../guides/text.md) 与 [Ruby](ruby-layout.md)。
 
 TextInput 和下拉框的专用手柄适配尚未实现或设备验证，不能以其他 uGUI 控件的导航推断支持。
 下拉框不支持 World Space Canvas，移动 safe area、触摸与性能待真机验证。

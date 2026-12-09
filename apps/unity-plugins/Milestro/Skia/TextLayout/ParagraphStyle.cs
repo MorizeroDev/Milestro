@@ -328,5 +328,169 @@ namespace Milestro.Skia.TextLayout
                     BindingC.SkiaTextlayoutParagraphStyleSetTextAutospace(NativePtr, (int)value)
                 );
         }
+
+        public EllipsisPosition EllipsisPosition
+        {
+            get
+            {
+                ExitCodeUtil.ThrowIfFailed(
+                    BindingC.SkiaTextlayoutParagraphStyleGetEllipsisPosition(NativePtr, out var ret)
+                );
+                return (EllipsisPosition)ret;
+            }
+            set =>
+                ExitCodeUtil.ThrowIfFailed(
+                    BindingC.SkiaTextlayoutParagraphStyleSetEllipsisPosition(NativePtr, (int)value)
+                );
+        }
+
+        public float EllipsisMiddleRatio
+        {
+            get
+            {
+                ExitCodeUtil.ThrowIfFailed(
+                    BindingC.SkiaTextlayoutParagraphStyleGetEllipsisMiddleRatio(NativePtr, out var ret)
+                );
+                return ret;
+            }
+            set =>
+                ExitCodeUtil.ThrowIfFailed(
+                    BindingC.SkiaTextlayoutParagraphStyleSetEllipsisMiddleRatio(NativePtr, value)
+                );
+        }
+
+        public LeadingDistribution LeadingDistribution
+        {
+            get
+            {
+                ExitCodeUtil.ThrowIfFailed(
+                    BindingC.SkiaTextlayoutParagraphStyleGetLeadingDistribution(NativePtr, out var ret)
+                );
+                return (LeadingDistribution)ret;
+            }
+            set =>
+                ExitCodeUtil.ThrowIfFailed(
+                    BindingC.SkiaTextlayoutParagraphStyleSetLeadingDistribution(NativePtr, (int)value)
+                );
+        }
+
+        public TextBoxTrim TextBoxTrim
+        {
+            get
+            {
+                ExitCodeUtil.ThrowIfFailed(
+                    BindingC.SkiaTextlayoutParagraphStyleGetTextBoxTrim(NativePtr, out var ret)
+                );
+                return (TextBoxTrim)ret;
+            }
+            set =>
+                ExitCodeUtil.ThrowIfFailed(
+                    BindingC.SkiaTextlayoutParagraphStyleSetTextBoxTrim(NativePtr, (int)value)
+                );
+        }
+
+        public TextOverEdge TextOverEdge
+        {
+            get
+            {
+                GetTextBoxEdge(out var overEdge, out _);
+                return overEdge;
+            }
+            set
+            {
+                GetTextBoxEdge(out _, out var underEdge);
+                SetTextBoxEdge(value, underEdge);
+            }
+        }
+
+        public TextUnderEdge TextUnderEdge
+        {
+            get
+            {
+                GetTextBoxEdge(out _, out var underEdge);
+                return underEdge;
+            }
+            set
+            {
+                GetTextBoxEdge(out var overEdge, out _);
+                SetTextBoxEdge(overEdge, value);
+            }
+        }
+
+        public void GetTextBoxEdge(out TextOverEdge overEdge, out TextUnderEdge underEdge)
+        {
+            ExitCodeUtil.ThrowIfFailed(
+                BindingC.SkiaTextlayoutParagraphStyleGetTextBoxEdge(NativePtr, out var rawOverEdge, out var rawUnderEdge)
+            );
+            overEdge = (TextOverEdge)rawOverEdge;
+            underEdge = (TextUnderEdge)rawUnderEdge;
+        }
+
+        public void SetTextBoxEdge(TextOverEdge overEdge, TextUnderEdge underEdge)
+        {
+            ExitCodeUtil.ThrowIfFailed(
+                BindingC.SkiaTextlayoutParagraphStyleSetTextBoxEdge(NativePtr, (int)overEdge, (int)underEdge)
+            );
+        }
+
+        public WordBreak WordBreak
+        {
+            get
+            {
+                ExitCodeUtil.ThrowIfFailed(
+                    BindingC.SkiaTextlayoutParagraphStyleGetWordBreak(NativePtr, out var ret)
+                );
+                return (WordBreak)ret;
+            }
+            set =>
+                ExitCodeUtil.ThrowIfFailed(
+                    BindingC.SkiaTextlayoutParagraphStyleSetWordBreak(NativePtr, (int)value)
+                );
+        }
+
+        public LineBreakStrictness LineBreakStrictness
+        {
+            get
+            {
+                ExitCodeUtil.ThrowIfFailed(
+                    BindingC.SkiaTextlayoutParagraphStyleGetLineBreakStrictness(NativePtr, out var ret)
+                );
+                return (LineBreakStrictness)ret;
+            }
+            set =>
+                ExitCodeUtil.ThrowIfFailed(
+                    BindingC.SkiaTextlayoutParagraphStyleSetLineBreakStrictness(NativePtr, (int)value)
+                );
+        }
+
+        public TextWrapMode TextWrapMode
+        {
+            get
+            {
+                ExitCodeUtil.ThrowIfFailed(
+                    BindingC.SkiaTextlayoutParagraphStyleGetTextWrapMode(NativePtr, out var ret)
+                );
+                return (TextWrapMode)ret;
+            }
+            set =>
+                ExitCodeUtil.ThrowIfFailed(
+                    BindingC.SkiaTextlayoutParagraphStyleSetTextWrapMode(NativePtr, (int)value)
+                );
+        }
+
+        public HangingPunctuation HangingPunctuation
+        {
+            get
+            {
+                ExitCodeUtil.ThrowIfFailed(
+                    BindingC.SkiaTextlayoutParagraphStyleGetHangingPunctuation(NativePtr, out var ret)
+                );
+                return (HangingPunctuation)ret;
+            }
+            set =>
+                ExitCodeUtil.ThrowIfFailed(
+                    BindingC.SkiaTextlayoutParagraphStyleSetHangingPunctuation(NativePtr, (int)value)
+                );
+        }
     }
 }

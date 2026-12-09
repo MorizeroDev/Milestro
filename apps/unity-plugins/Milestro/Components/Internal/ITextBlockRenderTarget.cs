@@ -1,5 +1,7 @@
 using System;
+using System.Collections.Generic;
 using Milestro.Model;
+using Milestro.RichTextParser;
 using Milestro.Skia;
 using UnityEngine;
 
@@ -20,7 +22,16 @@ namespace Milestro.Components.Internal
         Vector2 MaxScrollOffset { get; }
         TextBlockHorizontalScrollState HorizontalScrollState { get; }
         bool IsVertical { get; }
+        bool IsVerticalRl => IsVertical;
         Exception? LastLayoutError { get; }
+
+        bool NeedsLayoutPreparation => false;
+        long LayoutGeneration => 0;
+        int TotalGraphemeCount => 0;
+        IReadOnlyList<NarrativeTimelineEvent> TimelineEvents => Array.Empty<NarrativeTimelineEvent>();
+        IReadOnlyList<TextBlockPageInfo> Pages => Array.Empty<TextBlockPageInfo>();
+        int ActivePageIndex => 0;
+        ParagraphPayload? ActivePayload => null;
 
         event Action<UnitySkiaRenderTextureSurface.RenderSubmissionStatus>? RenderEventCompleted;
 
@@ -32,6 +43,25 @@ namespace Milestro.Components.Internal
         bool TryGetContentSnapshot(out TextBlockContentSnapshot snapshot);
         bool TryGetLinkGeometrySnapshot(out TextBlockLinkGeometrySnapshot snapshot, out long generation);
         bool TryGetInlineImageGeometrySnapshot(out TextBlockLinkGeometrySnapshot snapshot);
+
+        void SetRevealState(float revealGraphemes, float revealFadeGraphemes, float revealFadeOffsetY)
+        {
+        }
+
+        void SetActivePageIndex(int pageIndex)
+        {
+        }
+
+        int GetGraphemeIndexAtUtf16(int globalUtf16Offset)
+        {
+            return 0;
+        }
+
+        bool TryGetGraphemeText(int globalGraphemeIndex, out string text)
+        {
+            text = string.Empty;
+            return false;
+        }
 
         bool TryGetTextQuerySnapshot(out TextBlockTextQuerySnapshot snapshot)
         {

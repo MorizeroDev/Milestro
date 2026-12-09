@@ -9,6 +9,17 @@ namespace Milestro.Components.Internal
     internal sealed class InlineImageGraphic : MaskableGraphic
     {
         private Sprite? sprite;
+        private Sprite? baseSprite;
+        private InlineObjectStyle? activeStyle;
+        private Rect lastBox;
+        private Rect lastClip;
+        private float lastPixelsToLocal = 1f;
+        private Color32 lastDefaultColor = new Color32(255, 255, 255, 255);
+        private float lastRevealAlpha = 1f;
+        private int currentFrameIndex = -1;
+        private bool usingUvGrid;
+        private int currentGridColumns;
+        private int currentGridRows;
         private Rect imageRect;
         private Rect clippedRect;
         private Vector2[] positions = Array.Empty<Vector2>();
@@ -16,13 +27,114 @@ namespace Milestro.Components.Internal
         private ushort[] triangles = Array.Empty<ushort>();
         private List<UIVertex> polygon = new List<UIVertex>(8);
         private List<UIVertex> clippedPolygon = new List<UIVertex>(8);
-        public override Texture mainTexture => sprite ? sprite.texture : Texture2D.whiteTexture;
 
-        internal void Present(Sprite value, Rect box, Rect clip, InlineObjectStyle style, float pixelsToLocal)
+        public override Texture mainTexture => sprite ? sprite!.texture : Texture2D.whiteTexture;
+        internal Sprite? CurrentSprite => sprite;
+        internal int CurrentFrameIndex => currentFrameIndex;
+
+        private void Update()
         {
-            var natural = value.rect.size * pixelsToLocal;
+            if (activeStyle?.Animation is { IsAnimated: true })
+            {
+                EvaluateAnimationAt(Time.unscaledTime);
+            }
+        }
+
+        internal void Present(Sprite value,
+            Rect box,
+            Rect clip,
+            InlineObjectStyle style,
+            float pixelsToLocal,
+            Color32 defaultTextColor = default,
+            float revealAlpha = 1f)
+        {
+            if (!value || style == null)
+            {
+                Clear();
+                return;
+            }
+
+            if (defaultTextColor.a == 0 &&
+                defaultTextColor.r == 0 &&
+                defaultTextColor.g == 0 &&
+                defaultTextColor.b == 0)
+            {
+                defaultTextColor = new Color32(255, 255, 255, 255);
+            }
+
+            baseSprite = value;
+            activeStyle = style;
+            lastBox = box;
+            lastClip = clip;
+            lastPixelsToLocal = pixelsToLocal;
+            lastDefaultColor = defaultTextColor;
+            lastRevealAlpha = revealAlpha;
+
+            var frameIndex = 0;
+            if (style.Animation is { } anim)
+            {
+                frameIndex = anim.IsAnimated && Application.isPlaying
+                    ? anim.EvaluateFrame(Time.unscaledTime)
+                    : anim.StartFrame;
+            }
+
+            ApplyPresentation(value, box, clip, style, pixelsToLocal, defaultTextColor, revealAlpha, frameIndex);
+        }
+
+        internal void EvaluateAnimationAt(float timeSeconds)
+        {
+            if (activeStyle == null || !baseSprite || activeStyle.Animation is not { } anim)
+            {
+                return;
+            }
+
+            var nextFrame = anim.EvaluateFrame(timeSeconds);
+            if (nextFrame == currentFrameIndex && sprite != null)
+            {
+                return;
+            }
+
+            ApplyPresentation(baseSprite!,
+                lastBox,
+                lastClip,
+                activeStyle,
+                lastPixelsToLocal,
+                lastDefaultColor,
+                lastRevealAlpha,
+                nextFrame);
+        }
+
+        private void ApplyPresentation(Sprite sourceSprite,
+            Rect box,
+            Rect clip,
+            InlineObjectStyle style,
+            float pixelsToLocal,
+            Color32 defaultTextColor,
+            float revealAlpha,
+            int frameIndex)
+        {
+            var targetSprite = sourceSprite;
+            var hasMultiSpriteFrames = false;
+            if (style.Binding?.Resource is { Frames: { Count: > 0 } } resource)
+            {
+                targetSprite = resource.ResolveFrame(frameIndex);
+                hasMultiSpriteFrames = true;
+            }
+
+            var hasUvGrid = !hasMultiSpriteFrames &&
+                            style.Animation is { Columns: > 0, Rows: > 0 };
+
+            var spriteRectSize = targetSprite.rect.size;
+            if (hasUvGrid && style.Animation is { } gridForSize)
+            {
+                spriteRectSize = new Vector2(
+                    spriteRectSize.x / gridForSize.Columns,
+                    spriteRectSize.y / gridForSize.Rows);
+            }
+
+            var natural = spriteRectSize * pixelsToLocal;
             var size = box.size;
-            if (style.Fit != InlineObjectFit.Fill)
+            if (style.Fit != InlineObjectFit.Fill && natural.x > 0f && natural.y > 0f)
             {
                 var contain = Mathf.Min(box.width / natural.x, box.height / natural.y);
                 var scale = style.Fit switch
@@ -34,24 +146,102 @@ namespace Milestro.Components.Internal
                 };
                 size = natural * scale;
             }
-            var nextImage = new Rect(box.xMin + (box.width - size.x) * style.Position.x,
-                box.yMax - (box.height - size.y) * style.Position.y - size.y, size.x, size.y);
+
+            var nextImage = new Rect(
+                box.xMin + (box.width - size.x) * style.Position.x,
+                box.yMax - (box.height - size.y) * style.Position.y - size.y,
+                size.x,
+                size.y);
             var nextClip = Intersect(Intersect(box, clip), nextImage);
-            var nextColor = new Color(1f, 1f, 1f, style.Opacity);
-            if (sprite != value)
+            var nextColor = style.ResolveEffectiveColor(defaultTextColor, revealAlpha);
+
+            if (hasUvGrid && style.Animation is { } grid)
             {
-                sprite = value;
-                positions = value.vertices;
-                textureCoordinates = value.uv;
-                triangles = value.triangles;
-                for (var index = 0; index < positions.Length; ++index)
+                var totalCells = grid.Columns * grid.Rows;
+                var clampedCell = Mathf.Clamp(frameIndex, 0, totalCells - 1);
+                if (sprite != targetSprite ||
+                    !usingUvGrid ||
+                    currentFrameIndex != frameIndex ||
+                    currentGridColumns != grid.Columns ||
+                    currentGridRows != grid.Rows)
                 {
-                    var pixel = positions[index] * value.pixelsPerUnit + value.pivot;
-                    positions[index] = new Vector2(pixel.x / value.rect.width, pixel.y / value.rect.height);
+                    var materialChanged = sprite != targetSprite;
+                    sprite = targetSprite;
+                    usingUvGrid = true;
+                    currentFrameIndex = frameIndex;
+                    currentGridColumns = grid.Columns;
+                    currentGridRows = grid.Rows;
+
+                    var tex = targetSprite.texture;
+                    var texW = tex != null && tex.width > 0 ? (float)tex.width : Mathf.Max(1f, targetSprite.rect.xMax);
+                    var texH = tex != null && tex.height > 0 ? (float)tex.height : Mathf.Max(1f, targetSprite.rect.yMax);
+                    var spriteUMin = targetSprite.rect.xMin / texW;
+                    var spriteUMax = targetSprite.rect.xMax / texW;
+                    var spriteVMin = targetSprite.rect.yMin / texH;
+                    var spriteVMax = targetSprite.rect.yMax / texH;
+
+                    var column = clampedCell % grid.Columns;
+                    var row = clampedCell / grid.Columns;
+                    var cellWidth = (spriteUMax - spriteUMin) / grid.Columns;
+                    var cellHeight = (spriteVMax - spriteVMin) / grid.Rows;
+                    var uMin = spriteUMin + column * cellWidth;
+                    var uMax = uMin + cellWidth;
+                    var vMax = spriteVMax - row * cellHeight;
+                    var vMin = vMax - cellHeight;
+
+                    positions = new[]
+                    {
+                        new Vector2(0f, 0f),
+                        new Vector2(0f, 1f),
+                        new Vector2(1f, 1f),
+                        new Vector2(1f, 0f)
+                    };
+                    textureCoordinates = new[]
+                    {
+                        new Vector2(uMin, vMin),
+                        new Vector2(uMin, vMax),
+                        new Vector2(uMax, vMax),
+                        new Vector2(uMax, vMin)
+                    };
+                    triangles = new ushort[] { 0, 1, 2, 2, 3, 0 };
+
+                    if (materialChanged)
+                    {
+                        SetMaterialDirty();
+                    }
+
+                    SetVerticesDirty();
                 }
-                SetMaterialDirty();
-                SetVerticesDirty();
             }
+            else
+            {
+                if (sprite != targetSprite || usingUvGrid)
+                {
+                    var materialChanged = sprite != targetSprite;
+                    sprite = targetSprite;
+                    usingUvGrid = false;
+                    currentGridColumns = 0;
+                    currentGridRows = 0;
+                    positions = targetSprite.vertices;
+                    textureCoordinates = targetSprite.uv;
+                    triangles = targetSprite.triangles;
+                    for (var index = 0; index < positions.Length; ++index)
+                    {
+                        var pixel = positions[index] * targetSprite.pixelsPerUnit + targetSprite.pivot;
+                        positions[index] = new Vector2(pixel.x / targetSprite.rect.width, pixel.y / targetSprite.rect.height);
+                    }
+
+                    if (materialChanged)
+                    {
+                        SetMaterialDirty();
+                    }
+
+                    SetVerticesDirty();
+                }
+
+                currentFrameIndex = frameIndex;
+            }
+
             if (imageRect != nextImage || clippedRect != nextClip || color != nextColor)
             {
                 imageRect = nextImage;
@@ -64,6 +254,12 @@ namespace Milestro.Components.Internal
         internal void Clear()
         {
             sprite = null;
+            baseSprite = null;
+            activeStyle = null;
+            currentFrameIndex = -1;
+            usingUvGrid = false;
+            currentGridColumns = 0;
+            currentGridRows = 0;
             positions = Array.Empty<Vector2>();
             textureCoordinates = Array.Empty<Vector2>();
             triangles = Array.Empty<ushort>();

@@ -120,6 +120,12 @@ namespace Milestro.RichTextParser
         public bool TextCombineUprightAll { get; set; } = false;
 
         /// <summary>
+        /// Computed CSS <c>text-combine-upright: digits [2-4]</c> maximum digit run length.
+        /// Null means auto-digit combination is disabled.
+        /// </summary>
+        public int? CombineUprightDigits { get; set; } = null;
+
+        /// <summary>
         /// Computed <c>--milestro-text-combine-upright-sizing</c> value for a
         /// tate-chu-yoko group. <see cref="TateChuYokoSizing.Squeeze"/> is the
         /// CSS-compatible default; <see cref="TateChuYokoSizing.Grow"/> keeps the
@@ -269,6 +275,7 @@ namespace Milestro.RichTextParser
             ret.OutlineWidth = OutlineWidth;
             ret.Shadows = Shadows == null ? null : new List<TextShadowDescription>(Shadows);
             ret.TextCombineUprightAll = TextCombineUprightAll;
+            ret.CombineUprightDigits = CombineUprightDigits;
             ret.TextCombineUprightSizing = TextCombineUprightSizing;
             ret.TextOrientation = TextOrientation;
             ret.NoWrap = NoWrap;
@@ -350,7 +357,8 @@ namespace Milestro.RichTextParser
                 FontSizeScale.HasValue || Locale != null || FontWidth.HasValue ||
                 Alpha.HasValue ||
                 (FontSlant.HasValue && FontSlant.Value != Milestro.Model.FontSlant.Italic) ||
-                TextCombineUprightAll || TextOrientation != VerticalTextOrientation.Mixed || NoWrap ||
+                TextCombineUprightAll || CombineUprightDigits.HasValue ||
+                TextOrientation != VerticalTextOrientation.Mixed || NoWrap ||
                 TextTransform != TextTransform.None || BackgroundColor.HasValue)
             {
                 sb.Append("<span");
@@ -418,6 +426,14 @@ namespace Milestro.RichTextParser
                 if (TextCombineUprightAll)
                 {
                     styles.Add("text-combine-upright: all");
+                    if (TextCombineUprightSizing == TateChuYokoSizing.Grow)
+                    {
+                        styles.Add("--milestro-text-combine-upright-sizing: grow");
+                    }
+                }
+                else if (CombineUprightDigits.HasValue)
+                {
+                    styles.Add($"text-combine-upright: digits {CombineUprightDigits.Value.ToString(CultureInfo.InvariantCulture)}");
                     if (TextCombineUprightSizing == TateChuYokoSizing.Grow)
                     {
                         styles.Add("--milestro-text-combine-upright-sizing: grow");

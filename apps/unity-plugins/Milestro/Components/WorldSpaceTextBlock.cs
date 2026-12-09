@@ -12,7 +12,7 @@ namespace Milestro.Components
     [DisallowMultipleComponent]
     [RequireComponent(typeof(RectTransform))]
     [AddComponentMenu("Milestro/World Space Text Block")]
-    public class WorldSpaceTextBlock : MonoBehaviour
+    public partial class WorldSpaceTextBlock : MonoBehaviour
     {
         private const string DefaultMaterialResourcePath = "Milestro/TextBlockDefaultMaterial";
         private const string DefaultTexturePropertyName = "_MainTex";
@@ -82,12 +82,24 @@ namespace Milestro.Components
         {
             NormalizeSerializedValues();
             EnsureConfigured();
+            InvalidateInlineImageSyncState();
+        }
+
+        private void OnDisable()
+        {
+            HideInlineImages();
         }
 
         private void OnDestroy()
         {
+            DestroyInlineImages();
             DestroyOwnedInternals();
             ReleaseGeneratedResources();
+        }
+
+        private void LateUpdate()
+        {
+            TickInlineImages();
         }
 
 #if UNITY_EDITOR
@@ -110,6 +122,28 @@ namespace Milestro.Components
             }
 
             EnsureConfigured();
+            InvalidateInlineImageSyncState();
+        }
+
+        internal TextBlockRenderTextureProducer EnsureReadyProducer()
+        {
+            NormalizeSerializedValues();
+            EnsureConfigured();
+            var producer = ProducerComponent();
+            if (!Application.isPlaying)
+            {
+                producer.EnsureEditModePresentationPrepared();
+                return producer;
+            }
+
+            producer.RebuildOutput(forceText: false);
+            if (producer.InlineImages.Changed)
+            {
+                producer.InlineImages.Changed = false;
+                producer.RebuildOutput(forceText: true);
+            }
+
+            return producer;
         }
 
         private void EnsureConfigured()

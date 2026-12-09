@@ -14,6 +14,7 @@
 #include "modules/skparagraph/include/ParagraphPainter.h"
 #include "modules/skparagraph/include/ParagraphStyle.h"
 #include "modules/skparagraph/include/TextStyle.h"
+#include "modules/skparagraph/src/BudouXSegmenter.h"
 #include "modules/skparagraph/src/OneLineShaper.h"
 #include "modules/skparagraph/src/ParagraphImpl.h"
 #include "modules/skparagraph/src/ParagraphPainterImpl.h"
@@ -24,10 +25,16 @@
 #include "src/core/SkTextBlobPriv.h"
 #include "src/core/SkUTF.h"
 
+#include <unicode/uchar.h>
+
 #include <algorithm>
 #include <cfloat>
 #include <cmath>
+#include <limits>
+#include <string>
+#include <string_view>
 #include <utility>
+#include <vector>
 
 using namespace skia_private;
 
@@ -275,6 +282,172 @@ void ParagraphImpl::paint(ParagraphPainter* painter, SkScalar x, SkScalar y) {
     }
 }
 
+void ParagraphImpl::paintRevealed(SkCanvas* canvas,
+                                  SkScalar x,
+                                  SkScalar y,
+                                  float revealedGraphemes,
+                                  float fadeGraphemes,
+                                  SkScalar fadeOffsetY) {
+    CanvasParagraphPainter painter(canvas);
+    paintRevealed(&painter, x, y, revealedGraphemes, fadeGraphemes, fadeOffsetY);
+}
+
+void ParagraphImpl::paintRevealed(ParagraphPainter* painter,
+                                  SkScalar x,
+                                  SkScalar y,
+                                  float revealedGraphemes,
+                                  float fadeGraphemes,
+                                  SkScalar fadeOffsetY) {
+    const size_t graphemeCount = this->getGraphemeCount();
+    const float effectiveFade =
+            (std::isfinite(fadeGraphemes) && fadeGraphemes > 0.0f) ? fadeGraphemes : 0.0f;
+    if (!std::isfinite(revealedGraphemes) || revealedGraphemes < 0.0f ||
+        revealedGraphemes >= static_cast<float>(graphemeCount) + effectiveFade) {
+        this->paint(painter, x, y);
+        return;
+    }
+    if (graphemeCount == 0) {
+        return;
+    }
+    if (this->isVertical()) {
+        this->paintVerticalRevealed(
+                painter, x, y, revealedGraphemes, effectiveFade, fadeOffsetY);
+        return;
+    }
+    for (auto& line : fLines) {
+        line.paintRevealed(painter, x, y, revealedGraphemes, effectiveFade, fadeOffsetY);
+    }
+}
+
+float ParagraphImpl::graphemeRevealWeight(size_t graphemeIndex,
+                                          float revealedGraphemes,
+                                          float fadeGraphemes) const {
+    if (!std::isfinite(fadeGraphemes) || fadeGraphemes <= 0.0f) {
+        return (static_cast<float>(graphemeIndex + 1) <= revealedGraphemes) ? 1.0f : 0.0f;
+    }
+    return std::clamp((revealedGraphemes - static_cast<float>(graphemeIndex)) / fadeGraphemes,
+                      0.0f,
+                      1.0f);
+}
+
+void ParagraphImpl::ensureGraphemeMapping() const {
+    fFillGraphemesOnce([&] {
+        this->ensureUTF16Mapping();
+        if (fText.isEmpty()) {
+            return;
+        }
+        skia_private::TArray<SkUnicode::CodeUnitFlags, true> rawFlags;
+        std::string rawText(fText.c_str(), fText.size());
+        bool ok = fUnicode != nullptr &&
+                  fUnicode->computeCodeUnitFlags(rawText.data(), rawText.size(), false, &rawFlags) &&
+                  SkToSizeT(rawFlags.size()) == fText.size() + 1;
+        if (ok) {
+            bool anyStart = false;
+            for (size_t i = 0; i < fText.size(); ++i) {
+                if (SkUnicode::hasGraphemeStartFlag(rawFlags[SkToInt(i)])) {
+                    anyStart = true;
+                    break;
+                }
+            }
+            ok = anyStart;
+        }
+        if (!ok) {
+            rawFlags.reset(SkToInt(fText.size() + 1));
+            for (int i = 0; i <= SkToInt(fText.size()); ++i) {
+                rawFlags[i] = SkUnicode::CodeUnitFlags::kNoCodeUnitFlag;
+            }
+            const char* ptr = fText.c_str();
+            const char* end = ptr + fText.size();
+            while (ptr < end) {
+                rawFlags[SkToInt(ptr - fText.c_str())] |= SkUnicode::CodeUnitFlags::kGraphemeStart;
+                SkUTF::NextUTF8WithReplacement(&ptr, end);
+            }
+        }
+        rawFlags[0] |= SkUnicode::CodeUnitFlags::kGraphemeStart;
+        rawFlags[SkToInt(fText.size())] |= SkUnicode::CodeUnitFlags::kGraphemeStart;
+
+        for (const auto& ph : fPlaceholders) {
+            if (ph.fRange.width() > 0 && ph.fRange.end <= fText.size()) {
+                rawFlags[SkToInt(ph.fRange.start)] |= SkUnicode::CodeUnitFlags::kGraphemeStart;
+                rawFlags[SkToInt(ph.fRange.end)] |= SkUnicode::CodeUnitFlags::kGraphemeStart;
+            }
+        }
+        const char* ptr = fText.c_str();
+        const char* end = ptr + fText.size();
+        while (ptr < end) {
+            const size_t startOffset = SkToSizeT(ptr - fText.c_str());
+            const SkUnichar cp = SkUTF::NextUTF8WithReplacement(&ptr, end);
+            const size_t endOffset = SkToSizeT(ptr - fText.c_str());
+            if (cp == 0xFFFC) {
+                rawFlags[SkToInt(startOffset)] |= SkUnicode::CodeUnitFlags::kGraphemeStart;
+                rawFlags[SkToInt(endOffset)] |= SkUnicode::CodeUnitFlags::kGraphemeStart;
+            }
+        }
+
+        for (size_t i = 0; i <= fText.size(); ++i) {
+            if (SkUnicode::hasGraphemeStartFlag(rawFlags[SkToInt(i)])) {
+                const size_t u16 = fUTF16IndexForUTF8Index[SkToInt(i)];
+                if (fGraphemes16.empty() || u16 > fGraphemes16.back()) {
+                    fGraphemeUtf8Bounds.push_back(i);
+                    fGraphemes16.push_back(u16);
+                }
+            }
+        }
+        if (!fGraphemes16.empty() && fGraphemeUtf8Bounds.back() < fText.size()) {
+            fGraphemeUtf8Bounds.push_back(fText.size());
+            fGraphemes16.push_back(fUTF16IndexForUTF8Index[SkToInt(fText.size())]);
+        }
+    });
+}
+
+size_t ParagraphImpl::getGraphemeCount() const {
+    this->ensureGraphemeMapping();
+    return fGraphemes16.size() <= 1 ? 0 : SkToSizeT(fGraphemes16.size() - 1);
+}
+
+bool ParagraphImpl::getGraphemeUtf16Range(size_t graphemeIndex,
+                                          size_t& startUtf16,
+                                          size_t& endUtf16) const {
+    const size_t count = this->getGraphemeCount();
+    if (graphemeIndex >= count) {
+        return false;
+    }
+    startUtf16 = fGraphemes16[SkToInt(graphemeIndex)];
+    endUtf16 = fGraphemes16[SkToInt(graphemeIndex + 1)];
+    return true;
+}
+
+size_t ParagraphImpl::getGraphemeIndexAtUtf16(size_t utf16Offset) const {
+    const size_t count = this->getGraphemeCount();
+    if (count == 0 || utf16Offset >= fGraphemes16.back()) {
+        return count;
+    }
+    const auto* it = std::upper_bound(fGraphemes16.begin(), fGraphemes16.end(), utf16Offset);
+    return it == fGraphemes16.begin() ? 0 : SkToSizeT((it - fGraphemes16.begin()) - 1);
+}
+
+size_t ParagraphImpl::getGraphemeIndexAtUtf8(TextIndex utf8Offset) const {
+    const size_t count = this->getGraphemeCount();
+    if (count == 0) {
+        return 0;
+    }
+    if (utf8Offset >= fText.size()) {
+        return count - 1;
+    }
+    const auto* it = std::upper_bound(
+            fGraphemeUtf8Bounds.begin(), fGraphemeUtf8Bounds.end(), utf8Offset);
+    return it == fGraphemeUtf8Bounds.begin() ? 0 : SkToSizeT((it - fGraphemeUtf8Bounds.begin()) - 1);
+}
+
+TextRange ParagraphImpl::getGraphemeUtf8Range(size_t graphemeIndex) const {
+    const size_t count = this->getGraphemeCount();
+    if (graphemeIndex >= count) {
+        return EMPTY_TEXT;
+    }
+    return TextRange(fGraphemeUtf8Bounds[SkToInt(graphemeIndex)],
+                     fGraphemeUtf8Bounds[SkToInt(graphemeIndex + 1)]);
+}
+
 void ParagraphImpl::resetContext() {
     fAlphabeticBaseline = 0;
     fHeight = 0;
@@ -338,7 +511,211 @@ bool ParagraphImpl::computeCodeUnitProperties() {
         fHasWhitespacesInside = true;
     }
 
+    this->applyWordBreakAndLineBreakStrictness();
+
     return true;
+}
+
+namespace {
+
+bool IsSmallKana(SkUnichar ch) {
+    switch (ch) {
+        case 0x3041: case 0x3043: case 0x3045: case 0x3047: case 0x3049:
+        case 0x3063: case 0x3083: case 0x3085: case 0x3087: case 0x308E:
+        case 0x3095: case 0x3096:
+        case 0x30A1: case 0x30A3: case 0x30A5: case 0x30A7: case 0x30A9:
+        case 0x30C3: case 0x30E3: case 0x30E5: case 0x30E7: case 0x30EE:
+        case 0x30F5: case 0x30F6:
+            return true;
+        default:
+            return (ch >= 0x31F0 && ch <= 0x31FF) || (ch >= 0xFF67 && ch <= 0xFF6F);
+    }
+}
+
+bool IsProlongedSoundMark(SkUnichar ch) {
+    return ch == 0x30FC || ch == 0xFF70;
+}
+
+bool IsIterationMark(SkUnichar ch) {
+    return ch == 0x3005 || ch == 0x303B || ch == 0x309D || ch == 0x309E ||
+           ch == 0x30FD || ch == 0x30FE;
+}
+
+bool IsKinsokuHyphenOrWaveDash(SkUnichar ch) {
+    return ch == 0x301C || ch == 0xFF5E || ch == 0x2010 || ch == 0x2013 ||
+           ch == 0x2014 || ch == 0x30A0;
+}
+
+bool IsKinsokuMiddleDotOrColon(SkUnichar ch) {
+    return ch == 0x30FB || ch == 0xFF1A || ch == 0xFF1B || ch == 0xFF65;
+}
+
+bool CanEndLineBeforeKinsoku(SkUnichar prev) {
+    if (prev <= 0x20 || ParagraphImpl::IsHangingOpeningPunctuation(prev)) {
+        return false;
+    }
+    const int lb = u_getIntPropertyValue(prev, UCHAR_LINE_BREAK);
+    return lb != U_LB_OPEN_PUNCTUATION && lb != U_LB_GLUE &&
+           lb != U_LB_WORD_JOINER && lb != U_LB_ZWJ &&
+           lb != U_LB_MANDATORY_BREAK && lb != U_LB_CARRIAGE_RETURN &&
+           lb != U_LB_LINE_FEED && lb != U_LB_NEXT_LINE;
+}
+
+bool IsCjkOrKanaOrHangul(SkUnichar ch) {
+    return (ch >= 0x2E80 && ch <= 0x2FDF) ||
+           ch == 0x3005 || ch == 0x3007 || ch == 0x303B ||
+           (ch >= 0x3040 && ch <= 0x30FF) ||
+           (ch >= 0x3100 && ch <= 0x31FF) ||
+           (ch >= 0x3400 && ch <= 0x4DBF) ||
+           (ch >= 0x4E00 && ch <= 0x9FFF) ||
+           (ch >= 0xAC00 && ch <= 0xD7AF) ||
+           (ch >= 0xF900 && ch <= 0xFAFF) ||
+           (ch >= 0xFF66 && ch <= 0xFF9F) ||
+           (ch >= 0x20000 && ch <= 0x323AF);
+}
+
+bool IsBreakAllTokenChar(SkUnichar ch) {
+    if (IsCjkOrKanaOrHangul(ch)) {
+        return true;
+    }
+    const uint32_t mask = U_MASK(u_charType(ch));
+    if (mask & (U_GC_L_MASK | U_GC_N_MASK | U_GC_S_MASK)) {
+        return true;
+    }
+    return ch == '/' || ch == '_' || ch == '-' || ch == '=' || ch == '&' ||
+           ch == '?' || ch == '@' || ch == '#';
+}
+
+bool IsForbiddenLineStart(SkUnichar ch, LineBreakStrictness strictness) {
+    if (ParagraphImpl::IsHangingClosingPunctuation(ch)) {
+        return true;
+    }
+    const int lb = u_getIntPropertyValue(ch, UCHAR_LINE_BREAK);
+    if (lb == U_LB_CLOSE_PUNCTUATION || lb == U_LB_CLOSE_PARENTHESIS ||
+        lb == U_LB_EXCLAMATION || lb == U_LB_GLUE || lb == U_LB_WORD_JOINER ||
+        lb == U_LB_COMBINING_MARK || lb == U_LB_ZWJ) {
+        return true;
+    }
+    if (strictness == LineBreakStrictness::kStrict) {
+        if (IsSmallKana(ch) || IsProlongedSoundMark(ch) || IsIterationMark(ch) ||
+            IsKinsokuHyphenOrWaveDash(ch) || IsKinsokuMiddleDotOrColon(ch)) {
+            return true;
+        }
+    } else if (strictness != LineBreakStrictness::kLoose) {
+        if (IsProlongedSoundMark(ch) || IsIterationMark(ch) || IsKinsokuMiddleDotOrColon(ch)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+}  // namespace
+
+void ParagraphImpl::applyWordBreakAndLineBreakStrictness() {
+    if (fText.isEmpty() || fCodeUnitProperties.empty()) {
+        return;
+    }
+
+    std::vector<BudouXSegmenter::CodepointSpan> cps;
+    const char* ptr = fText.c_str();
+    const char* end = ptr + fText.size();
+    while (ptr < end) {
+        const size_t s = SkToSizeT(ptr - fText.c_str());
+        const SkUnichar ch = SkUTF::NextUTF8WithReplacement(&ptr, end);
+        const size_t e = SkToSizeT(ptr - fText.c_str());
+        cps.push_back({ch, s, e});
+    }
+
+    const LineBreakStrictness strictness = fParagraphStyle.getLineBreakStrictness();
+    if (strictness != LineBreakStrictness::kAuto) {
+        for (size_t i = 1; i < cps.size(); ++i) {
+            const size_t pos = cps[i].startUtf8;
+            if (!SkUnicode::hasGraphemeStartFlag(fCodeUnitProperties[SkToInt(pos)]) ||
+                SkUnicode::hasHardLineBreakFlag(fCodeUnitProperties[SkToInt(pos)])) {
+                continue;
+            }
+            const SkUnichar prev = cps[i - 1].codepoint;
+            const SkUnichar cur = cps[i].codepoint;
+            const bool smallKana = IsSmallKana(cur);
+            const bool prolonged = IsProlongedSoundMark(cur);
+            const bool iteration = IsIterationMark(cur);
+            const bool dash = IsKinsokuHyphenOrWaveDash(cur);
+            const bool midDot = IsKinsokuMiddleDotOrColon(cur);
+
+            if (strictness == LineBreakStrictness::kStrict) {
+                if (smallKana || prolonged || iteration || dash || midDot) {
+                    fCodeUnitProperties[SkToInt(pos)] &=
+                            ~SkUnicode::CodeUnitFlags::kSoftLineBreakBefore;
+                }
+            } else if (strictness == LineBreakStrictness::kNormal) {
+                if (prolonged || iteration || midDot) {
+                    fCodeUnitProperties[SkToInt(pos)] &=
+                            ~SkUnicode::CodeUnitFlags::kSoftLineBreakBefore;
+                } else if ((smallKana || dash) && CanEndLineBeforeKinsoku(prev)) {
+                    fCodeUnitProperties[SkToInt(pos)] |=
+                            SkUnicode::CodeUnitFlags::kSoftLineBreakBefore;
+                }
+            } else if (strictness == LineBreakStrictness::kLoose) {
+                if ((smallKana || prolonged || iteration || dash ||
+                     cur == 0x30FB || cur == 0xFF65) &&
+                    CanEndLineBeforeKinsoku(prev)) {
+                    fCodeUnitProperties[SkToInt(pos)] |=
+                            SkUnicode::CodeUnitFlags::kSoftLineBreakBefore;
+                }
+            }
+        }
+    }
+
+    fEmergencyBreakBefore.reset(fCodeUnitProperties.size());
+    for (int i = 0; i < fCodeUnitProperties.size(); ++i) {
+        fEmergencyBreakBefore[i] =
+                SkUnicode::hasSoftLineBreakFlag(fCodeUnitProperties[i]) ? 1 : 0;
+    }
+
+    const WordBreakMode wordBreak = fParagraphStyle.getWordBreakMode();
+    if (wordBreak == WordBreakMode::kBreakAll) {
+        for (size_t i = 1; i < cps.size(); ++i) {
+            const size_t pos = cps[i].startUtf8;
+            if (!SkUnicode::hasGraphemeStartFlag(fCodeUnitProperties[SkToInt(pos)]) ||
+                SkUnicode::hasHardLineBreakFlag(fCodeUnitProperties[SkToInt(pos)]) ||
+                SkUnicode::hasPartOfWhiteSpaceBreakFlag(fCodeUnitProperties[SkToInt(pos)])) {
+                continue;
+            }
+            const SkUnichar prev = cps[i - 1].codepoint;
+            const SkUnichar cur = cps[i].codepoint;
+            if (!CanEndLineBeforeKinsoku(prev) || IsForbiddenLineStart(cur, strictness)) {
+                continue;
+            }
+            if (IsBreakAllTokenChar(prev) && IsBreakAllTokenChar(cur)) {
+                fCodeUnitProperties[SkToInt(pos)] |=
+                        SkUnicode::CodeUnitFlags::kSoftLineBreakBefore;
+                fEmergencyBreakBefore[SkToInt(pos)] = 1;
+            }
+        }
+    } else if (wordBreak == WordBreakMode::kKeepAll) {
+        for (size_t i = 1; i < cps.size(); ++i) {
+            const size_t pos = cps[i].startUtf8;
+            if (IsCjkOrKanaOrHangul(cps[i - 1].codepoint) &&
+                IsCjkOrKanaOrHangul(cps[i].codepoint)) {
+                fCodeUnitProperties[SkToInt(pos)] &=
+                        ~SkUnicode::CodeUnitFlags::kSoftLineBreakBefore;
+            }
+        }
+    } else if (wordBreak == WordBreakMode::kAutoPhrase) {
+        SkString locale = fParagraphStyle.getTextStyle().getLocale();
+        if (locale.isEmpty() && !fTextStyles.empty()) {
+            locale = fTextStyles.front().fStyle.getLocale();
+        }
+        const auto allow = BudouXSegmenter::computePhraseBoundaries(
+                cps, std::string_view(locale.c_str(), locale.size()));
+        for (size_t i = 1; i < cps.size(); ++i) {
+            if (!allow[i]) {
+                const size_t pos = cps[i].startUtf8;
+                fCodeUnitProperties[SkToInt(pos)] &=
+                        ~SkUnicode::CodeUnitFlags::kSoftLineBreakBefore;
+            }
+        }
+    }
 }
 
 void ParagraphImpl::applyNoWrapRanges() {
@@ -346,6 +723,9 @@ void ParagraphImpl::applyNoWrapRanges() {
         const auto end = std::min(range.end, fText.size());
         for (auto index = range.start + 1; index < end; ++index) {
             fCodeUnitProperties[index] &= ~SkUnicode::CodeUnitFlags::kSoftLineBreakBefore;
+            if (index < SkToSizeT(fEmergencyBreakBefore.size())) {
+                fEmergencyBreakBefore[SkToInt(index)] = 0;
+            }
         }
     }
 }
@@ -925,10 +1305,67 @@ bool ParagraphImpl::shapeTextIntoEndlessLine() {
     return result;
 }
 
-void ParagraphImpl::breakShapedTextIntoLines(SkScalar maxWidth) {
+bool ParagraphImpl::IsHangingOpeningPunctuation(SkUnichar ch) {
+    switch (ch) {
+        case 0x201C: // “
+        case 0x2018: // ‘
+        case 0x300C: // 「
+        case 0x300E: // 『
+        case 0xFF08: // （
+        case 0x300A: // 《
+        case 0x3010: // 【
+        case 0x3008: // 〈
+        case 0x3016: // 〖
+        case 0x3014: // 〔
+        case 0x3018: // 〘
+        case 0x301A: // 〚
+            return true;
+        default:
+            return false;
+    }
+}
+
+bool ParagraphImpl::IsHangingClosingPunctuation(SkUnichar ch) {
+    switch (ch) {
+        case '.':
+        case ',':
+        case 0x3002: // 。
+        case 0x3001: // 、
+        case 0xFF0E: // ．
+        case 0xFF0C: // ，
+        case 0x201D: // ”
+        case 0x2019: // ’
+        case 0x300D: // 」
+        case 0x300F: // 』
+        case 0xFF09: // ）
+        case 0x300B: // 》
+        case 0x3011: // 】
+        case 0x3009: // 〉
+        case 0x3017: // 〗
+        case 0x3015: // 〕
+        case 0x3019: // 〙
+        case 0x301B: // 〛
+            return true;
+        default:
+            return false;
+    }
+}
+
+SkUnichar ParagraphImpl::firstCodePointOfCluster(const Cluster& cluster) const {
+    const auto r = cluster.textRange();
+    if (r.empty() || r.start >= fText.size()) {
+        return -1;
+    }
+    const char* ptr = fText.c_str() + r.start;
+    const char* end = fText.c_str() + std::min(r.end, fText.size());
+    return ptr < end ? SkUTF::NextUTF8(&ptr, end) : -1;
+}
+
+void ParagraphImpl::breakShapedTextIntoLinesSinglePass(SkScalar maxWidth) {
 
     if (!hasRuby() && !fHasLineBreaks &&
         !fHasWhitespacesInside &&
+        fParagraphStyle.getHangingPunctuation() == HangingPunctuationFlags::kHangingNone &&
         fPlaceholders.size() == 1 &&
         fRuns.size() == 1 && fRuns[0].fAdvance.fX <= firstLineWidth(maxWidth)) {
         // This is a short version of a line breaking when we know that:
@@ -1036,6 +1473,640 @@ void ParagraphImpl::breakShapedTextIntoLines(SkScalar maxWidth) {
     fExceededMaxLines = textWrapper.exceededMaxLines();
 }
 
+bool ParagraphImpl::breakShapedTextIntoLinesPretty(SkScalar maxWidth) {
+    if (hasRuby() || !SkIsFinite(maxWidth) || maxWidth <= 0 || fClusters.size() <= 2) {
+        return false;
+    }
+    const size_t totalClusters = SkToSizeT(fClusters.size() - 1);
+    const SkString* softHyphen = nullptr;
+    if (fParagraphStyle.getRenderSoftHyphens() &&
+        !fParagraphStyle.getSoftHyphenString().isEmpty()) {
+        softHyphen = &fParagraphStyle.getSoftHyphenString();
+    }
+
+    auto measureSoftHyphen = [&](const Cluster& cl) -> SkScalar {
+        if (softHyphen == nullptr || !cl.isSoftHyphen() ||
+            cl.textRange().end >= this->text().size()) {
+            return 0.0f;
+        }
+        const SkFont& font = cl.run(this).font();
+        skia_private::AutoSTArray<8, SkGlyphID> glyphs(softHyphen->size());
+        const size_t glyphCount = font.textToGlyphs(
+                softHyphen->c_str(), softHyphen->size(), SkTextEncoding::kUTF8, glyphs);
+        bool resolved = glyphCount > 0;
+        for (size_t g = 0; g < glyphCount; ++g) {
+            if (glyphs[g] == 0) {
+                resolved = false;
+                break;
+            }
+        }
+        if (resolved) {
+            return font.measureText(
+                    softHyphen->c_str(), softHyphen->size(), SkTextEncoding::kUTF8);
+        }
+        auto hyphenRun = TextLine::ShapeString(
+                this, this->findAllBlocks(cl.textRange()), *softHyphen, &cl);
+        return hyphenRun ? hyphenRun->advance().fX : 0.0f;
+    };
+
+    std::vector<SkScalar> prefixWidth(totalClusters + 1, 0.0f);
+    for (size_t i = 0; i < totalClusters; ++i) {
+        prefixWidth[i + 1] = prefixWidth[i] + fClusters[SkToInt(i)].width();
+    }
+
+    struct ChosenLine {
+        ClusterIndex startC;
+        ClusterIndex trimEndC;
+        ClusterIndex ghostEndC;
+        bool hardBreak;
+    };
+    std::vector<ChosenLine> allChosenLines;
+
+    const uint32_t hangingFlags = fParagraphStyle.getHangingPunctuation();
+    const bool allowFirstHang = (hangingFlags & HangingPunctuationFlags::kHangingFirst) != 0;
+    const bool allowEndHang = (hangingFlags & HangingPunctuationFlags::kHangingAllowEnd) != 0;
+    const bool allowLastHang = (hangingFlags & HangingPunctuationFlags::kHangingLast) != 0;
+
+    size_t segStart = 0;
+    while (segStart < totalClusters) {
+        size_t segEnd = segStart;
+        bool segHardBreak = false;
+        while (segEnd < totalClusters) {
+            if (fClusters[SkToInt(segEnd)].isHardBreak()) {
+                ++segEnd;
+                segHardBreak = true;
+                break;
+            }
+            ++segEnd;
+        }
+
+        const size_t contentEnd = segHardBreak ? (segEnd - 1) : segEnd;
+        // Skip leading nothing or empty hard line
+        if (segStart == contentEnd) {
+            allChosenLines.push_back({segStart, segStart, segEnd, segHardBreak});
+            segStart = segEnd;
+            continue;
+        }
+
+        struct BreakNode {
+            ClusterIndex nextStart; // start of next line (or segEnd for final node)
+            ClusterIndex prevTrimEnd; // trimmed end of line ending at this node
+            ClusterIndex prevGhostEnd; // ghost end of line ending at this node
+            SkScalar hyphenWidth;
+            bool isSoftHyphenBreak;
+        };
+        std::vector<BreakNode> nodes;
+        nodes.push_back({segStart, segStart, segStart, 0.0f, false});
+
+        for (size_t c = segStart + 1; c < contentEnd; ++c) {
+            if (fClusters[SkToInt(c)].isWhitespaceBreak()) {
+                continue;
+            }
+            if (!fClusters[SkToInt(c - 1)].isWhitespaceBreak()) {
+                const bool canBreak =
+                        (fClusters[SkToInt(c - 1)].isSoftBreak(this) ||
+                         (fClusters[SkToInt(c)].run(this).isPlaceholder() &&
+                          fClusters[SkToInt(c)].canBreakBefore(this))) &&
+                        !this->isNoWrapBoundary(fClusters[SkToInt(c)].textRange().start, false);
+                if (canBreak) {
+                    const bool sh = fClusters[SkToInt(c - 1)].isSoftHyphen();
+                    const SkScalar hw = sh ? measureSoftHyphen(fClusters[SkToInt(c - 1)]) : 0.0f;
+                    nodes.push_back({c, c, c, hw, sh});
+                }
+            } else {
+                size_t wsStart = c - 1;
+                bool hasBreakInSpaces = false;
+                while (true) {
+                    if (fClusters[SkToInt(wsStart)].isSoftBreak(this) &&
+                        !this->isNoWrapBoundary(
+                                fClusters[SkToInt(wsStart)].textRange().end, false)) {
+                        hasBreakInSpaces = true;
+                    }
+                    if (wsStart == segStart ||
+                        !fClusters[SkToInt(wsStart - 1)].isWhitespaceBreak()) {
+                        break;
+                    }
+                    --wsStart;
+                }
+                if (hasBreakInSpaces && wsStart > segStart) {
+                    nodes.push_back({c, wsStart, c, 0.0f, false});
+                }
+            }
+        }
+
+        size_t finalTrimEnd = contentEnd;
+        while (finalTrimEnd > segStart && fClusters[SkToInt(finalTrimEnd - 1)].isWhitespaceBreak()) {
+            --finalTrimEnd;
+        }
+        nodes.push_back({segEnd, finalTrimEnd, segEnd, 0.0f, false});
+
+        const size_t M = nodes.size() - 1;
+        if (M > 256) {
+            return false;
+        }
+
+        constexpr double kInf = 1e18;
+        std::vector<double> dp(M + 1, kInf);
+        std::vector<size_t> prevNode(M + 1, 0);
+        dp[0] = 0.0;
+
+        const bool isFirstParagraphLine = allChosenLines.empty();
+        for (size_t j = 1; j <= M; ++j) {
+            for (size_t i = j; i-- > 0;) {
+                if (dp[i] >= kInf) {
+                    continue;
+                }
+                const ClusterIndex lineStartC = nodes[i].nextStart;
+                const ClusterIndex lineTrimEndC = nodes[j].prevTrimEnd;
+                SkScalar avail = (isFirstParagraphLine && i == 0)
+                                         ? this->firstLineWidth(maxWidth)
+                                         : maxWidth;
+                if (isFirstParagraphLine && i == 0 && allowFirstHang && lineStartC < lineTrimEndC &&
+                    IsHangingOpeningPunctuation(
+                            this->firstCodePointOfCluster(fClusters[SkToInt(lineStartC)]))) {
+                    avail += fClusters[SkToInt(lineStartC)].width();
+                }
+
+                SkScalar lineW =
+                        (lineTrimEndC > lineStartC
+                                 ? (prefixWidth[lineTrimEndC] - prefixWidth[lineStartC])
+                                 : 0.0f) +
+                        nodes[j].hyphenWidth;
+
+                SkScalar effectiveW = lineW;
+                if (lineTrimEndC > lineStartC && (allowEndHang || (allowLastHang && j == M))) {
+                    const Cluster& tail = fClusters[SkToInt(lineTrimEndC - 1)];
+                    if (IsHangingClosingPunctuation(this->firstCodePointOfCluster(tail))) {
+                        effectiveW = std::max(0.0f, effectiveW - tail.width());
+                    }
+                }
+
+                if (avail <= 0.0f || effectiveW > avail + 0.05f) {
+                    if (effectiveW > avail + 0.05f) {
+                        // Since prefixWidth is monotonic, smaller `i` only increases width.
+                        break;
+                    }
+                    continue;
+                }
+
+                double cost = 0.001; // mild preference for fewer lines when slack is zero
+                if (j < M) {
+                    const double slack = std::max(0.0, static_cast<double>(avail - std::min(avail, lineW)) /
+                                                               static_cast<double>(avail));
+                    cost += slack * slack;
+                    if (nodes[j].isSoftHyphenBreak) {
+                        cost += 0.05;
+                    }
+                } else if (i > 0) {
+                    // Multi-line segment final line: penalize orphans (1 short word/grapheme or < 15% width)
+                    const size_t unitsOnLastLine = j - i;
+                    const bool tooNarrow = lineW < 0.15f * avail;
+                    const bool singleShortUnit = (unitsOnLastLine <= 1) && (lineW < 0.35f * avail);
+                    if (tooNarrow || singleShortUnit) {
+                        cost += 0.50;
+                    }
+                }
+
+                if (dp[i] + cost < dp[j]) {
+                    dp[j] = dp[i] + cost;
+                    prevNode[j] = i;
+                }
+            }
+        }
+
+        if (dp[M] >= kInf) {
+            return false;
+        }
+
+        std::vector<ChosenLine> segLines;
+        for (size_t cur = M; cur > 0; cur = prevNode[cur]) {
+            const size_t p = prevNode[cur];
+            segLines.push_back({nodes[p].nextStart,
+                                nodes[cur].prevTrimEnd,
+                                nodes[cur].prevGhostEnd,
+                                cur == M && segHardBreak});
+        }
+        std::reverse(segLines.begin(), segLines.end());
+        for (const auto& l : segLines) {
+            allChosenLines.push_back(l);
+        }
+
+        if (segHardBreak && segEnd == totalClusters) {
+            // Trailing newline creates an empty final line (matching TextWrapper)
+            allChosenLines.push_back({totalClusters, totalClusters, totalClusters, false});
+        }
+        segStart = segEnd;
+    }
+
+    if (allChosenLines.size() > fParagraphStyle.getMaxLines()) {
+        return false;
+    }
+
+    // Materialize fLines from allChosenLines
+    this->resetContext();
+    this->fLines.clear();
+
+    const auto disableFirstAscent =
+            fParagraphStyle.getTextHeightBehavior() & TextHeightBehavior::kDisableFirstAscent;
+    const auto disableLastDescent =
+            fParagraphStyle.getTextHeightBehavior() & TextHeightBehavior::kDisableLastDescent;
+
+    SkScalar cumulativeY = 0.0f;
+    for (size_t idx = 0; idx < allChosenLines.size(); ++idx) {
+        const auto& cl = allChosenLines[idx];
+        const bool isFirst = (idx == 0);
+        const bool isLast = (idx + 1 == allChosenLines.size());
+
+        InternalLineMetrics metrics(this->strutForceHeight());
+        Run* lastPlaceholderRun = nullptr;
+        for (ClusterIndex c = cl.startC; c < cl.ghostEndC; ++c) {
+            auto* r = fClusters[SkToInt(c)].runOrNull(this);
+            if (r == nullptr) {
+                continue;
+            }
+            if (!fClusters[SkToInt(c)].isHardBreak() && !r->isPlaceholder()) {
+                metrics.add(r);
+            }
+            if (r->placeholderStyle() != nullptr && r != lastPlaceholderRun) {
+                lastPlaceholderRun = r;
+                r->updateMetrics(&metrics);
+            }
+        }
+        if (metrics.isClean()) {
+            metrics = this->getEmptyMetrics();
+        }
+        InternalLineMetrics maxRunMetrics = metrics;
+        maxRunMetrics.setForceStrut(false);
+
+        if (disableFirstAscent && isFirst) {
+            metrics.fAscent = metrics.fRawAscent;
+        }
+        if (disableLastDescent && isLast) {
+            metrics.fDescent = metrics.fRawDescent;
+        }
+        if (this->strutEnabled()) {
+            this->strutMetrics().updateLineMetrics(metrics);
+        }
+
+        const SkScalar lineHeight = metrics.height();
+        const SkScalar visibleWidth =
+                cl.trimEndC > cl.startC ? (prefixWidth[cl.trimEndC] - prefixWidth[cl.startC]) : 0.0f;
+        const SkScalar ghostEndForSpaces =
+                cl.hardBreak && cl.ghostEndC > cl.startC ? (cl.ghostEndC - 1) : cl.ghostEndC;
+        const SkScalar widthWithSpaces =
+                ghostEndForSpaces > cl.startC
+                        ? (prefixWidth[ghostEndForSpaces] - prefixWidth[cl.startC])
+                        : 0.0f;
+
+        const TextIndex tStart = cl.startC < totalClusters
+                                         ? fClusters[SkToInt(cl.startC)].textRange().start
+                                         : fText.size();
+        const TextIndex tTrimEnd = cl.trimEndC > cl.startC
+                                           ? fClusters[SkToInt(cl.trimEndC - 1)].textRange().end
+                                           : tStart;
+        const TextIndex tWithNewlinesEnd =
+                cl.ghostEndC > cl.startC ? fClusters[SkToInt(cl.ghostEndC - 1)].textRange().end
+                                         : tStart;
+        const TextIndex tEnd =
+                (cl.hardBreak && cl.ghostEndC > cl.startC)
+                        ? fClusters[SkToInt(cl.ghostEndC - 1)].textRange().start
+                        : tWithNewlinesEnd;
+
+        auto& line = this->addLine(SkPoint::Make(isFirst ? this->firstLineOffset() : 0.0f, cumulativeY),
+                                   SkVector::Make(visibleWidth, lineHeight),
+                                   TextRange(tStart, tTrimEnd),
+                                   TextRange(tStart, std::max(tEnd, tTrimEnd)),
+                                   TextRange(tStart, tWithNewlinesEnd),
+                                   ClusterRange(cl.startC, cl.trimEndC),
+                                   ClusterRange(cl.startC, cl.ghostEndC),
+                                   widthWithSpaces,
+                                   metrics);
+        line.setMaxRunMetrics(maxRunMetrics);
+        if (fParagraphStyle.getRenderSoftHyphens()) {
+            line.createSoftHyphen();
+        }
+        if (disableFirstAscent && isFirst) {
+            line.setAscentStyle(LineMetricStyle::Typographic);
+        }
+        if (disableLastDescent && isLast) {
+            line.setDescentStyle(LineMetricStyle::Typographic);
+        }
+
+        const SkScalar longest = nearlyZero(line.width()) ? widthWithSpaces : line.width();
+        fLongestLine = std::max(fLongestLine, longest + (isFirst ? fTextIndent : 0.0f));
+        fMaxWidthWithTrailingSpaces = std::max(
+                fMaxWidthWithTrailingSpaces, widthWithSpaces + (isFirst ? fTextIndent : 0.0f));
+        cumulativeY += lineHeight;
+    }
+
+    fHeight = cumulativeY;
+    fWidth = maxWidth;
+    fAlphabeticBaseline = fLines.empty() ? fEmptyMetrics.alphabeticBaseline()
+                                         : fLines.front().alphabeticBaseline();
+    fIdeographicBaseline = fLines.empty() ? fEmptyMetrics.ideographicBaseline()
+                                          : fLines.front().ideographicBaseline();
+    fExceededMaxLines = false;
+    return true;
+}
+
+void ParagraphImpl::applyHangingPunctuationToLines(SkScalar maxWidth) {
+    const uint32_t flags = fParagraphStyle.getHangingPunctuation();
+    if (flags == HangingPunctuationFlags::kHangingNone || fLines.empty() || !SkIsFinite(maxWidth)) {
+        return;
+    }
+
+    for (size_t idx = 0; idx < SkToSizeT(fLines.size()); ++idx) {
+        TextLine& line = fLines[SkToInt(idx)];
+        if (line.clusters().empty()) {
+            continue;
+        }
+        SkScalar hangStart = 0.0f;
+        SkScalar hangEnd = 0.0f;
+
+        if (idx == 0 && (flags & HangingPunctuationFlags::kHangingFirst) != 0) {
+            const Cluster& firstC = fClusters[SkToInt(line.clusters().start)];
+            if (IsHangingOpeningPunctuation(this->firstCodePointOfCluster(firstC))) {
+                hangStart = firstC.width();
+                line.setHorizontalOffset(line.offset().fX - hangStart);
+            }
+        }
+
+        const bool isLastOrHardBroken =
+                (idx + 1 == SkToSizeT(fLines.size())) ||
+                (line.clustersWithSpaces().width() > 0 &&
+                 fClusters[SkToInt(line.clustersWithSpaces().end - 1)].isHardBreak());
+        const bool checkLast = (flags & HangingPunctuationFlags::kHangingLast) != 0 && isLastOrHardBroken;
+        const bool checkAllowEnd = (flags & HangingPunctuationFlags::kHangingAllowEnd) != 0;
+
+        if ((checkLast || checkAllowEnd) && line.ellipsis() == nullptr) {
+            SkScalar trailingHangWidth = 0.0f;
+            int count = 0;
+            for (ClusterIndex c = line.clusters().end;
+                 c > line.clusters().start && count < 2;
+                 --c, ++count) {
+                const Cluster& cl = fClusters[SkToInt(c - 1)];
+                if (!IsHangingClosingPunctuation(this->firstCodePointOfCluster(cl))) {
+                    break;
+                }
+                trailingHangWidth += cl.width();
+            }
+            if (trailingHangWidth > 0.0f) {
+                if (checkLast) {
+                    hangEnd = trailingHangWidth;
+                } else {
+                    const SkScalar avail =
+                            (idx == 0 ? this->firstLineWidth(maxWidth) : maxWidth) + hangStart;
+                    if (line.width() > avail) {
+                        hangEnd = std::min(trailingHangWidth, line.width() - avail);
+                    }
+                }
+            }
+        }
+
+        line.setHangingWidths(hangStart, hangEnd);
+    }
+}
+
+void ParagraphImpl::applyTextBoxTrim() {
+    const TextBoxTrim trim = fParagraphStyle.getTextBoxTrim();
+    if (trim == TextBoxTrim::kNone || fLines.empty()) {
+        return;
+    }
+
+    const bool trimStart = (trim == TextBoxTrim::kTrimStart || trim == TextBoxTrim::kTrimBoth);
+    const bool trimEnd = (trim == TextBoxTrim::kTrimEnd || trim == TextBoxTrim::kTrimBoth);
+
+    struct EdgeMetrics {
+        SkScalar maxCapHeight = 0.0f;
+        SkScalar maxXHeight = 0.0f;
+        SkScalar maxIdeographicOver = 0.0f;
+        SkScalar maxIdeographicUnder = 0.0f;
+        bool hasMetrics = false;
+    };
+
+    auto computeLineEdgeMetrics = [&](const TextLine& line) -> EdgeMetrics {
+        EdgeMetrics em;
+        const Run* prevRun = nullptr;
+        for (ClusterIndex c = line.clusters().start; c < line.clusters().end; ++c) {
+            const Cluster& cl = fClusters[SkToInt(c)];
+            if (cl.isHardBreak()) {
+                continue;
+            }
+            const Run* r = cl.runOrNull(this);
+            if (r == nullptr || r == prevRun) {
+                continue;
+            }
+            prevRun = r;
+            if (r->isPlaceholder()) {
+                em.maxCapHeight = std::max(em.maxCapHeight, -r->ascent());
+                em.maxXHeight = std::max(em.maxXHeight, -r->ascent());
+                em.maxIdeographicOver = std::max(em.maxIdeographicOver, -r->ascent());
+                em.maxIdeographicUnder = std::max(em.maxIdeographicUnder, r->descent());
+                em.hasMetrics = true;
+                continue;
+            }
+            const SkScalar fontSize = r->font().getSize();
+            const SkScalar shift = r->baselineShift();
+            const SkScalar capH =
+                    (r->fFontMetrics.fCapHeight > 0 ? r->fFontMetrics.fCapHeight : 0.7f * fontSize) -
+                    shift;
+            const SkScalar xH =
+                    (r->fFontMetrics.fXHeight > 0 ? r->fFontMetrics.fXHeight : 0.5f * fontSize) -
+                    shift;
+            const SkScalar ideoOver = 0.88f * fontSize - shift;
+            const SkScalar ideoUnder = 0.12f * fontSize + shift;
+            em.maxCapHeight = std::max(em.maxCapHeight, capH);
+            em.maxXHeight = std::max(em.maxXHeight, xH);
+            em.maxIdeographicOver = std::max(em.maxIdeographicOver, ideoOver);
+            em.maxIdeographicUnder = std::max(em.maxIdeographicUnder, ideoUnder);
+            em.hasMetrics = true;
+        }
+        if (!em.hasMetrics) {
+            const TextStyle& ts = fParagraphStyle.getTextStyle();
+            auto typefaces = fFontCollection->findTypefaces(
+                    ts.getFontFamilies(), ts.getFontStyle(), ts.getFontArguments());
+            SkFont font(typefaces.empty() ? nullptr : typefaces.front(), ts.getFontSize());
+            SkFontMetrics fm;
+            font.getMetrics(&fm);
+            const SkScalar fontSize = ts.getFontSize();
+            em.maxCapHeight = fm.fCapHeight > 0 ? fm.fCapHeight : 0.7f * fontSize;
+            em.maxXHeight = fm.fXHeight > 0 ? fm.fXHeight : 0.5f * fontSize;
+            em.maxIdeographicOver = 0.88f * fontSize;
+            em.maxIdeographicUnder = 0.12f * fontSize;
+        }
+        return em;
+    };
+
+    if (trimStart) {
+        TextLine& first = fLines.front();
+        const EdgeMetrics em = computeLineEdgeMetrics(first);
+        InternalLineMetrics& sizes = first.sizesRef();
+        SkScalar targetAscent = sizes.fRawAscent;
+        switch (fParagraphStyle.getTextOverEdge()) {
+            case TextOverEdge::kText:
+                targetAscent = sizes.fRawAscent;
+                break;
+            case TextOverEdge::kCap:
+                targetAscent = -em.maxCapHeight;
+                break;
+            case TextOverEdge::kEx:
+                targetAscent = -em.maxXHeight;
+                break;
+            case TextOverEdge::kIdeographic:
+                targetAscent = -em.maxIdeographicOver;
+                break;
+        }
+        // Do not trim past above-ruby if ruby extends higher on the first line.
+        if (hasRuby()) {
+            const ClusterRange cr = first.clustersWithSpaces();
+            for (const auto& span : fRubySpans) {
+                if (span.clusters.start < cr.end && span.clusters.end > cr.start &&
+                    span.input.style.position == RubyPosition::Above) {
+                    const SkScalar rubyAscent = span.baseTop - span.input.style.gap -
+                                                span.annotationBounds.height() - 1.0f;
+                    targetAscent = std::min(targetAscent, rubyAscent);
+                }
+            }
+        }
+
+        const SkScalar oldBaseline = sizes.baseline();
+        const SkScalar bottomFromBaseline = sizes.fDescent + sizes.fLeading * 0.5f;
+        const SkScalar newBaseline = -targetAscent;
+        const SkScalar topDelta = oldBaseline - newBaseline;
+        sizes.fAscent = targetAscent;
+        sizes.fDescent = bottomFromBaseline;
+        sizes.fLeading = 0.0f;
+        first.setLineHeight(std::max(0.0f, first.height() - topDelta));
+        first.setAscentStyle(LineMetricStyle::Typographic);
+
+        for (int i = 1; i < fLines.size(); ++i) {
+            fLines[i].shiftVertically(-topDelta);
+        }
+        fHeight -= topDelta;
+    }
+
+    if (trimEnd) {
+        TextLine& last = fLines.back();
+        const EdgeMetrics em = computeLineEdgeMetrics(last);
+        InternalLineMetrics& sizes = last.sizesRef();
+        SkScalar targetDescent = sizes.fRawDescent;
+        switch (fParagraphStyle.getTextUnderEdge()) {
+            case TextUnderEdge::kText:
+                targetDescent = sizes.fRawDescent;
+                break;
+            case TextUnderEdge::kAlphabetic:
+                targetDescent = 0.0f;
+                break;
+            case TextUnderEdge::kIdeographic:
+                targetDescent = em.maxIdeographicUnder;
+                break;
+        }
+        // Do not trim past below-ruby if ruby extends lower on the last line.
+        if (hasRuby()) {
+            const ClusterRange cr = last.clustersWithSpaces();
+            for (const auto& span : fRubySpans) {
+                if (span.clusters.start < cr.end && span.clusters.end > cr.start &&
+                    span.input.style.position == RubyPosition::Below) {
+                    const SkScalar rubyDescent = span.baseBottom + span.input.style.gap +
+                                                 span.annotationBounds.height() + 1.0f;
+                    targetDescent = std::max(targetDescent, rubyDescent);
+                }
+            }
+        }
+
+        const SkScalar topToBaseline = sizes.baseline();
+        const SkScalar oldBottomFromBaseline = last.height() - topToBaseline;
+        const SkScalar bottomDelta = oldBottomFromBaseline - targetDescent;
+        sizes.fAscent = -topToBaseline;
+        sizes.fDescent = targetDescent;
+        sizes.fLeading = 0.0f;
+        last.setLineHeight(std::max(0.0f, last.height() - bottomDelta));
+        last.setDescentStyle(LineMetricStyle::Typographic);
+        fHeight -= bottomDelta;
+    }
+
+    fHeight = std::max(0.0f, fHeight);
+    fAlphabeticBaseline = fLines.front().alphabeticBaseline();
+    fIdeographicBaseline = fLines.front().ideographicBaseline();
+}
+
+void ParagraphImpl::breakShapedTextIntoLines(SkScalar maxWidth) {
+    this->breakShapedTextIntoLinesSinglePass(maxWidth);
+
+    const TextWrapMode wrapMode = fParagraphStyle.getTextWrapMode();
+    if (wrapMode != TextWrapMode::kWrap && SkIsFinite(maxWidth) && maxWidth > 0.0f &&
+        !fExceededMaxLines && fLines.size() >= 2) {
+        bool anyEllipsis = false;
+        for (const auto& line : fLines) {
+            if (line.ellipsis() != nullptr) {
+                anyEllipsis = true;
+                break;
+            }
+        }
+        if (!anyEllipsis) {
+            const SkScalar origMinIntrinsic = fMinIntrinsicWidth;
+            const SkScalar origMaxIntrinsic = fMaxIntrinsicWidth;
+            const SkScalar origMaxTrailing = fMaxWidthWithTrailingSpaces;
+
+            if (wrapMode == TextWrapMode::kPretty && !hasRuby()) {
+                if (this->breakShapedTextIntoLinesPretty(maxWidth)) {
+                    fWidth = maxWidth;
+                    fMinIntrinsicWidth = origMinIntrinsic;
+                    fMaxIntrinsicWidth = origMaxIntrinsic;
+                    fMaxWidthWithTrailingSpaces =
+                            std::max(fMaxWidthWithTrailingSpaces, origMaxTrailing);
+                }
+            } else if (wrapMode == TextWrapMode::kBalance && fLines.size() <= 8) {
+                const size_t targetLines = SkToSizeT(fLines.size());
+                SkScalar low = std::clamp(origMinIntrinsic, 0.0f, maxWidth);
+                SkScalar high = maxWidth;
+                SkScalar bestWidth = maxWidth;
+                auto resetAndBreakAt = [&](SkScalar trialWidth) {
+                    this->resetContext();
+                    this->fLines.clear();
+                    if (hasRuby()) {
+                        for (auto& run : fRuns) {
+                            std::copy(fRubyOffsets[run.index()].begin(),
+                                      fRubyOffsets[run.index()].end(),
+                                      run.fGlyphData->offsets());
+                        }
+                    }
+                    this->breakShapedTextIntoLinesSinglePass(trialWidth);
+                };
+
+                for (int iter = 0; iter < 10; ++iter) {
+                    const SkScalar mid = (low + high) * 0.5f;
+                    resetAndBreakAt(mid);
+                    bool valid = SkToSizeT(fLines.size()) <= targetLines && !fExceededMaxLines;
+                    if (valid) {
+                        for (const auto& l : fLines) {
+                            if (l.ellipsis() != nullptr || l.width() > maxWidth + 0.5f) {
+                                valid = false;
+                                break;
+                            }
+                        }
+                    }
+                    if (valid) {
+                        bestWidth = mid;
+                        high = mid;
+                    } else {
+                        low = mid;
+                    }
+                }
+                resetAndBreakAt(bestWidth);
+                fWidth = maxWidth;
+                fMinIntrinsicWidth = origMinIntrinsic;
+                fMaxIntrinsicWidth = origMaxIntrinsic;
+                fMaxWidthWithTrailingSpaces =
+                        std::max(fMaxWidthWithTrailingSpaces, origMaxTrailing);
+            }
+        }
+    }
+
+    this->applyHangingPunctuationToLines(maxWidth);
+    this->applyTextBoxTrim();
+}
+
 void ParagraphImpl::formatLines(SkScalar maxWidth) {
     auto effectiveAlign = fParagraphStyle.effective_align();
     const bool isLeftAligned = effectiveAlign == TextAlign::kLeft
@@ -1074,7 +2145,8 @@ void ParagraphImpl::resolveStrut() {
         SkScalar strutAscent = 0.0f;
         SkScalar strutDescent = 0.0f;
         // The half leading flag doesn't take effect unless there's height override.
-        if (strutStyle.getHalfLeading()) {
+        if (strutStyle.getHalfLeading() ||
+            this->paragraphStyle().getLeadingDistribution() == LeadingDistribution::kEven) {
             const auto occupiedHeight = metrics.fDescent - metrics.fAscent;
             auto flexibleHeight = strutStyle.getHeight() * strutStyle.getFontSize() - occupiedHeight;
             // Distribute the flexible height evenly over and under.
@@ -1423,7 +2495,8 @@ void ParagraphImpl::computeEmptyMetrics() {
         const auto strutHeight = textStyle.getHeight() * textStyle.getFontSize();
         // The override comes from textStyle, so its own half-leading flag decides the split;
         // the strut style is applied to empty lines separately below
-        if (textStyle.getHalfLeading()) {
+        if (textStyle.getHalfLeading() ||
+            paragraphStyle().getLeadingDistribution() == LeadingDistribution::kEven) {
             fEmptyMetrics.update(
                 fEmptyMetrics.ascent(),
                 fEmptyMetrics.descent(),
@@ -1524,6 +2597,13 @@ void ParagraphImpl::updateForegroundPaint(size_t from, size_t to, SkPaint paint)
     for (auto& textStyle : fTextStyles) {
         textStyle.fStyle.setForegroundColor(paint);
     }
+    if (!this->isVertical()) {
+        for (auto& span : fRubySpans) {
+            if (!span.input.style.textStyle.has_value() && span.input.runs.empty()) {
+                span.annotation->updateForegroundPaint(0, span.input.text.size(), paint);
+            }
+        }
+    }
     if (this->isVertical()) {
         for (auto& span : fVerticalTateChuYoko) {
             if (span.styleIsDefault) {
@@ -1531,7 +2611,7 @@ void ParagraphImpl::updateForegroundPaint(size_t from, size_t to, SkPaint paint)
             }
         }
         for (auto& span : fVerticalRuby) {
-            if (!span.input.style.textStyle.has_value()) {
+            if (!span.input.style.textStyle.has_value() && span.input.runs.empty()) {
                 span.annotation->updateForegroundPaint(0, span.input.text.size(), paint);
             }
         }
@@ -1599,7 +2679,7 @@ TextIndex ParagraphImpl::findPreviousGlyphClusterBoundary(TextIndex utf8) const 
     return utf8;
 }
 
-void ParagraphImpl::ensureUTF16Mapping() {
+void ParagraphImpl::ensureUTF16Mapping() const {
     fillUTF16MappingOnce([&] {
         SkUnicode::extractUtfConversionMapping(
                 this->text(),
@@ -1669,29 +2749,38 @@ void ParagraphImpl::visit(const Visitor& visitor) {
 }
 
 int ParagraphImpl::getLineNumberAt(TextIndex codeUnitIndex) const {
-    if (codeUnitIndex >= fText.size()) {
+    if (codeUnitIndex >= fText.size() || fLines.empty()) {
         return -1;
     }
     size_t startLine = 0;
-    size_t endLine = fLines.size() - 1;
-    if (fLines.empty() || fLines[endLine].textWithNewlines().end <= codeUnitIndex) {
+    size_t endLine = SkToSizeT(fLines.size() - 1);
+    if (codeUnitIndex < fLines[0].textWithNewlines().start ||
+        fLines[endLine].textWithNewlines().end <= codeUnitIndex) {
         return -1;
     }
 
-    while (endLine > startLine) {
-        // startLine + 1 <= endLine, so we have startLine <= midLine <= endLine - 1.
+    size_t foundLine = startLine;
+    bool matched = false;
+    while (endLine >= startLine) {
         const size_t midLine = (endLine + startLine) / 2;
-        const TextRange midLineRange = fLines[midLine].textWithNewlines();
+        const TextRange midLineRange = fLines[SkToInt(midLine)].textWithNewlines();
         if (codeUnitIndex < midLineRange.start) {
+            if (midLine == 0) {
+                return -1;
+            }
             endLine = midLine - 1;
         } else if (midLineRange.end <= codeUnitIndex) {
             startLine = midLine + 1;
         } else {
-            return midLine;
+            foundLine = midLine;
+            matched = true;
+            break;
         }
     }
-    SkASSERT(startLine == endLine);
-    return startLine;
+    if (!matched || fLines[SkToInt(foundLine)].isCodeUnitElided(codeUnitIndex)) {
+        return -1;
+    }
+    return SkToInt(foundLine);
 }
 
 int ParagraphImpl::getLineNumberAtUTF16Offset(size_t codeUnitIndex) {

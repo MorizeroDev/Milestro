@@ -8,5 +8,6 @@ namespace Milestro.Model
     {
         HorizontalTb = 0,
         VerticalRl = 1,
+        VerticalLr = 2,
     }
 }

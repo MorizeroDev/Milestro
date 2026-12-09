@@ -1,16 +1,21 @@
 #nullable enable
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using Markdig;
+using Markdig.Extensions.TaskLists;
 using Markdig.Syntax;
 using Markdig.Syntax.Inlines;
+using Milestro.Model;
 using Milestro.RichTextParser;
+using Milestro.Skia;
+using UnityEngine;
 using MarkdownParagraphBlock = Markdig.Syntax.ParagraphBlock;
 
 namespace Milestro.RichText.Markdown
 {
     /// <summary>
-    /// Parses CommonMark with Markdig's emphasis extras into Milestro paragraph payloads.
+    /// Parses CommonMark with Markdig's emphasis extras and task lists into Milestro paragraph payloads.
     /// </summary>
     public sealed class MarkdownRichTextParser : IRichTextParser
     {
@@ -18,7 +23,33 @@ namespace Milestro.RichText.Markdown
         public const string DisplayName = "Markdown";
 
         private static readonly MarkdownPipeline Pipeline =
-            new MarkdownPipelineBuilder().UseEmphasisExtras().Build();
+            new MarkdownPipelineBuilder()
+                .UseEmphasisExtras()
+                .UseTaskLists()
+                .Build();
+
+        private static MarkdownStyleOptions defaultOptions = new MarkdownStyleOptions();
+
+        /// <summary>
+        /// Global style options used by parser instances constructed without explicit per-instance options.
+        /// </summary>
+        public static MarkdownStyleOptions DefaultOptions
+        {
+            get => defaultOptions;
+            set => defaultOptions = value ?? new MarkdownStyleOptions();
+        }
+
+        private readonly MarkdownStyleOptions? instanceOptions;
+
+        public MarkdownRichTextParser(MarkdownStyleOptions? options = null)
+        {
+            instanceOptions = options;
+        }
+
+        /// <summary>
+        /// Per-instance style options, or <c>null</c> when this parser reads <see cref="DefaultOptions"/>.
+        /// </summary>
+        public MarkdownStyleOptions? Options => instanceOptions;
 
         public ParagraphPayload Parse(string source, RichTextParseContext context)
         {
@@ -27,9 +58,16 @@ namespace Milestro.RichText.Markdown
                 throw new ArgumentNullException(nameof(source));
             }
 
+            if (context == null)
+            {
+                throw new ArgumentNullException(nameof(context));
+            }
+
+            var locale = string.IsNullOrEmpty(context.Locale) ? "en" : context.Locale;
+            var effectiveOptions = (instanceOptions ?? DefaultOptions).Clone();
             var document = Markdig.Markdown.Parse(source, Pipeline);
-            var builder = new ParagraphPayloadBuilder();
-            new PayloadRenderer(builder, source).Render(document);
+            var builder = new ParagraphPayloadBuilder(locale);
+            new PayloadRenderer(builder, source, context, effectiveOptions).Render(document);
             return builder.Build();
         }
 
@@ -39,11 +77,18 @@ namespace Milestro.RichText.Markdown
 
             private readonly ParagraphPayloadBuilder builder;
             private readonly string source;
+            private readonly RichTextParseContext context;
+            private readonly MarkdownStyleOptions options;
 
-            internal PayloadRenderer(ParagraphPayloadBuilder builder, string source)
+            internal PayloadRenderer(ParagraphPayloadBuilder builder,
+                string source,
+                RichTextParseContext context,
+                MarkdownStyleOptions options)
             {
                 this.builder = builder;
                 this.source = source;
+                this.context = context;
+                this.options = options;
             }
 
             internal void Render(MarkdownDocument document)
@@ -65,12 +110,14 @@ namespace Milestro.RichText.Markdown
                         RenderLeafBlock(heading, indentLevel, HeadingStyle(heading.Level));
                         break;
                     case CodeBlock code:
-                        RenderLiteralBlock(code.Lines.ToString(), indentLevel);
+                        RenderCodeBlock(code, indentLevel);
                         break;
                     case HtmlBlock html:
                         RenderLiteralBlock(html.Lines.ToString(), indentLevel);
                         break;
                     case ThematicBreakBlock:
+                        RenderThematicBreak(indentLevel);
+                        break;
                     case BlankLineBlock:
                     case LinkReferenceDefinitionGroup:
                         break;
@@ -114,6 +161,42 @@ namespace Milestro.RichText.Markdown
                 }
             }
 
+            private void RenderCodeBlock(CodeBlock code, int indentLevel)
+            {
+                var codeStyle = CreateCodeStyle(null, options.CodeBlockBackgroundColor);
+                builder.BeginBlock();
+                if (indentLevel > 0)
+                {
+                    AppendIndent(indentLevel);
+                }
+
+                var text = TrimSingleTrailingNewline(code.Lines.ToString());
+                builder.AppendText(text, codeStyle);
+            }
+
+            private void RenderThematicBreak(int indentLevel)
+            {
+                var ruleStyle = new TextStyleState();
+                if (options.ThematicBreakColor.HasValue)
+                {
+                    ruleStyle.Color = options.ThematicBreakColor.Value;
+                }
+
+                var blockStyle = new ParagraphStyleState
+                {
+                    MarginTop = SanitizeBlockMargin(options.ThematicBreakMarginTop),
+                    MarginBottom = SanitizeBlockMargin(options.ThematicBreakMarginBottom),
+                };
+
+                builder.BeginBlock(blockStyle, ruleStyle);
+                if (indentLevel > 0)
+                {
+                    AppendIndent(indentLevel);
+                }
+
+                builder.AppendText(options.ThematicBreakText, ruleStyle);
+            }
+
             private void RenderLiteralBlock(string text, int indentLevel)
             {
                 builder.BeginBlock();
@@ -142,17 +225,40 @@ namespace Milestro.RichText.Markdown
                     ? item.Order.ToString(CultureInfo.InvariantCulture) + ". "
                     : "• ";
                 var markerPending = true;
+                var completedTaskStrikethrough = false;
 
                 foreach (var child in item)
                 {
                     if (child is MarkdownParagraphBlock || child is HeadingBlock)
                     {
                         var leaf = (LeafBlock)child;
-                        var style = child is HeadingBlock heading ? HeadingStyle(heading.Level) : null;
+                        var style = child is HeadingBlock heading ? HeadingStyle(heading.Level) : new TextStyleState();
                         builder.BeginBlock();
-                        builder.AppendText(Indent(indentLevel) + (markerPending ? marker : ""));
-                        markerPending = false;
-                        RenderInlines(leaf.Inline, style ?? new TextStyleState());
+
+                        if (markerPending && child is MarkdownParagraphBlock &&
+                            leaf.Inline?.FirstChild is TaskList taskList)
+                        {
+                            markerPending = false;
+                            completedTaskStrikethrough = taskList.Checked && options.StrikethroughCompletedTasks;
+                            if (completedTaskStrikethrough)
+                            {
+                                style.Strikethrough = true;
+                            }
+
+                            AppendTaskMarker(indentLevel, taskList.Checked);
+                            RenderTaskInlines(taskList, style);
+                        }
+                        else
+                        {
+                            if (completedTaskStrikethrough)
+                            {
+                                style.Strikethrough = true;
+                            }
+
+                            builder.AppendText(Indent(indentLevel) + (markerPending ? marker : ""));
+                            markerPending = false;
+                            RenderInlines(leaf.Inline, style);
+                        }
                     }
                     else
                     {
@@ -162,6 +268,55 @@ namespace Milestro.RichText.Markdown
                 }
 
                 AppendPendingListMarker(indentLevel, marker, ref markerPending);
+            }
+
+            private void AppendTaskMarker(int indentLevel, bool isChecked)
+            {
+                var indent = Indent(indentLevel);
+                var prefix = isChecked ? options.CheckedTaskPrefix : options.UncheckedTaskPrefix;
+                var taskColor = isChecked ? options.CheckedTaskColor : options.UncheckedTaskColor;
+
+                if (taskColor.HasValue)
+                {
+                    if (indent.Length > 0)
+                    {
+                        builder.AppendText(indent);
+                    }
+
+                    if (prefix.Length > 0)
+                    {
+                        builder.AppendText(prefix, new TextStyleState { Color = taskColor.Value });
+                    }
+                }
+                else
+                {
+                    builder.AppendText(indent + prefix);
+                }
+            }
+
+            private void RenderTaskInlines(TaskList taskList, TextStyleState style)
+            {
+                var current = taskList.NextSibling;
+                if (current is LiteralInline leadingLiteral)
+                {
+                    var text = leadingLiteral.Content.ToString();
+                    if (text.Length > 0 && (text[0] == ' ' || text[0] == '\t'))
+                    {
+                        text = text.Substring(1);
+                    }
+
+                    if (text.Length > 0)
+                    {
+                        builder.AppendText(text, style);
+                    }
+
+                    current = current.NextSibling;
+                }
+
+                for (var inline = current; inline != null; inline = inline.NextSibling)
+                {
+                    RenderInline(inline, style);
+                }
             }
 
             private void AppendPendingListMarker(int indentLevel, string marker, ref bool markerPending)
@@ -197,7 +352,7 @@ namespace Milestro.RichText.Markdown
                         builder.AppendText(literal.Content.ToString(), style);
                         break;
                     case CodeInline code:
-                        builder.AppendText(code.Content, style);
+                        builder.AppendText(code.Content, CreateCodeStyle(style, options.InlineCodeBackgroundColor));
                         break;
                     case HtmlInline html:
                         builder.AppendText(html.Tag, style);
@@ -216,6 +371,14 @@ namespace Milestro.RichText.Markdown
                         break;
                     case EmphasisInline emphasis:
                         RenderEmphasis(emphasis, style);
+                        break;
+                    case TaskList task:
+                        var rawTask = SourceText(task.Span);
+                        builder.AppendText(
+                            rawTask.Length == 3 && rawTask[0] == '[' && rawTask[2] == ']'
+                                ? rawTask
+                                : (task.Checked ? "[x]" : "[ ]"),
+                            style);
                         break;
                     case ContainerInline container:
                         RenderInlines(container, style);
@@ -289,6 +452,49 @@ namespace Milestro.RichText.Markdown
                 RenderInlines(emphasis, nested);
             }
 
+            private TextStyleState CreateCodeStyle(TextStyleState? baseStyle, Color32? backgroundColor)
+            {
+                var codeStyle = baseStyle != null ? baseStyle.Clone() : new TextStyleState();
+                codeStyle.TextTransform = TextTransform.None;
+
+                var codeFamilies = options.CodeFontFamilies;
+                if (codeFamilies.Count > 0)
+                {
+                    codeStyle.FontFamilyTokens = new List<FontFamilyToken>(codeFamilies);
+                    codeStyle.FontFamilies = FontFamilyParser.ToSourceFamilyList(codeFamilies);
+                }
+
+                if (backgroundColor.HasValue)
+                {
+                    codeStyle.BackgroundColor = backgroundColor.Value;
+                }
+
+                var scale = options.CodeFontSizeScale;
+                if (float.IsFinite(scale) && scale > 0f && scale != 1f)
+                {
+                    codeStyle.FontSizeScale = (codeStyle.FontSizeScale ?? 1f) * scale;
+                }
+
+                return codeStyle;
+            }
+
+            private MarginValue SanitizeBlockMargin(MarginValue margin)
+            {
+                margin.Normalize();
+                if (margin.Value < 0f)
+                {
+                    return new MarginValue();
+                }
+
+                if (!context.AllowViewportBlockMargins &&
+                    (margin.Unit == MarginUnit.Vw || margin.Unit == MarginUnit.Vh))
+                {
+                    return new MarginValue();
+                }
+
+                return margin;
+            }
+
             private void AppendIndent(int indentLevel)
             {
                 builder.AppendText(Indent(indentLevel));
@@ -304,14 +510,30 @@ namespace Milestro.RichText.Markdown
                 return source.Substring(span.Start, span.End - span.Start + 1);
             }
 
-            private static TextStyleState HeadingStyle(int level)
+            private TextStyleState HeadingStyle(int level)
             {
                 var index = Math.Max(0, Math.Min(HeadingScales.Length - 1, level - 1));
                 return new TextStyleState
                 {
                     FontWeight = 700,
                     FontSizeScale = HeadingScales[index],
+                    TextTransform = options.HeadingTextTransform,
                 };
+            }
+
+            private static string TrimSingleTrailingNewline(string text)
+            {
+                if (text.EndsWith("\r\n", StringComparison.Ordinal))
+                {
+                    return text.Substring(0, text.Length - 2);
+                }
+
+                if (text.EndsWith("\n", StringComparison.Ordinal) || text.EndsWith("\r", StringComparison.Ordinal))
+                {
+                    return text.Substring(0, text.Length - 1);
+                }
+
+                return text;
             }
 
             private static string Indent(int level) => new string(' ', level * 2);

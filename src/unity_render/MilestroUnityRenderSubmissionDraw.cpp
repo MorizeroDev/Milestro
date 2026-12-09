@@ -44,13 +44,25 @@ void DrawParagraphCommand(SkCanvas* canvas, const MilestroUnityDrawCommand& comm
         return;
     }
 
-    const float contentScale = std::isfinite(command.contentScale) && command.contentScale > 0.0f
-        ? command.contentScale
-        : 1.0f;
+    const float contentScale =
+            std::isfinite(command.contentScale) && command.contentScale > 0.0f ? command.contentScale : 1.0f;
     const bool hasClip = command.clipWidth > 0.0f && command.clipHeight > 0.0f;
     const bool hasScale = contentScale != 1.0f;
+    const bool useRevealed = std::isfinite(command.revealedGraphemes) && command.revealedGraphemes >= 0.0f;
+    auto paintAt = [&](SkScalar drawX, SkScalar drawY) {
+        if (useRevealed) {
+            paragraph->paintRevealed(canvas,
+                                     drawX,
+                                     drawY,
+                                     command.revealedGraphemes,
+                                     command.fadeGraphemes,
+                                     command.fadeOffsetY);
+        } else {
+            paragraph->paint(canvas, drawX, drawY);
+        }
+    };
     if (!hasClip && !hasScale) {
-        paragraph->paint(canvas, command.x, command.y);
+        paintAt(command.x, command.y);
         return;
     }
 
@@ -61,9 +73,9 @@ void DrawParagraphCommand(SkCanvas* canvas, const MilestroUnityDrawCommand& comm
     if (hasScale) {
         canvas->translate(command.x, command.y);
         canvas->scale(contentScale, contentScale);
-        paragraph->paint(canvas, 0.0f, 0.0f);
+        paintAt(0.0f, 0.0f);
     } else {
-        paragraph->paint(canvas, command.x, command.y);
+        paintAt(command.x, command.y);
     }
     canvas->restore();
 }
@@ -132,8 +144,7 @@ void DrawSubmission(SkCanvas* canvas, const MilestroUnityRenderSubmission& submi
                 canvas->save();
                 canvas->clipRect(SkRect::MakeXYWH(command.x, command.y, command.width, command.height));
                 canvas->clear(SK_ColorTRANSPARENT);
-                canvas->clipRect(SkRect::MakeXYWH(command.clipX, command.clipY,
-                                                command.clipWidth, command.clipHeight));
+                canvas->clipRect(SkRect::MakeXYWH(command.clipX, command.clipY, command.clipWidth, command.clipHeight));
                 canvas->translate(command.clipX, command.clipY);
                 canvas->scale(command.visualOffsetX, command.visualOffsetX);
             } else if (kind == MilestroUnityDrawCommandKind::EndRegion) {

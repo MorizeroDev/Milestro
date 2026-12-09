@@ -49,6 +49,9 @@ struct MilestroUnityDrawCommand {
     // Uniform content scale applied around (x, y) when painting. Values <= 0 or
     // non-finite are treated as 1.0 (no scaling).
     float contentScale = 1.0f;
+    float revealedGraphemes = -1.0f;
+    float fadeGraphemes = 0.0f;
+    float fadeOffsetY = 0.0f;
 };
 
 struct MilestroUnityRenderSubmission {

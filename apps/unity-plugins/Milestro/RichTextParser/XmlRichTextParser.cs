@@ -20,9 +20,14 @@ namespace Milestro.RichTextParser
 
         public ParagraphPayload Parse(string source, RichTextParseContext context)
         {
+            if (context == null)
+            {
+                throw new ArgumentNullException(nameof(context));
+            }
+
             var parser = new RichTextParser();
             parser.ParseText(source);
-            return parser.ConvertToSegments(context.AllowViewportBlockMargins, context.Issues, context.Locale);
+            return parser.ConvertToSegments(context);
         }
     }
 }

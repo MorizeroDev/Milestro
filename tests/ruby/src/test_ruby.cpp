@@ -6,11 +6,11 @@
 #include "modules/skparagraph/src/ParagraphBuilderImpl.h"
 #include "modules/skparagraph/src/ParagraphImpl.h"
 #include "modules/skunicode/include/SkUnicode_icu.h"
-#include <gtest/gtest.h>
 #include <fstream>
+#include <gtest/gtest.h>
 #include <tuple>
-#include <unordered_set>
 #include <unicode/udata.h>
+#include <unordered_set>
 
 using namespace skia::textlayout;
 
@@ -44,7 +44,8 @@ protected:
         auto load = [&](const char* path, const char* family) {
             auto face = loader->makeFromFile(path);
             EXPECT_NE(face, nullptr) << path;
-            if (face) provider->registerTypeface(face, SkString(family));
+            if (face)
+                provider->registerTypeface(face, SkString(family));
             return face;
         };
         load(RUBY_TEST_ROOT "/ext/skia/resources/fonts/Roboto-Regular.ttf", "Latin");
@@ -62,8 +63,8 @@ protected:
         style.setTextAlign(TextAlign::kLeft);
     }
 
-    std::unique_ptr<Paragraph> build(const std::string& text, std::vector<RubyAnnotation> annotations = {},
-                                   float width = 1000, size_t split = 0) {
+    std::unique_ptr<Paragraph>
+    build(const std::string& text, std::vector<RubyAnnotation> annotations = {}, float width = 1000, size_t split = 0) {
         ParagraphBuilderImpl builder(style, fonts, unicode);
         if (split) {
             builder.addText(text.data(), split);
@@ -74,7 +75,7 @@ protected:
         } else {
             builder.addText(text.data(), text.size());
         }
-        for (const auto& annotation : annotations) builder.addRuby(annotation);
+        for (const auto& annotation: annotations) builder.addRuby(annotation);
         auto paragraph = builder.Build();
         paragraph->layout(width);
         return paragraph;
@@ -83,12 +84,14 @@ protected:
     SkRect ink(Paragraph& paragraph, bool annotation, TextRange textRange = EMPTY_TEXT) {
         SkRect result = SkRect::MakeEmpty();
         paragraph.visit([&](int, const Paragraph::VisitorInfo* info) {
-            if (!info || bool(info->flags & Paragraph::kRubyAnnotation_VisitorFlag) != annotation) return;
+            if (!info || bool(info->flags & Paragraph::kRubyAnnotation_VisitorFlag) != annotation)
+                return;
             std::vector<SkRect> bounds(info->count);
             info->font.getBounds({info->glyphs, static_cast<size_t>(info->count)}, bounds, nullptr);
             for (int index = 0; index < info->count; ++index) {
-                if (!textRange.empty() && (info->utf8Starts[index] < textRange.start ||
-                                          info->utf8Starts[index] >= textRange.end)) continue;
+                if (!textRange.empty() &&
+                    (info->utf8Starts[index] < textRange.start || info->utf8Starts[index] >= textRange.end))
+                    continue;
                 bounds[index].offset(info->origin + info->positions[index]);
                 result.join(bounds[index]);
             }
@@ -124,7 +127,8 @@ protected:
 
     SkRect box(Paragraph& paragraph, unsigned first, unsigned last) {
         SkRect result = SkRect::MakeEmpty();
-        for (const auto& entry : paragraph.getRectsForRange(first, last, RectHeightStyle::kTight, RectWidthStyle::kTight))
+        for (const auto& entry:
+             paragraph.getRectsForRange(first, last, RectHeightStyle::kTight, RectWidthStyle::kTight))
             result.join(entry.rect);
         return result;
     }
@@ -146,9 +150,15 @@ TEST_F(RubyLayoutTest, NativeLinesPaintingVisitorsAndQueriesAgree) {
     int visitorCount = 0;
     int extendedCount = 0;
     int lineEnds = 0;
-    ruby->visit([&](int, const Paragraph::VisitorInfo* info) { if (info) visitorCount += info->count; });
+    ruby->visit([&](int, const Paragraph::VisitorInfo* info) {
+        if (info)
+            visitorCount += info->count;
+    });
     ruby->extendedVisit([&](int, const Paragraph::ExtendedVisitorInfo* info) {
-        if (!info) { ++lineEnds; return; }
+        if (!info) {
+            ++lineEnds;
+            return;
+        }
         extendedCount += info->count;
         for (int index = 0; index < info->count; ++index) EXPECT_LT(info->utf8Starts[index], 9u);
     });
@@ -241,9 +251,15 @@ TEST_F(RubyLayoutTest, EmergencyWrappingPreservesPunctuationAndNonbreakingSpaces
     auto opening = build("「漢字」後", {{{3, 9}, "かんじ"}}, 1);
     EXPECT_EQ(opening->getLineNumberAt(0), opening->getLineNumberAt(3));
     EXPECT_EQ(opening->getLineNumberAt(3), opening->getLineNumberAt(9));
-    auto nbsp = build("A\xC2\xA0" "B漢", {{{4, 7}, "かん"}}, 1);
+    auto nbsp = build("A\xC2\xA0"
+                      "B漢",
+                      {{{4, 7}, "かん"}},
+                      1);
     EXPECT_EQ(nbsp->getLineNumberAt(0), nbsp->getLineNumberAt(3));
-    auto joiner = build("A\xE2\x81\xA0" "B漢", {{{5, 8}, "かん"}}, 1);
+    auto joiner = build("A\xE2\x81\xA0"
+                        "B漢",
+                        {{{5, 8}, "かん"}},
+                        1);
     EXPECT_EQ(joiner->getLineNumberAt(0), joiner->getLineNumberAt(4));
     auto word = build("ABCDE漢", {{{5, 8}, "かん"}}, 25);
     EXPECT_GT(word->lineNumber(), 2u);
@@ -290,7 +306,8 @@ TEST_F(RubyLayoutTest, ShapingCacheCannotLeakRubyPaddingIntoOtherParents) {
 }
 
 TEST_F(RubyLayoutTest, CachedClustersSurviveOriginalParagraphDestruction) {
-    const std::string text = "漢字後 A\xE2\x80\x8B" "B";
+    const std::string text = "漢字後 A\xE2\x80\x8B"
+                             "B";
     const std::vector<RubyAnnotation> annotations = {{{0, 6}, "かんじ"}};
     auto original = build(text, annotations, 100);
     const auto expected = raster(*original);
@@ -316,7 +333,7 @@ TEST_F(RubyLayoutTest, RawGraphemesSurrogatesAndShapedLigaturesRemainIntact) {
     auto ligature = build("office");
     auto& native = static_cast<ParagraphImpl&>(*ligature);
     bool found = false;
-    for (const auto& cluster : native.clusters()) {
+    for (const auto& cluster: native.clusters()) {
         if (cluster.textRange().width() > 1 && cluster.size() < cluster.textRange().width()) {
             found = true;
             EXPECT_THROW(build("office", {{{cluster.textRange().start + 1, cluster.textRange().end}, "read"}}),
@@ -386,7 +403,7 @@ TEST_F(RubyLayoutTest, BidiIsolatesOverridesNumbersAndRtlWrappingKeepNativeOrder
     style.setTextAlign(TextAlign::kStart);
     auto wrapped = build("אב אב אב", {{{0, 4}, "first"}, {{5, 9}, "second"}, {{10, 14}, "third"}}, 65);
     EXPECT_GE(wrapped->lineNumber(), 3u);
-    for (unsigned start : {0u, 3u, 6u}) {
+    for (unsigned start: {0u, 3u, 6u}) {
         EXPECT_LT(box(*wrapped, start + 1, start + 2).left(), box(*wrapped, start, start + 1).left());
         EXPECT_EQ(wrapped->getLineNumberAtUTF16Offset(start), wrapped->getLineNumberAtUTF16Offset(start + 1));
     }
@@ -457,14 +474,16 @@ TEST_F(RubyLayoutTest, ExtendedVisitorMatchesPaintPositionsForOffsetAnnotations)
     std::vector<GlyphPosition> painted;
     std::vector<GlyphPosition> extended;
     paragraph->visit([&](int, const Paragraph::VisitorInfo* info) {
-        if (!info) return;
+        if (!info)
+            return;
         for (int index = 0; index < info->count; ++index) {
             auto position = info->origin + info->positions[index];
             painted.emplace_back(info->glyphs[index], position.x(), position.y(), info->flags);
         }
     });
     paragraph->extendedVisit([&](int, const Paragraph::ExtendedVisitorInfo* info) {
-        if (!info) return;
+        if (!info)
+            return;
         for (int index = 0; index < info->count; ++index) {
             auto position = info->origin + info->positions[index];
             extended.emplace_back(info->glyphs[index], position.x(), position.y(), info->flags);
@@ -481,8 +500,8 @@ TEST_F(RubyLayoutTest, ExtendedVisitorMatchesPaintPositionsForOffsetAnnotations)
 
 TEST_F(RubyLayoutTest, PlaceholdersRetainNativeMetricsAlongsideRuby) {
     ParagraphBuilderImpl builder(style, fonts, unicode);
-    builder.addPlaceholder(PlaceholderStyle(20, 70, PlaceholderAlignment::kAboveBaseline,
-                                           TextBaseline::kAlphabetic, 0));
+    builder.addPlaceholder(
+            PlaceholderStyle(20, 70, PlaceholderAlignment::kAboveBaseline, TextBaseline::kAlphabetic, 0));
     builder.addText("漢字");
     auto plain = builder.Build();
     plain->layout(200);
@@ -502,8 +521,8 @@ TEST_F(RubyLayoutTest, PlaceholdersRetainNativeMetricsAlongsideRuby) {
     EXPECT_NEAR(paragraph->getRectsForPlaceholders()[0].rect.height(), 70, 0.02);
 
     ParagraphBuilderImpl invalid(style, fonts, unicode);
-    invalid.addPlaceholder(PlaceholderStyle(20, 20, PlaceholderAlignment::kAboveBaseline,
-                                           TextBaseline::kAlphabetic, 0));
+    invalid.addPlaceholder(
+            PlaceholderStyle(20, 20, PlaceholderAlignment::kAboveBaseline, TextBaseline::kAlphabetic, 0));
     invalid.addText("漢");
     invalid.addRuby({{0, 6}, "invalid"});
     auto rejected = invalid.Build();
@@ -602,10 +621,10 @@ TEST_F(RubyLayoutTest, LongUnbreakableWordsPreserveIndentAcrossRelayout) {
     auto control = build(text, {}, 180);
     const auto controlMin = control->getMinIntrinsicWidth();
     const auto controlMax = control->getMaxIntrinsicWidth();
-    for (float indent : {-24.0f, 24.0f}) {
+    for (float indent: {-24.0f, 24.0f}) {
         style.setTextIndent(indent, false);
         auto paragraph = build(text, {}, 180);
-        for (float width : {80.0f, 301.0f, 180.0f}) {
+        for (float width: {80.0f, 301.0f, 180.0f}) {
             SCOPED_TRACE(::testing::Message() << "indent=" << indent << ", width=" << width);
             paragraph->layout(width);
             const auto lines = static_cast<ParagraphImpl&>(*paragraph).lines();
@@ -657,8 +676,7 @@ TEST_F(RubyLayoutTest, FontManagerReplacementUpdatesCachedParagraphTypeface) {
     const auto originalTypeface = originalRuns[0].font().getTypeface()->uniqueID();
 
     auto loader = SkFontMgr_New_Custom_Empty();
-    auto replacement = loader->makeFromFile(
-            RUBY_TEST_ROOT "/tests/data/font/SourceHanSans-VF.otf.woff2.bytes");
+    auto replacement = loader->makeFromFile(RUBY_TEST_ROOT "/tests/data/font/SourceHanSans-VF.otf.woff2.bytes");
     ASSERT_NE(replacement, nullptr);
     auto provider = sk_make_sp<TypefaceFontProvider>();
     provider->registerTypeface(replacement, SkString("Latin"));
@@ -746,11 +764,13 @@ TEST_F(RubyLayoutTest, TextIndentAppliesToRubyFirstLine) {
 }
 
 TEST_F(RubyLayoutTest, SoftHyphenBreakReservesHyphenWidthWithTextIndent) {
-    const auto width = build("xy abcd")->getMaxIntrinsicWidth() +
-                       build("-")->getMaxIntrinsicWidth() / 2;
+    const auto width = build("xy abcd")->getMaxIntrinsicWidth() + build("-")->getMaxIntrinsicWidth() / 2;
     style.setRenderSoftHyphens(true);
     style.setTextIndent(24, false);
-    auto paragraph = build("xy abcd\xC2\xAD" "efgh", {}, width + 24);
+    auto paragraph = build("xy abcd\xC2\xAD"
+                           "efgh",
+                           {},
+                           width + 24);
     auto lines = static_cast<ParagraphImpl&>(*paragraph).lines();
     ASSERT_GE(lines.size(), 2u);
     EXPECT_EQ(lines[0].trimmedText().end, 2u);
@@ -767,15 +787,21 @@ TEST_F(RubyLayoutTest, SoftHyphenIntrinsicWidthsPreserveFirstLineIndent) {
     style.setSoftHyphenString(SkString("-"));
     style.setTextIndent(24, false);
 
-    for (bool ellipsized : {false, true}) {
+    for (bool ellipsized: {false, true}) {
         if (ellipsized) {
             style.setMaxLines(2);
             style.setEllipsis(SkString("..."));
         }
-        for (float width : {1000.0f, 180.0f, 30.0f}) {
+        for (float width: {1000.0f, 180.0f, 30.0f}) {
             SCOPED_TRACE(::testing::Message() << "width=" << width << ", ellipsized=" << ellipsized);
-            auto firstWord = build("longword\xC2\xAD" "x y", {}, width);
-            auto laterWord = build("x y longword\xC2\xAD" "x", {}, width);
+            auto firstWord = build("longword\xC2\xAD"
+                                   "x y",
+                                   {},
+                                   width);
+            auto laterWord = build("x y longword\xC2\xAD"
+                                   "x",
+                                   {},
+                                   width);
             EXPECT_NEAR(firstWord->getMinIntrinsicWidth(), wordWidth + hyphenWidth + 24, 0.01f);
             EXPECT_NEAR(laterWord->getMinIntrinsicWidth(), wordWidth + hyphenWidth, 0.01f);
         }
@@ -785,26 +811,27 @@ TEST_F(RubyLayoutTest, SoftHyphenIntrinsicWidthsPreserveFirstLineIndent) {
 TEST_F(RubyLayoutTest, SoftHyphenSelectionAndHitTestingUseOriginalSourceRange) {
     const auto width = build("inter-")->getMaxIntrinsicWidth() + 0.5f;
     style.setRenderSoftHyphens(true);
-    for (auto direction : {TextDirection::kLtr, TextDirection::kRtl}) {
+    for (auto direction: {TextDirection::kLtr, TextDirection::kRtl}) {
         style.setTextDirection(direction);
-        auto paragraph = build("inter\xC2\xAD" "national", {}, width);
+        auto paragraph = build("inter\xC2\xAD"
+                               "national",
+                               {},
+                               width);
         auto lines = static_cast<ParagraphImpl&>(*paragraph).lines();
         ASSERT_GE(lines.size(), 2u);
         ASSERT_NE(lines[0].hyphen(), nullptr);
-        const auto rects = paragraph->getRectsForRange(5, 6, RectHeightStyle::kTight,
-                                                      RectWidthStyle::kTight);
+        const auto rects = paragraph->getRectsForRange(5, 6, RectHeightStyle::kTight, RectWidthStyle::kTight);
         ASSERT_EQ(rects.size(), 1u);
         EXPECT_NEAR(rects[0].rect.width(), lines[0].hyphen()->advance().fX, 0.01f);
-        const auto position = paragraph->getGlyphPositionAtCoordinate(
-                rects[0].rect.centerX(), rects[0].rect.centerY());
+        const auto position = paragraph->getGlyphPositionAtCoordinate(rects[0].rect.centerX(), rects[0].rect.centerY());
         EXPECT_GE(position.position, 5);
         EXPECT_LE(position.position, 6);
     }
 }
 
 TEST_F(RubyLayoutTest, LineHeightDoesNotChangeRubyDistanceOrSize) {
-    for (auto position : {RubyPosition::Above, RubyPosition::Below}) {
-        for (bool halfLeading : {false, true}) {
+    for (auto position: {RubyPosition::Above, RubyPosition::Below}) {
+        for (bool halfLeading: {false, true}) {
             RubyStyle rubyStyle;
             rubyStyle.position = position;
             rubyStyle.gap = 4;
@@ -816,10 +843,9 @@ TEST_F(RubyLayoutTest, LineHeightDoesNotChangeRubyDistanceOrSize) {
             const auto base = ink(*control, false);
             const auto annotation = ink(*control, true);
             const auto distance = annotation.top() - base.top();
-            for (float height : {1.f, 1.5f, 2.f, 3.f}) {
-                SCOPED_TRACE(::testing::Message() << "height=" << height
-                             << ", halfLeading=" << halfLeading
-                             << ", below=" << (position == RubyPosition::Below));
+            for (float height: {1.f, 1.5f, 2.f, 3.f}) {
+                SCOPED_TRACE(::testing::Message() << "height=" << height << ", halfLeading=" << halfLeading
+                                                  << ", below=" << (position == RubyPosition::Below));
                 textStyle.setHeightOverride(true);
                 textStyle.setHeight(height);
                 style.setTextStyle(textStyle);
@@ -837,7 +863,7 @@ TEST_F(RubyLayoutTest, LineHeightDoesNotChangeRubyDistanceOrSize) {
 }
 
 TEST_F(RubyLayoutTest, HeightOverrideAppliesBaselineShiftOnce) {
-    for (bool halfLeading : {false, true}) {
+    for (bool halfLeading: {false, true}) {
         auto textStyle = style.getTextStyle();
         textStyle.setHeightOverride(true);
         textStyle.setHeight(2);
@@ -856,8 +882,8 @@ TEST_F(RubyLayoutTest, HeightOverrideAppliesBaselineShiftOnce) {
 }
 
 TEST_F(RubyLayoutTest, CachedHalfLeadingMatchesFreshLayoutForBaseAndRuby) {
-    for (const auto& annotations : {std::vector<RubyAnnotation>{},
-                                    std::vector<RubyAnnotation>{{{0, 4}, "annotation"}}}) {
+    for (const auto& annotations:
+         {std::vector<RubyAnnotation>{}, std::vector<RubyAnnotation>{{{0, 4}, "annotation"}}}) {
         auto textStyle = style.getTextStyle();
         textStyle.setHeightOverride(true);
         textStyle.setHeight(2);
@@ -890,4 +916,105 @@ TEST_F(RubyLayoutTest, CacheRestoresMissingGlyphAndResolvedFontDiagnostics) {
               static_cast<ParagraphImpl&>(*shaped).resolvedFonts().size());
 }
 
+TEST_F(RubyLayoutTest, DualSideRubyPositionsAboveAndBelowWithoutDoublePaddingBase) {
+    RubyStyle aboveStyle;
+    aboveStyle.position = RubyPosition::Above;
+    RubyStyle belowStyle;
+    belowStyle.position = RubyPosition::Below;
+
+    auto onlyAbove = build("漢字", {{{0, 6}, "かんじよみ", aboveStyle}});
+    auto onlyBelow = build("漢字", {{{0, 6}, "KANJI", belowStyle}});
+    auto dual = build("漢字", {{{0, 6}, "かんじよみ", aboveStyle}, {{0, 6}, "KANJI", belowStyle}});
+
+    EXPECT_GT(dual->getHeight(), onlyAbove->getHeight());
+    EXPECT_GT(dual->getHeight(), onlyBelow->getHeight());
+    EXPECT_NEAR(dual->getMaxIntrinsicWidth(),
+                std::max(onlyAbove->getMaxIntrinsicWidth(), onlyBelow->getMaxIntrinsicWidth()),
+                0.5f);
+
+    const auto baseBox = ink(*dual, false);
+    SkRect aboveInk = SkRect::MakeEmpty();
+    SkRect belowInk = SkRect::MakeEmpty();
+    dual->visit([&](int, const Paragraph::VisitorInfo* info) {
+        if (!info || !(info->flags & Paragraph::kRubyAnnotation_VisitorFlag)) {
+            return;
+        }
+        for (int i = 0; i < info->count; ++i) {
+            SkRect gb = info->font.getBounds(info->glyphs[i], nullptr);
+            gb.offset(info->origin + info->positions[i]);
+            if (gb.centerY() < baseBox.centerY()) {
+                aboveInk.join(gb);
+            } else {
+                belowInk.join(gb);
+            }
+        }
+    });
+    EXPECT_FALSE(aboveInk.isEmpty());
+    EXPECT_FALSE(belowInk.isEmpty());
+    EXPECT_LE(aboveInk.bottom(), baseBox.top() + 0.5f);
+    EXPECT_GE(belowInk.top(), baseBox.bottom() - 0.5f);
 }
+
+TEST_F(RubyLayoutTest, RichStyledRubyRunsApplyColorWeightAndSlant) {
+    std::vector<RubyTextRun> runs(2);
+    runs[0].text = "かん";
+    runs[0].hasColor = true;
+    runs[0].color = SK_ColorRED;
+    runs[0].fontWeight = 700;
+    runs[1].text = "じ";
+    runs[1].hasColor = true;
+    runs[1].color = SK_ColorBLUE;
+    runs[1].fontSlant = static_cast<int>(SkFontStyle::kItalic_Slant);
+
+    RubyAnnotation ann({0, 6}, runs);
+    auto paragraph = build("漢字", {ann});
+    EXPECT_EQ(paragraph->unresolvedGlyphs(), 0);
+
+    SkBitmap bitmap;
+    bitmap.allocN32Pixels(240, 120);
+    bitmap.eraseColor(SK_ColorWHITE);
+    SkCanvas canvas(bitmap);
+    paragraph->paint(&canvas, 16, 16);
+
+    bool sawRed = false;
+    bool sawBlue = false;
+    for (int y = 0; y < bitmap.height(); ++y) {
+        for (int x = 0; x < bitmap.width(); ++x) {
+            const SkColor c = bitmap.getColor(x, y);
+            const int r = static_cast<int>(SkColorGetR(c));
+            const int g = static_cast<int>(SkColorGetG(c));
+            const int b = static_cast<int>(SkColorGetB(c));
+            if (r > b + 60 && r > g + 60) {
+                sawRed = true;
+            }
+            if (b > r + 60 && b > g + 60) {
+                sawBlue = true;
+            }
+        }
+    }
+    EXPECT_TRUE(sawRed);
+    EXPECT_TRUE(sawBlue);
+}
+
+TEST_F(RubyLayoutTest, OverhangAllowClampsBetweenAdjacentRubySpansAndTallNeighbors) {
+    RubyStyle allowStyle;
+    allowStyle.overhang = RubyOverhang::Allow;
+
+    // Two adjacent Overhang::Allow spans must not collide
+    auto adjacent = build("漢語", {{{0, 3}, "かんじよみかた", allowStyle}, {{3, 6}, "ごいよみかた", allowStyle}});
+    const auto r0 = ink(*adjacent, true, {0, 3});
+    const auto r1 = ink(*adjacent, true, {3, 6});
+    ASSERT_FALSE(r0.isEmpty());
+    ASSERT_FALSE(r1.isEmpty());
+    EXPECT_LE(r0.right(), r1.left() + 0.5f);
+
+    // Tall neighbor (40px vs 32px base via split=3) clamps right overhang of [0, 3)
+    auto tallRight = build("漢字", {{{0, 3}, "かんじよみかた", allowStyle}}, 1000, 3);
+    const auto rubyBox = ink(*tallRight, true, {0, 3});
+    const auto tallBaseBox = ink(*tallRight, false, {3, 6});
+    ASSERT_FALSE(rubyBox.isEmpty());
+    ASSERT_FALSE(tallBaseBox.isEmpty());
+    EXPECT_LE(rubyBox.right(), tallBaseBox.left() + 1.0f);
+}
+
+} // namespace

@@ -72,6 +72,9 @@ namespace Milestro.Skia
             public float VisualOffsetY;
             public int ResourceOwnership;
             public float ContentScale;
+            public float RevealedGraphemes;
+            public float FadeGraphemes;
+            public float FadeOffsetY;
         }
 
         [StructLayout(LayoutKind.Sequential)]
@@ -312,6 +315,11 @@ namespace Milestro.Skia
                 command->ClipHeight = 0f;
                 command->VisualOffsetX = 0f;
                 command->VisualOffsetY = 0f;
+                command->ResourceOwnership = 0;
+                command->ContentScale = 1f;
+                command->RevealedGraphemes = -1f;
+                command->FadeGraphemes = 0f;
+                command->FadeOffsetY = 0f;
 
                 var submission = (RenderSubmissionPayload*)SubmissionPtr;
                 submission->AbiVersion = RenderPayloadAbiVersion;
@@ -1195,7 +1203,15 @@ namespace Milestro.Skia
                         ResourceOwnership = (int)ownership,
                         ContentScale = command.ContentScale <= 0f || !float.IsFinite(command.ContentScale)
                             ? 1f
-                            : command.ContentScale
+                            : command.ContentScale,
+                        RevealedGraphemes = command.Kind == UnitySkiaRenderCommandList.CommandKind.Paragraph &&
+                                            float.IsFinite(command.RevealedGraphemes)
+                            ? command.RevealedGraphemes
+                            : -1f,
+                        FadeGraphemes = float.IsFinite(command.FadeGraphemes) && command.FadeGraphemes > 0f
+                            ? command.FadeGraphemes
+                            : 0f,
+                        FadeOffsetY = float.IsFinite(command.FadeOffsetY) ? command.FadeOffsetY : 0f
                     };
                     Marshal.StructureToPtr(payload, IntPtr.Add(commandsPtr, i * commandSize), false);
                     if (keepAlive != null)

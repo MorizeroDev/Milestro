@@ -9,8 +9,8 @@ both manuals. Select **Milestro Rich Text** (`milestro_rich_text`) to render the
 | File / 文件 | Writing mode / 书写模式 |
 | --- | --- |
 | [Horizontal / 横排](horizontal-example.xml) | `HorizontalTb` |
-| [Japanese vertical / 日文竖排](vertical-rl-ja-example.xml) | `VerticalRl` |
-| [Traditional Chinese vertical / 繁体中文竖排](vertical-rl-zh-Hant-example.xml) | `VerticalRl` |
+| [Japanese vertical / 日文竖排](vertical-rl-ja-example.xml) | `VerticalRl` / `VerticalLr` |
+| [Traditional Chinese vertical / 繁体中文竖排](vertical-rl-zh-Hant-example.xml) | `VerticalRl` / `VerticalLr` |
 
 For setup, demonstrated markup, geometry queries, and rendering notes, see:
 

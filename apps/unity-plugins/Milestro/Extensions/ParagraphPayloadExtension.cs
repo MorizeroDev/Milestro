@@ -40,6 +40,17 @@ namespace Milestro.Extensions
             ret.ApplyRoundingHack = baseParaStyle.ApplyRoundingHack;
             ret.RenderSoftHyphens = t.RenderSoftHyphens ?? baseParaStyle.RenderSoftHyphens;
             ret.TextAutospace = t.TextAutospace ?? baseParaStyle.TextAutospace;
+            ret.TextBoxTrim = t.TextBoxTrim ?? baseParaStyle.TextBoxTrim;
+            baseParaStyle.GetTextBoxEdge(out var baseOverEdge, out var baseUnderEdge);
+            ret.SetTextBoxEdge(t.TextOverEdge ?? baseOverEdge, t.TextUnderEdge ?? baseUnderEdge);
+            ret.LeadingDistribution = t.LeadingDistribution ?? baseParaStyle.LeadingDistribution;
+            ret.EllipsisPosition = t.EllipsisPosition ?? baseParaStyle.EllipsisPosition;
+            ret.EllipsisMiddleRatio = NormalizeEllipsisMiddleRatio(
+                t.EllipsisMiddleRatio ?? baseParaStyle.EllipsisMiddleRatio);
+            ret.WordBreak = t.WordBreak ?? baseParaStyle.WordBreak;
+            ret.LineBreakStrictness = t.LineBreakStrictness ?? baseParaStyle.LineBreakStrictness;
+            ret.TextWrapMode = t.TextWrapMode ?? baseParaStyle.TextWrapMode;
+            ret.HangingPunctuation = t.HangingPunctuation ?? baseParaStyle.HangingPunctuation;
             CopyStrutStyle(ret, baseParaStyle);
             if (!baseParaStyle.IsHintingOn)
             {
@@ -89,6 +100,24 @@ namespace Milestro.Extensions
                                     baseParaStyle.RenderSoftHyphens;
             ret.TextAutospace = blockStyle.TextAutospace ?? payloadDefault.TextAutospace ??
                                 baseParaStyle.TextAutospace;
+            ret.TextBoxTrim = blockStyle.TextBoxTrim ?? payloadDefault.TextBoxTrim ?? baseParaStyle.TextBoxTrim;
+            baseParaStyle.GetTextBoxEdge(out var baseOverEdge, out var baseUnderEdge);
+            ret.SetTextBoxEdge(
+                blockStyle.TextOverEdge ?? payloadDefault.TextOverEdge ?? baseOverEdge,
+                blockStyle.TextUnderEdge ?? payloadDefault.TextUnderEdge ?? baseUnderEdge);
+            ret.LeadingDistribution = blockStyle.LeadingDistribution ?? payloadDefault.LeadingDistribution ??
+                                      baseParaStyle.LeadingDistribution;
+            ret.EllipsisPosition = blockStyle.EllipsisPosition ?? payloadDefault.EllipsisPosition ??
+                                   baseParaStyle.EllipsisPosition;
+            ret.EllipsisMiddleRatio = NormalizeEllipsisMiddleRatio(
+                blockStyle.EllipsisMiddleRatio ?? payloadDefault.EllipsisMiddleRatio ??
+                baseParaStyle.EllipsisMiddleRatio);
+            ret.WordBreak = blockStyle.WordBreak ?? payloadDefault.WordBreak ?? baseParaStyle.WordBreak;
+            ret.LineBreakStrictness = blockStyle.LineBreakStrictness ?? payloadDefault.LineBreakStrictness ??
+                                      baseParaStyle.LineBreakStrictness;
+            ret.TextWrapMode = blockStyle.TextWrapMode ?? payloadDefault.TextWrapMode ?? baseParaStyle.TextWrapMode;
+            ret.HangingPunctuation = blockStyle.HangingPunctuation ?? payloadDefault.HangingPunctuation ??
+                                     baseParaStyle.HangingPunctuation;
             CopyStrutStyle(ret, baseParaStyle);
             if (!baseParaStyle.IsHintingOn)
             {
@@ -96,6 +125,21 @@ namespace Milestro.Extensions
             }
 
             return ret;
+        }
+
+        private static float NormalizeEllipsisMiddleRatio(float value)
+        {
+            if (float.IsNaN(value))
+            {
+                return 0.5f;
+            }
+
+            if (value < 0f)
+            {
+                return 0f;
+            }
+
+            return value > 1f ? 1f : value;
         }
 
         private static void CopyStrutStyle(ParagraphStyle target, ParagraphStyle source)
@@ -267,8 +311,7 @@ namespace Milestro.Extensions
                 if (blockIndex > 0)
                 {
                     // Legacy single-paragraph consumers get a plain line break between blocks.
-                    using var breakStyle = baseTextStyle;
-                    builder.PushStyle(breakStyle);
+                    builder.PushStyle(baseTextStyle);
                     builder.AddText("\n");
                     builder.Pop();
                 }
@@ -290,10 +333,10 @@ namespace Milestro.Extensions
                     }
                 }
 
-                builder.AddRubyUtf16(annotation.StartUtf16 + separatorShift,
+                AddRubyAnnotation(builder,
+                    annotation.StartUtf16 + separatorShift,
                     annotation.EndUtf16 + separatorShift,
-                    annotation.Text,
-                    annotation.Style);
+                    annotation);
             }
 
             foreach (var annotation in payload.TateChuYokoAnnotations)
@@ -372,10 +415,10 @@ namespace Milestro.Extensions
                         continue;
                     }
 
-                    builder.AddRubyUtf16(annotation.StartUtf16 - block.StartUtf16,
+                    AddRubyAnnotation(builder,
+                        annotation.StartUtf16 - block.StartUtf16,
                         annotation.EndUtf16 - block.StartUtf16,
-                        annotation.Text,
-                        annotation.Style);
+                        annotation);
                 }
 
                 foreach (var annotation in payload.TateChuYokoAnnotations)
@@ -471,6 +514,40 @@ namespace Milestro.Extensions
                     throw new InvalidOperationException("Invalid placeholder source position");
                 AppendPlaceholder();
             }
+        }
+
+        private static void AddRubyAnnotation(ParagraphBuilder builder,
+            int startUtf16,
+            int endUtf16,
+            RubyAnnotation annotation)
+        {
+            if (HasStyledRubyRuns(annotation.Runs))
+            {
+                builder.AddRubyWithRunsUtf16(startUtf16, endUtf16, annotation.Runs, annotation.Style);
+            }
+            else
+            {
+                builder.AddRubyUtf16(startUtf16, endUtf16, annotation.Text, annotation.Style);
+            }
+        }
+
+        private static bool HasStyledRubyRuns(IReadOnlyList<RubyTextRun>? runs)
+        {
+            if (runs == null || runs.Count == 0)
+            {
+                return false;
+            }
+
+            for (var index = 0; index < runs.Count; ++index)
+            {
+                var run = runs[index];
+                if (run.Color.HasValue || run.FontWeight.HasValue || run.FontSlant.HasValue)
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
     }
 }

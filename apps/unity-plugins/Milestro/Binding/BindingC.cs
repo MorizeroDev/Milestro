@@ -1018,6 +1018,39 @@ float y);
 
 
 
+        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutParagraphGetGraphemeCount")]
+        internal static extern unsafe long SkiaTextlayoutParagraphGetGraphemeCount(IntPtr p,
+out ulong count);
+
+
+
+        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutParagraphGetGraphemeUtf16Range")]
+        internal static extern unsafe long SkiaTextlayoutParagraphGetGraphemeUtf16Range(IntPtr p,
+ulong graphemeIndex,
+out ulong startUtf16,
+out ulong endUtf16,
+out int found);
+
+
+
+        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutParagraphGetGraphemeIndexAtUtf16")]
+        internal static extern unsafe long SkiaTextlayoutParagraphGetGraphemeIndexAtUtf16(IntPtr p,
+ulong utf16Offset,
+out ulong graphemeIndex);
+
+
+
+        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutParagraphPaintRevealed")]
+        internal static extern unsafe long SkiaTextlayoutParagraphPaintRevealed(IntPtr p,
+IntPtr canvas,
+float x,
+float y,
+float revealedGraphemes,
+float fadeGraphemes,
+float fadeOffsetY);
+
+
+
         [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutParagraphSplitGlyph")]
         internal static extern unsafe long SkiaTextlayoutParagraphSplitGlyph(IntPtr p,
 IntPtr context,
@@ -1647,6 +1680,27 @@ int overflow);
 
 
 
+        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutParagraphBuilderAddRubyWithRuns")]
+        internal static extern unsafe long SkiaTextlayoutParagraphBuilderAddRubyWithRuns(IntPtr b,
+ulong startUtf8,
+ulong endUtf8,
+void** runTexts,
+ulong* runLengths,
+int* hasColors,
+uint* colorsArgb,
+int* fontWeights,
+int* fontSlants,
+uint runCount,
+IntPtr rubyTextStyle,
+float fontSizeMultiplier,
+float gap,
+int position,
+int alignment,
+int overhang,
+int overflow);
+
+
+
         [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutParagraphStyleCreate")]
         internal static extern unsafe long SkiaTextlayoutParagraphStyleCreate(out IntPtr ret);
 
@@ -1851,6 +1905,116 @@ out int v);
 
         [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutParagraphStyleSetTextAutospace")]
         internal static extern unsafe long SkiaTextlayoutParagraphStyleSetTextAutospace(IntPtr s,
+int v);
+
+
+
+        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutParagraphStyleGetEllipsisPosition")]
+        internal static extern unsafe long SkiaTextlayoutParagraphStyleGetEllipsisPosition(IntPtr s,
+out int v);
+
+
+
+        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutParagraphStyleSetEllipsisPosition")]
+        internal static extern unsafe long SkiaTextlayoutParagraphStyleSetEllipsisPosition(IntPtr s,
+int v);
+
+
+
+        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutParagraphStyleGetEllipsisMiddleRatio")]
+        internal static extern unsafe long SkiaTextlayoutParagraphStyleGetEllipsisMiddleRatio(IntPtr s,
+out float v);
+
+
+
+        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutParagraphStyleSetEllipsisMiddleRatio")]
+        internal static extern unsafe long SkiaTextlayoutParagraphStyleSetEllipsisMiddleRatio(IntPtr s,
+float v);
+
+
+
+        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutParagraphStyleGetLeadingDistribution")]
+        internal static extern unsafe long SkiaTextlayoutParagraphStyleGetLeadingDistribution(IntPtr s,
+out int v);
+
+
+
+        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutParagraphStyleSetLeadingDistribution")]
+        internal static extern unsafe long SkiaTextlayoutParagraphStyleSetLeadingDistribution(IntPtr s,
+int v);
+
+
+
+        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutParagraphStyleGetTextBoxTrim")]
+        internal static extern unsafe long SkiaTextlayoutParagraphStyleGetTextBoxTrim(IntPtr s,
+out int v);
+
+
+
+        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutParagraphStyleSetTextBoxTrim")]
+        internal static extern unsafe long SkiaTextlayoutParagraphStyleSetTextBoxTrim(IntPtr s,
+int v);
+
+
+
+        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutParagraphStyleGetTextBoxEdge")]
+        internal static extern unsafe long SkiaTextlayoutParagraphStyleGetTextBoxEdge(IntPtr s,
+out int overEdge,
+out int underEdge);
+
+
+
+        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutParagraphStyleSetTextBoxEdge")]
+        internal static extern unsafe long SkiaTextlayoutParagraphStyleSetTextBoxEdge(IntPtr s,
+int overEdge,
+int underEdge);
+
+
+
+        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutParagraphStyleGetWordBreak")]
+        internal static extern unsafe long SkiaTextlayoutParagraphStyleGetWordBreak(IntPtr s,
+out int v);
+
+
+
+        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutParagraphStyleSetWordBreak")]
+        internal static extern unsafe long SkiaTextlayoutParagraphStyleSetWordBreak(IntPtr s,
+int v);
+
+
+
+        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutParagraphStyleGetLineBreakStrictness")]
+        internal static extern unsafe long SkiaTextlayoutParagraphStyleGetLineBreakStrictness(IntPtr s,
+out int v);
+
+
+
+        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutParagraphStyleSetLineBreakStrictness")]
+        internal static extern unsafe long SkiaTextlayoutParagraphStyleSetLineBreakStrictness(IntPtr s,
+int v);
+
+
+
+        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutParagraphStyleGetTextWrapMode")]
+        internal static extern unsafe long SkiaTextlayoutParagraphStyleGetTextWrapMode(IntPtr s,
+out int v);
+
+
+
+        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutParagraphStyleSetTextWrapMode")]
+        internal static extern unsafe long SkiaTextlayoutParagraphStyleSetTextWrapMode(IntPtr s,
+int v);
+
+
+
+        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutParagraphStyleGetHangingPunctuation")]
+        internal static extern unsafe long SkiaTextlayoutParagraphStyleGetHangingPunctuation(IntPtr s,
+out int v);
+
+
+
+        [DllImport(dllName, EntryPoint = EntryPointPrefix + "MilestroSkiaTextlayoutParagraphStyleSetHangingPunctuation")]
+        internal static extern unsafe long SkiaTextlayoutParagraphStyleSetHangingPunctuation(IntPtr s,
 int v);
 
 

@@ -216,18 +216,16 @@ namespace Milestro.Tests
             var preparation = TextBlockVerticalLayoutSupport.PrepareRenderConfiguration(settings);
             using var target = new TextBlockRenderTarget();
 
-            Assert.That(sizing.MinWidth, Is.EqualTo(-1f));
-            Assert.That(sizing.PreferredWidth, Is.EqualTo(-1f));
-            Assert.That(sizing.PreferredHeight, Is.EqualTo(-1f));
-            Assert.That(layout.minWidth, Is.EqualTo(-1f));
-            Assert.That(layout.preferredWidth, Is.EqualTo(-1f));
-            Assert.That(layout.preferredHeight, Is.EqualTo(-1f));
-            Assert.That(preparation.Diagnostic, Is.Not.Null);
-            Assert.That(preparation.Diagnostic!.Message, Does.Contain("heightMode=Auto"));
-            Assert.That(preparation.Settings.Sizing.HasValue, Is.False);
+            Assert.That(sizing.MinWidth, Is.GreaterThan(0f));
+            Assert.That(sizing.PreferredWidth, Is.GreaterThan(0f));
+            Assert.That(sizing.PreferredHeight, Is.GreaterThan(0f));
+            Assert.That(layout.minWidth, Is.EqualTo(sizing.MinWidth).Within(0.01f));
+            Assert.That(layout.preferredWidth, Is.EqualTo(sizing.PreferredWidth).Within(0.01f));
+            Assert.That(layout.preferredHeight, Is.EqualTo(sizing.PreferredHeight).Within(0.01f));
+            Assert.That(preparation.Diagnostic, Is.Null);
+            Assert.That(preparation.Settings.Sizing.HasValue, Is.True);
             Assert.That(producer.flowMode, Is.False);
             Assert.That(producer.CurrentViewport(new Vector2Int(300, 200)).SliceOutput, Is.False);
-            LogAssert.Expect(LogType.Exception, new Regex("heightMode=Auto"));
             Assert.That(target.Rebuild(TextBlockRenderViewport.Invisible(new Vector2Int(300, 200),
                 default), ColorSpace.Gamma, settings, true, null), Is.True);
 

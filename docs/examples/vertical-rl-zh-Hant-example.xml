@@ -1,6 +1,6 @@
 <font size="32"><span lang="zh-Hant">
     <p style="margin-top: 0; margin-bottom: 6px"><font color="#7dd3fc" size="56" weight="700">Milestro 直排展示</font></p>
-    <p style="margin-top: 0; margin-bottom: 18px"><font color="#94a3b8">繁體中文版。文字由上而下，欄由右向左排列。請將元件書寫模式設為 VerticalRl、字級設為３２，並停用自動字級。</font></p>
+    <p style="margin-top: 0; margin-bottom: 18px"><font color="#94a3b8">繁體中文版。文字由上而下，欄由右向左排列（改為 VerticalLr 則由左向右排列）。請將元件書寫模式設為 VerticalRl（或 VerticalLr）、字級設為３２，並停用自動字級。</font></p>
 
     <p style="margin-right: 64px; margin-left: 6px"><font color="#94a3b8" weight="600">01 · 文字強調與裝飾</font></p>
     <p style="margin-bottom: 12px"><b>粗體</b>・<strong>加強強調</strong>・<i>斜體</i>・<em>斜體強調</em>・<u>底線</u>・<s>刪除線</s>・<del>刪除標記</del></p>
@@ -56,6 +56,7 @@
     <p style="text-orientation: upright; margin-bottom: 12px">直立。ABC123 逐字直立排列。<span style="text-orientation: mixed">子層混合朝向 ABC123</span>。回到父層後，XYZ 恢復直立。</p>
     <p style="text-orientation: sideways; margin-bottom: 12px">側轉。漢字與 ABC123 都順時針旋轉。<span style="text-orientation: upright">子層保持直立</span>。此處恢復側轉。</p>
     <p style="margin-bottom: 12px">縱中橫日期：<span style="text-combine-upright: all">2026</span>年<span style="text-combine-upright: all">11</span>月<span style="text-combine-upright: all">01</span>日・第<span style="text-combine-upright: all">12</span>回。未標記的數字：2026。</p>
+    <p style="margin-bottom: 12px">自動數字縱中橫（digits）：<span style="text-combine-upright: digits">民國99年12月09日（2026年為四位數故保持直立）</span>・最多四位數自動合併：<span style="text-combine-upright: digits 4">2026年12月09日</span></p>
     <p style="margin-bottom: 12px">壓縮字寬：<span style="text-combine-upright: all; --milestro-text-combine-upright-sizing: squeeze">2026</span>・擴大欄寬：<span style="text-combine-upright: all; --milestro-text-combine-upright-sizing: grow">Milestro</span>。兩者在垂直方向都佔一個 em；擴大模式保留自然字寬。</p>
     <p style="margin-bottom: 12px"><span style="text-combine-upright: all">12<span style="text-combine-upright: none">不合併</span>34</span>・<a href="milestro://action/date" id="vertical-date-link"><font color="#38bdf8"><u>連結內的縱中橫：<span style="text-combine-upright: all">11</span>月</u></font></a></p>
     <p style="margin-bottom: 12px">同一縱中橫群組須使用一致樣式，不能包含換行、圖片佔位框或注音底文。側轉範圍內不啟用縱中橫。直排不支援由右至左的本文方向及實體左右對齊。</p>
@@ -72,7 +73,7 @@
     <p style="margin-top: 1em; margin-bottom: 0.5em">上方一個 em、下方半個 em。基準為元件字級３２，而非外層字型標籤。</p>
     <p style="margin-top: 1%; margin-bottom: 1%">上下各百分之一，以可用的內容高度為基準。</p>
     <p style="margin-top: 0; margin-bottom: 16px">段落甲。下邊距１６；上下邊距會縮短該段落每欄的可用高度。</p>
-    <p style="margin-top: 32px; margin-bottom: 16px">段落乙。上邊距３２；直排時相鄰段落的邊距不會折疊。段落之間的水平間距由 paragraphSpacing 設定。</p>
+    <p style="margin-top: 32px; margin-bottom: 16px">段落乙。上邊距３２；上下邊距為各欄垂直內縮，段落之間的水平間距則由左右邊距折疊值與 paragraphSpacing 共同決定。</p>
 
     <p style="margin-right: 64px; margin-left: 6px"><font color="#94a3b8" weight="600">13 · 字偶間距</font></p>
     <p style="margin-bottom: 12px"><span style="font-kerning: normal">啟用: AVATAR To Wa Yo</span>・<span style="font-kerning: none">停用: AVATAR To Wa Yo</span>・<span style="font-kerning: auto">自動: AVATAR To Wa Yo</span></p>
@@ -96,7 +97,7 @@
 
     <p style="margin-right: 64px; margin-left: 6px"><font color="#94a3b8" weight="600">16 · 讀音註記與配置</font></p>
     <p style="margin-bottom: 12px">預設讀音：<ruby>漢字<rt>ㄏㄢˋ ㄗˋ</rt></ruby>。註記大小為底文的一半，間距為２，位於欄的右側；採均勻外側留白、允許外伸，並保留底文寬度。</p>
-    <p style="margin-bottom: 12px">位置：<ruby style="ruby-position: over">臺北<rt>ㄊㄞˊ ㄅㄟˇ</rt></ruby>。直排時置於右側；指定下方時也會回退至右側。</p>
+    <p style="margin-bottom: 12px">位置（右側與左側）：<ruby style="ruby-position: over">臺北<rt>ㄊㄞˊ ㄅㄟˇ</rt></ruby>（over＝欄右側）・<ruby style="ruby-position: under">臺南<rt>ㄊㄞˊ ㄋㄢˊ</rt></ruby>（under＝欄左側）</p>
     <p style="margin-bottom: 12px">起點對齊與置中：<ruby style="ruby-align: start">文字排版<rt>排版</rt></ruby>・<ruby style="ruby-align: center">文字排版<rt>排版</rt></ruby></p>
     <p style="margin-bottom: 12px">均勻外側留白與僅分配字間：<ruby style="ruby-align: space-around">文字排版<rt>排版</rt></ruby>・<ruby style="ruby-align: space-between">文字排版<rt>排版</rt></ruby></p>
     <p style="margin-bottom: 12px">不允許外伸：前<ruby style="ruby-overhang: none">字<rt>較長的讀音註記</rt></ruby>後・自動：前<ruby style="ruby-overhang: auto">字<rt>較長的讀音註記</rt></ruby>後</p>
@@ -104,7 +105,7 @@
     <p style="margin-bottom: 12px">大小：二分之一與四分之三。<ruby style="--milestro-ruby-size: 0.5">漢字<rt>ㄏㄢˋ ㄗˋ</rt></ruby>・<ruby style="--milestro-ruby-size: 0.75">漢字<rt>ㄏㄢˋ ㄗˋ</rt></ruby></p>
     <p style="margin-bottom: 12px">間距：零與８。<ruby style="--milestro-ruby-gap: 0">漢字<rt>ㄏㄢˋ ㄗˋ</rt></ruby>・<ruby style="--milestro-ruby-gap: 8">漢字<rt>ㄏㄢˋ ㄗˋ</rt></ruby></p>
     <p style="margin-bottom: 12px">後備括號：<ruby>漢字<rp>（</rp><rt>ㄏㄢˋ ㄗˋ</rt><rp>）</rp></ruby>。括號內容不會顯示。</p>
-    <p style="margin-bottom: 12px">底文樣式：<ruby><font color="#f59e0b"><b>漢字</b></font><rt>ㄏㄢˋ ㄗˋ</rt></ruby>・相鄰註記：<ruby>臺<rt>ㄊㄞˊ</rt></ruby><ruby>北<rt>ㄅㄟˇ</rt></ruby></p>
+    <p style="margin-bottom: 12px">底文與註記樣式：<ruby><font color="#f59e0b"><b>漢字</b></font><rt><font color="#38bdf8"><b>ㄏㄢˋ</b></font> <font color="#fbbf24">ㄗˋ</font></rt></ruby>・雙側註記：<ruby>臺北<rt>ㄊㄞˊ ㄅㄟˇ</rt><rt><font color="#94a3b8">Taipei</font></rt></ruby>・相鄰註記：<ruby>臺<rt>ㄊㄞˊ</rt></ruby><ruby>北<rt>ㄅㄟˇ</rt></ruby></p>
     <p style="margin-bottom: 12px">組合設定：<ruby style="ruby-position: over; ruby-align: center; ruby-overhang: none; --milestro-ruby-overflow: inline; --milestro-ruby-size: 0.6; --milestro-ruby-gap: 4">文字排版<rt>排版</rt></ruby></p>
 
     <p style="margin-right: 64px; margin-left: 6px"><font color="#94a3b8" weight="600">17 · 特殊字元與巢狀組合</font></p>
@@ -114,8 +115,9 @@
     <p style="margin-right: 64px; margin-left: 6px"><font color="#94a3b8" weight="600">18 · 行內圖片與佔位框</font></p>
     <p style="margin-bottom: 12px">分數：［<placeholder width="24" height="24" key="coin-icon" />］１２００・狀態：［<placeholder width="32" height="32" key="status-icon" />］準備完成</p>
     <p style="margin-bottom: 12px">寬框：［<placeholder width="64" height="24" />］・高框：［<placeholder width="24" height="64" key="tall-icon" />］・<a href="milestro://action/reward" id="reward-link"><font color="#34d399"><u>獎勵［<placeholder width="32" height="32" key="reward-icon" />］領取</u></font></a></p>
-    <p style="margin-bottom: 12px">括號之間的空白為預期效果。placeholder 標籤只保留幾何區域，不繪製圖片。寬度與高度須為正數，識別鍵可省略。請透過 TextBlock.TryGetPlaceholderGeometrySnapshot 取得位置，再由應用程式繪製圖像。</p>
-    <p style="margin-bottom: 12px">SVG Data URI 劍形圖示：<img src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%3E%3Cpath%20d%3D%22M22%202L22%206L10%2018L6%2014L18%202Z%22%20fill%3D%22%23e2e8f0%22%2F%3E%3Cpath%20d%3D%22M19%205L8%2016%22%20stroke%3D%22%2394a3b8%22%20stroke-width%3D%221.5%22%2F%3E%3Cpath%20d%3D%22M4%2013L11%2020%22%20stroke%3D%22%23f59e0b%22%20stroke-width%3D%223%22%2F%3E%3Cpath%20d%3D%22M3%2020L7%2016%22%20stroke%3D%22%2378350f%22%20stroke-width%3D%224%22%2F%3E%3Ccircle%20cx%3D%222.5%22%20cy%3D%2221%22%20r%3D%222%22%20fill%3D%22%23fbbf24%22%2F%3E%3C%2Fsvg%3E" width="32" height="32"/>（32 × 32）</p>
+    <p style="margin-bottom: 12px">括號之間的空白為預期效果。placeholder 標籤保留幾何區域，可透過 TextBlockPrefabHost 自動池化綁定互動式 UI 預製物，或由 TextBlock.TryGetPlaceholderGeometrySnapshot 取得座標自行繪製。</p>
+    <p style="margin-bottom: 12px">動態按鍵提示（&lt;action/&gt;）：按<font color="#38bdf8"><b><action name="Interact" fallback="［Ａ］"/></b></font>調查・按<font color="#34d399"><b><action name="Confirm" fallback="［確認］"/></b></font>繼續（由 InputPromptService 動態解析圖示或替代文字）。</p>
+    <p style="margin-bottom: 12px">SVG Data URI 劍形圖示：<img src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%3E%3Cpath%20d%3D%22M22%202L22%206L10%2018L6%2014L18%202Z%22%20fill%3D%22%23e2e8f0%22%2F%3E%3Cpath%20d%3D%22M19%205L8%2016%22%20stroke%3D%22%2394a3b8%22%20stroke-width%3D%221.5%22%2F%3E%3Cpath%20d%3D%22M4%2013L11%2020%22%20stroke%3D%22%23f59e0b%22%20stroke-width%3D%223%22%2F%3E%3Cpath%20d%3D%22M3%2020L7%2016%22%20stroke%3D%22%2378350f%22%20stroke-width%3D%224%22%2F%3E%3Ccircle%20cx%3D%222.5%22%20cy%3D%2221%22%20r%3D%222%22%20fill%3D%22%23fbbf24%22%2F%3E%3C%2Fsvg%3E" width="32" height="32"/>（原色）・<img src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%3E%3Cpath%20d%3D%22M22%202L22%206L10%2018L6%2014L18%202Z%22%20fill%3D%22%23ffffff%22%2F%3E%3Cpath%20d%3D%22M4%2013L11%2020%22%20stroke%3D%22%23ffffff%22%20stroke-width%3D%223%22%2F%3E%3Cpath%20d%3D%22M3%2020L7%2016%22%20stroke%3D%22%23ffffff%22%20stroke-width%3D%224%22%2F%3E%3C%2Fsvg%3E" width="32" height="32" style="--milestro-sprite-tint: #38bdf8"/>（染色）</p>
     <p align="center" style="margin-top: 16px; margin-bottom: 16px"><img src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20160%2096%22%3E%3Crect%20width%3D%22160%22%20height%3D%2296%22%20rx%3D%2212%22%20fill%3D%22%230f172a%22%2F%3E%3Ccircle%20cx%3D%22120%22%20cy%3D%2227%22%20r%3D%2215%22%20fill%3D%22%23fbbf24%22%2F%3E%3Cpath%20d%3D%22M8%2088L52%2034L88%2078L108%2054L152%2088Z%22%20fill%3D%22%2338bdf8%22%2F%3E%3Cpath%20d%3D%22M8%2088L52%2034L67%2056L45%2062L30%2088Z%22%20fill%3D%22%2314b8a6%22%2F%3E%3C%2Fsvg%3E" width="160" height="96"/></p>
 
     <p style="margin-right: 64px; margin-left: 6px"><font color="#94a3b8" weight="600">19 · 範圍內換欄控制</font></p>
@@ -150,4 +152,15 @@
 
     <p style="margin-right: 64px; margin-left: 6px"><font color="#94a3b8" weight="600">26 · 可變字型軸</font></p>
     <p><span face="&quot;Source Han Sans VF&quot;, sans-serif" style="font-variation-settings: 'wght' 200">細字重二百</span>・<span face="&quot;Source Han Sans VF&quot;, sans-serif" style="font-variation-settings: 'wght' 500">適中五百</span>・<span face="&quot;Source Han Sans VF&quot;, sans-serif" style="font-variation-settings: 'wght' 900">極粗九百</span>・<span style="font-variation-settings: normal">重設軸值</span></p>
+
+    <p style="margin-right: 64px; margin-left: 6px"><font color="#94a3b8" weight="600">27 · 語意斷行（BudouX）、最佳換欄與標點懸掛</font></p>
+    <p style="word-break: auto-phrase; margin-bottom: 12px">語意斷行（word-break: auto-phrase）：春日的午後微風輕拂過安靜的書房窗邊，調整視窗高度時能盡量保持詞組完整，避免在詞彙中間生硬斷開。</p>
+    <p style="line-break: strict; margin-bottom: 12px">嚴格禁則（line-break: strict）：嚴格套用標點符號與小字假名的欄首避頭點規則。</p>
+    <p align="Center" style="text-wrap: balance; margin-bottom: 12px"><font color="#7dd3fc" weight="700">讓多欄標題每一欄長度視覺均衡的平衡排版</font></p>
+    <p style="text-wrap: pretty; hanging-punctuation: first allow-end; margin-bottom: 12px">「最佳換欄（pretty）搭配標點懸掛，能減少段落末欄只剩單字的孤字現象，並讓引號與句號對齊欄邊。」行內程式碼：<span style="text-transform: uppercase">大寫轉換中仍保留<code style="background-color: #1e293b">VerticalLr</code>原貌</span>。</p>
+
+    <p style="margin-right: 64px; margin-left: 6px"><font color="#94a3b8" weight="600">28 · 敘事演出時間軸與明確分頁</font></p>
+    <p style="margin-bottom: 12px">演出標籤：靜候片刻<wait time="0.35"/><event id="sfx" arg="bell"/>……<speed rate="1.5"/>加快語速，<speed rate="0.8"/>再緩緩收尾。<event id="chapter" arg="end"/>靜態排版不產生多餘空隙，搭配 TextBlockTypewriter 可驅動零重排逐字揭示。</p>
+    <page />
+    <p>分頁標籤（&lt;page /&gt;）後的段落：於 Overflow 模式下連續排列，切換為 Page 或 Linked 模式時則成為新頁面的首欄。</p>
 </span></font>

@@ -567,22 +567,34 @@ namespace Milestro.Tests.TextBlockVertical
                 !producer.TryGetLinkGeometrySnapshot(out var geometry, out _) || geometry.Paragraphs.Count != 1)
                 return false;
             var column = geometry.Paragraphs[0].LayoutMetrics.Columns[0];
-            var edge = geometry.PaintPosition.x +
+            var rightEdge = geometry.PaintPosition.x +
                 (column.PhysicalBaseline + producer.textStyle.size * 0.5f + 4f) * geometry.FitScale;
+            var leftEdge = geometry.PaintPosition.x +
+                (column.PhysicalBaseline - producer.textStyle.size * 0.5f - 4f) * geometry.FitScale;
             var size = Vector2Int.RoundToInt(textBlock.GetComponent<RectTransform>().rect.size);
+            var rightPixels = 0;
+            var leftPixels = 0;
             var pixels = ReadOutput(textBlock, size);
             try
             {
                 var data = pixels.GetPixels32();
                 for (var pixelY = 0; pixelY < size.y; ++pixelY)
-                    for (var pixelX = Mathf.Max(0, Mathf.CeilToInt(edge)); pixelX < size.x; ++pixelX)
-                        if (data[pixelY * size.x + pixelX].a > 16) ++annotationPixels;
+                {
+                    for (var pixelX = Mathf.Max(0, Mathf.CeilToInt(rightEdge)); pixelX < size.x; ++pixelX)
+                        if (data[pixelY * size.x + pixelX].a > 16) ++rightPixels;
+                    for (var pixelX = 0; pixelX < Mathf.Min(size.x, Mathf.FloorToInt(leftEdge)); ++pixelX)
+                        if (data[pixelY * size.x + pixelX].a > 16) ++leftPixels;
+                }
             }
             finally
             {
                 Destroy(pixels);
             }
-            var annotationPoint = new Vector2((edge + 3f * geometry.FitScale) / size.x,
+            annotationPixels = Mathf.Max(rightPixels, leftPixels);
+            var sampleX = rightPixels >= leftPixels
+                ? rightEdge + 3f * geometry.FitScale
+                : leftEdge - 3f * geometry.FitScale;
+            var annotationPoint = new Vector2(sampleX / size.x,
                 (geometry.PaintPosition.y + 30f * geometry.FitScale) / size.y);
             linkHit = producer.TryHitLink(annotationPoint, out var hit) && hit.Href == "ruby-link";
             return annotationPixels > 10 && linkHit && column.BlockThickness > producer.textStyle.size + 4f;
@@ -1058,8 +1070,8 @@ namespace Milestro.Tests.TextBlockVertical
             return producer.HasOutput &&
                    probeCase.textBlock.Texture != null &&
                    producer.isVerticalLayout &&
-                   probeCase.layout.preferredWidth == -1f &&
-                   probeCase.layout.preferredHeight == -1f &&
+                   probeCase.layout.preferredWidth > 0f &&
+                   probeCase.layout.preferredHeight > 0f &&
                    producer.lastLayoutError == null;
         }
 

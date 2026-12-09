@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
 using System.Text;
 using Milestro.Binding;
 using Paraparty.UnityNative.Base;
@@ -114,6 +116,115 @@ namespace Milestro.Skia.TextLayout
         {
             Utf16RangeToUtf8(_text.ToString(), startUtf16, endUtf16, out var startUtf8, out var endUtf8);
             AddRubyUtf8(startUtf8, endUtf8, annotation, style);
+        }
+
+        public unsafe void AddRubyWithRunsUtf8(ulong startUtf8,
+            ulong endUtf8,
+            IReadOnlyList<Milestro.RichTextParser.RubyTextRun> runs,
+            RubyStyle? style = null)
+        {
+            if (runs == null) throw new ArgumentNullException(nameof(runs));
+            if (runs.Count == 0) throw new ArgumentException("Ruby runs cannot be empty.", nameof(runs));
+            if (startUtf8 >= endUtf8 || endUtf8 > _utf8Length)
+                throw new ArgumentOutOfRangeException(nameof(endUtf8));
+            style?.Validate();
+
+            var count = runs.Count;
+            var handles = new GCHandle[count];
+            var runTextPtrs = new IntPtr[count];
+            var runLengths = new ulong[count];
+            var hasColors = new int[count];
+            var colorsArgb = new uint[count];
+            var fontWeights = new int[count];
+            var fontSlants = new int[count];
+            ulong totalBytes = 0;
+
+            try
+            {
+                for (var i = 0; i < count; ++i)
+                {
+                    var run = runs[i];
+                    if (!string.IsNullOrEmpty(run.Text))
+                    {
+                        var bytes = Encoding.UTF8.GetBytes(run.Text);
+                        handles[i] = GCHandle.Alloc(bytes, GCHandleType.Pinned);
+                        runTextPtrs[i] = handles[i].AddrOfPinnedObject();
+                        runLengths[i] = (ulong)bytes.Length;
+                        totalBytes += (ulong)bytes.Length;
+                    }
+
+                    if (run.Color.HasValue)
+                    {
+                        var c = run.Color.Value;
+                        hasColors[i] = 1;
+                        colorsArgb[i] = ((uint)c.a << 24) | ((uint)c.r << 16) | ((uint)c.g << 8) | c.b;
+                    }
+
+                    fontWeights[i] = run.FontWeight ?? 0;
+                    fontSlants[i] = run.FontSlant.HasValue ? (int)run.FontSlant.Value : -1;
+                }
+
+                if (totalBytes == 0)
+                {
+                    throw new ArgumentException("Ruby annotation cannot be empty.", nameof(runs));
+                }
+
+                var rubyTextStyle = style?.TextStyle?.NativePtr ?? IntPtr.Zero;
+                var fontSizeMultiplier = style?.FontSizeMultiplier ?? 0.5f;
+                var gap = style?.Gap ?? 2f;
+                var position = (int)(style?.Position ?? RubyPosition.Above);
+                var alignment = (int)(style?.Alignment ?? RubyAlignment.Center);
+                var overhang = (int)(style?.Overhang ?? RubyOverhang.None);
+                var overflow = (int)(style?.Overflow ?? RubyOverflow.PreserveBase);
+
+                fixed (IntPtr* runTextsPtr = runTextPtrs)
+                fixed (ulong* runLengthsPtr = runLengths)
+                fixed (int* hasColorsPtr = hasColors)
+                fixed (uint* colorsArgbPtr = colorsArgb)
+                fixed (int* fontWeightsPtr = fontWeights)
+                fixed (int* fontSlantsPtr = fontSlants)
+                {
+                    ExitCodeUtil.ThrowIfFailed(
+                        BindingC.SkiaTextlayoutParagraphBuilderAddRubyWithRuns(NativePtr,
+                            startUtf8,
+                            endUtf8,
+                            (void**)runTextsPtr,
+                            runLengthsPtr,
+                            hasColorsPtr,
+                            colorsArgbPtr,
+                            fontWeightsPtr,
+                            fontSlantsPtr,
+                            checked((uint)count),
+                            rubyTextStyle,
+                            fontSizeMultiplier,
+                            gap,
+                            position,
+                            alignment,
+                            overhang,
+                            overflow)
+                    );
+                }
+            }
+            finally
+            {
+                for (var i = 0; i < handles.Length; ++i)
+                {
+                    if (handles[i].IsAllocated)
+                    {
+                        handles[i].Free();
+                    }
+                }
+            }
+        }
+
+        public void AddRubyWithRunsUtf16(int startUtf16,
+            int endUtf16,
+            IReadOnlyList<Milestro.RichTextParser.RubyTextRun> runs,
+            RubyStyle? style = null)
+        {
+            if (runs == null) throw new ArgumentNullException(nameof(runs));
+            Utf16RangeToUtf8(_text.ToString(), startUtf16, endUtf16, out var startUtf8, out var endUtf8);
+            AddRubyWithRunsUtf8(startUtf8, endUtf8, runs, style);
         }
 
         public void AddRubyText(string baseText, string annotation, RubyStyle? style = null)

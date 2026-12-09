@@ -14,14 +14,28 @@ namespace Milestro.Extensions
             ret.WritingMode = settings.writingMode;
             ret.RenderSoftHyphens = settings.renderSoftHyphens;
             ret.TextAutospace = settings.textAutospace;
+            ret.EllipsisPosition = settings.ellipsisPosition;
+            ret.EllipsisMiddleRatio = settings.ellipsisMiddleRatio;
+            ret.LeadingDistribution = settings.leadingDistribution;
+            ret.TextBoxTrim = settings.textBoxTrim;
+            ret.SetTextBoxEdge(settings.textOverEdge, settings.textUnderEdge);
+            ret.WordBreak = settings.wordBreak;
+            ret.LineBreakStrictness = settings.lineBreakStrictness;
+            ret.TextWrapMode = settings.textWrapMode;
+            ret.HangingPunctuation = settings.hangingPunctuation;
             ApplyStrutStyle(ret, settings.strutStyle);
             if (settings.singleLine)
             {
                 ret.MaxLines = 1;
-                if (ellipsize)
-                {
-                    ret.SetEllipsis(settings.ellipsisString);
-                }
+            }
+            else if (settings.maxLines > 0)
+            {
+                ret.MaxLines = (ulong)settings.maxLines;
+            }
+
+            if ((settings.singleLine || settings.maxLines > 0) && ellipsize)
+            {
+                ret.SetEllipsis(settings.ellipsisString);
             }
 
             return ret;

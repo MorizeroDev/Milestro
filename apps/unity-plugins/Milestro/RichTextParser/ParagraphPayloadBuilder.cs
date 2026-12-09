@@ -1,7 +1,11 @@
+#nullable enable
 using System;
+using System.Globalization;
 using Milestro.Model;
 using Milestro.ResourceManagement;
+using Milestro.Skia.TextLayout;
 using Milestro.Unicode;
+using UnityEngine;
 
 namespace Milestro.RichTextParser
 {
@@ -21,11 +25,15 @@ namespace Milestro.RichTextParser
         private int linkStartUtf16 = -1;
         private string? linkHref;
         private string? linkId;
+        private bool needsTateChuYokoCollection;
+        private bool needsOrientationCollection;
 
         public ParagraphPayloadBuilder(string locale = "en")
         {
-            this.locale = locale;
+            this.locale = locale ?? "en";
         }
+
+        public int CurrentUtf16Offset => textLengthUtf16;
 
         /// <summary>
         /// Starts a new block-level paragraph. Content appended afterwards belongs to the
@@ -43,31 +51,43 @@ namespace Milestro.RichTextParser
             if (style == null) throw new ArgumentNullException(nameof(style));
             if (textStyle == null) throw new ArgumentNullException(nameof(textStyle));
             BeginBlock();
-            var target = currentBlock!.Style;
-            target.TextAlign = style.TextAlign;
-            target.TextDirection = style.TextDirection;
-            target.TextIndent = style.TextIndent;
-            target.TextIndentEm = style.TextIndentEm;
-            target.TextIndentFontSize = textStyle.FontSize;
-            target.TextIndentFontSizeScale = textStyle.FontSizeScale ?? 1f;
-            target.Width = style.Width;
-            target.TextAutospace = style.TextAutospace;
-            target.RenderSoftHyphens = style.RenderSoftHyphens;
-            target.MarginTop = style.MarginTop;
-            target.MarginRight = style.MarginRight;
-            target.MarginBottom = style.MarginBottom;
-            target.MarginLeft = style.MarginLeft;
+            currentBlock!.Style.CopyFrom(style, textStyle);
+            return this;
+        }
+
+        /// <summary>
+        /// Starts a new explicit block-level paragraph with <see cref="ParagraphBlock.ForcePageBreak"/>
+        /// set to <c>true</c>, even if the previous block was empty.
+        /// </summary>
+        public ParagraphPayloadBuilder BeginPageBreakBlock()
+        {
+            CloseNoWrap();
+            currentBlock = payload.AddPageBreakBlock(textLengthUtf16);
+            return this;
+        }
+
+        public ParagraphPayloadBuilder BeginPageBreakBlock(ParagraphStyleState style, TextStyleState textStyle)
+        {
+            if (style == null) throw new ArgumentNullException(nameof(style));
+            if (textStyle == null) throw new ArgumentNullException(nameof(textStyle));
+            BeginPageBreakBlock();
+            currentBlock!.Style.CopyFrom(style, textStyle);
             return this;
         }
 
         public ParagraphPayloadBuilder AppendImage(string source, TextStyleState? style = null)
         {
             if (string.IsNullOrEmpty(source)) throw new ArgumentException("Image source must not be empty.", nameof(source));
-            var presentation = new InlineObjectStyle { Visible = style?.InlineVisible ?? true };
+            var effectiveStyle = style?.Clone() ?? new TextStyleState();
+            var presentation = new InlineObjectStyle
+            {
+                Visible = effectiveStyle.InlineVisible,
+                InheritedTextColor = effectiveStyle.Color.HasValue ? (Color32)effectiveStyle.Color.Value : (Color32?)null,
+            };
             var block = EnsureBlock();
             var startUtf16 = textLengthUtf16;
             payload.AddPlaceholder(new PlaceholderAnnotation(startUtf16, 1f, 1f,
-                "", style ?? new TextStyleState(), source, presentation));
+                "", effectiveStyle, source, presentation));
             ++block.LengthUtf16;
             ++textLengthUtf16;
             TrackNoWrap(style, startUtf16);
@@ -84,15 +104,29 @@ namespace Milestro.RichTextParser
         public ParagraphPayloadBuilder AppendSprite(SpriteRequest request, TextStyleState? style = null)
         {
             if (request == null) throw new ArgumentNullException(nameof(request));
-            var presentation = new InlineObjectStyle { Visible = style?.InlineVisible ?? true };
+            var effectiveStyle = style?.Clone() ?? new TextStyleState();
+            var presentation = new InlineObjectStyle
+            {
+                Visible = effectiveStyle.InlineVisible,
+                InheritedTextColor = effectiveStyle.Color.HasValue ? (Color32)effectiveStyle.Color.Value : (Color32?)null,
+            };
             if (request.Attributes.TryGetValue("width", out var width)) presentation.Width = InlineLength.Parse(width, true);
             if (request.Attributes.TryGetValue("height", out var height)) presentation.Height = InlineLength.Parse(height, true);
+            if (request.Attributes.TryGetValue("tint", out var tint)) presentation.ApplyTint(tint);
+            if (request.Attributes.TryGetValue("anim", out var anim))
+            {
+                ParseSpriteAnimationAttributes(request.Attributes, out var cols, out var rows, out var loop);
+                presentation.ApplyAnimation(anim, cols, rows, loop);
+            }
+
             if (request.Attributes.TryGetValue("style", out var declarations)) presentation.Apply(declarations);
             var block = EnsureBlock();
             var startUtf16 = textLengthUtf16;
-            payload.AddPlaceholder(new PlaceholderAnnotation(startUtf16, 1f, 1f,
+            payload.AddPlaceholder(new PlaceholderAnnotation(startUtf16,
+                presentation.Width?.Value ?? 1f,
+                presentation.Height?.Value ?? 1f,
                 request.Attributes.TryGetValue("key", out var key) ? key : "",
-                style?.Clone() ?? new TextStyleState(), presentation: presentation, spriteRequest: request));
+                effectiveStyle, presentation: presentation, spriteRequest: request));
             ++block.LengthUtf16;
             ++textLengthUtf16;
             TrackNoWrap(style, startUtf16);
@@ -109,6 +143,19 @@ namespace Milestro.RichTextParser
             if (string.IsNullOrEmpty(text))
             {
                 return this;
+            }
+
+            if (style != null)
+            {
+                if (style.TextCombineUprightAll || style.CombineUprightDigits.HasValue)
+                {
+                    needsTateChuYokoCollection = true;
+                }
+
+                if (style.TextOrientation != VerticalTextOrientation.Mixed)
+                {
+                    needsOrientationCollection = true;
+                }
             }
 
             var startUtf16 = textLengthUtf16;
@@ -138,6 +185,34 @@ namespace Milestro.RichTextParser
             ++block.LengthUtf16;
             ++textLengthUtf16;
             TrackNoWrap(style, startUtf16);
+            return this;
+        }
+
+        public ParagraphPayloadBuilder AddTimelineEvent(NarrativeTimelineEvent timelineEvent)
+        {
+            payload.AddTimelineEvent(timelineEvent);
+            return this;
+        }
+
+        public ParagraphPayloadBuilder AddTimelineEvent(
+            NarrativeEventKind kind,
+            float value = 0f,
+            string id = "",
+            string? argument = null)
+        {
+            payload.AddTimelineEvent(new NarrativeTimelineEvent(kind, textLengthUtf16, value, id, argument));
+            return this;
+        }
+
+        public ParagraphPayloadBuilder AddRuby(RubyAnnotation annotation)
+        {
+            payload.AddRuby(annotation);
+            return this;
+        }
+
+        public ParagraphPayloadBuilder MarkUsesInputPrompts()
+        {
+            payload.UsesInputPrompts = true;
             return this;
         }
 
@@ -189,7 +264,72 @@ namespace Milestro.RichTextParser
                 EndLink();
             }
 
+            if (needsTateChuYokoCollection && payload.TateChuYokoAnnotations.Count == 0)
+            {
+                RichTextParser.CollectTateChuYokoRanges(payload);
+            }
+
+            if (needsOrientationCollection && payload.OrientationAnnotations.Count == 0)
+            {
+                RichTextParser.CollectOrientationRanges(payload);
+            }
+
             return payload;
+        }
+
+        internal static void ParseSpriteAnimationAttributes(
+            System.Collections.Generic.IReadOnlyDictionary<string, string> attributes,
+            out int? columns,
+            out int? rows,
+            out bool? loop)
+        {
+            columns = null;
+            rows = null;
+            loop = null;
+
+            if ((attributes.TryGetValue("cols", out var colsText) || attributes.TryGetValue("columns", out colsText)) &&
+                !string.IsNullOrWhiteSpace(colsText))
+            {
+                if (!int.TryParse(colsText.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsedCols) ||
+                    parsedCols < 0)
+                {
+                    throw new ArgumentException($"Invalid sprite columns '{colsText}'.");
+                }
+
+                columns = parsedCols;
+            }
+
+            if (attributes.TryGetValue("rows", out var rowsText) && !string.IsNullOrWhiteSpace(rowsText))
+            {
+                if (!int.TryParse(rowsText.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsedRows) ||
+                    parsedRows < 0)
+                {
+                    throw new ArgumentException($"Invalid sprite rows '{rowsText}'.");
+                }
+
+                rows = parsedRows;
+            }
+
+            if (attributes.TryGetValue("loop", out var loopText) && !string.IsNullOrWhiteSpace(loopText))
+            {
+                var trimmedLoop = loopText.Trim();
+                if (bool.TryParse(trimmedLoop, out var parsedLoop))
+                {
+                    loop = parsedLoop;
+                }
+                else if (trimmedLoop == "1")
+                {
+                    loop = true;
+                }
+                else if (trimmedLoop == "0")
+                {
+                    loop = false;
+                }
+                else
+                {
+                    throw new ArgumentException($"Invalid sprite loop '{loopText}'.");
+                }
+            }
         }
 
         private ParagraphBlock EnsureBlock()

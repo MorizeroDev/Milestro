@@ -35,9 +35,11 @@ namespace Milestro.Components.Internal
     /// </summary>
     internal static class TextBlockVerticalLayoutSupport
     {
-        internal static bool IsVertical(ParagraphStyleSettings style)
+        internal static bool IsVertical(ParagraphStyleSettings? style)
         {
-            return style != null && style.writingMode == WritingMode.VerticalRl;
+            return style != null &&
+                   (style.writingMode == WritingMode.VerticalRl ||
+                    style.writingMode == WritingMode.VerticalLr);
         }
 
         internal static bool IsVertical(TextBlockRenderTargetSettings settings)
@@ -57,7 +59,8 @@ namespace Milestro.Components.Internal
                     CreateDiagnostic(issues), false);
             }
 
-            var requestedVertical = writingMode == WritingMode.VerticalRl;
+            var requestedVertical = writingMode == WritingMode.VerticalRl ||
+                                    writingMode == WritingMode.VerticalLr;
             if (!requestedVertical)
             {
                 issues.Add($"writingMode={(int)writingMode} defaulted to HorizontalTb");
@@ -98,7 +101,11 @@ namespace Milestro.Components.Internal
                 settings.MarginReferenceSize,
                 settings.VerticalHeightMode,
                 settings.VerticalMarginContext,
-                settings.SizingUsesVerticalLayout, settings.Images);
+                settings.SizingUsesVerticalLayout,
+                settings.Images,
+                settings.StyleSheet,
+                settings.OverridePayload,
+                settings.OverridePayloadVersion);
         }
 
         private static TextBlockRenderPreparation PrepareVerticalFallback(
@@ -110,7 +117,9 @@ namespace Milestro.Components.Internal
             var textStyle = CloneTextStyle(requested.TextStyle);
             var margin = CloneMargin(requested.Margin);
 
-            paragraphStyle.writingMode = WritingMode.VerticalRl;
+            paragraphStyle.writingMode = requested.ParagraphStyle.writingMode == WritingMode.VerticalLr
+                ? WritingMode.VerticalLr
+                : WritingMode.VerticalRl;
             if (paragraphStyle.textDirection != TextDirection.Ltr)
             {
                 issues.Add($"textDirection={paragraphStyle.textDirection} defaulted to Ltr");
@@ -133,14 +142,6 @@ namespace Milestro.Components.Internal
             SanitizeTextStyle(textStyle, issues);
             var textOverflow = SanitizeTextOverflow(requested.TextOverflow, issues);
             SanitizePayload(payload, true, issues, textStyle.size);
-            foreach (var ruby in payload.RubyAnnotations)
-            {
-                if (ruby.Style.Position == RubyPosition.Below)
-                {
-                    issues.Add("ruby-position under defaulted to Above for vertical-rl");
-                    ruby.Style.Position = RubyPosition.Above;
-                }
-            }
             var autoFontSize = requested.AutoFontSize &&
                                requested.VerticalHeightMode != TextHeightMode.Auto &&
                                textOverflow != TextOverflow.Ellipsis;
@@ -151,12 +152,6 @@ namespace Milestro.Components.Internal
             }
             DiagnoseVerticalMarginContext(requested, issues);
             var sizing = requested.Sizing;
-            if (requested.VerticalHeightMode == TextHeightMode.Auto)
-            {
-                issues.Add("heightMode=Auto has no fixed vertical content height; " +
-                           "content width sizing is disabled for this render");
-                sizing = null;
-            }
             var effective = new TextBlockRenderTargetSettings(requested.Content,
                 margin,
                 paragraphStyle,
@@ -173,7 +168,10 @@ namespace Milestro.Components.Internal
                 verticalMarginContext: requested.VerticalMarginContext,
                 sizingUsesVerticalLayout: sizing.HasValue &&
                                           requested.SizingUsesVerticalLayout,
-                images: requested.Images);
+                images: requested.Images,
+                styleSheet: requested.StyleSheet,
+                overridePayload: requested.OverridePayload,
+                overridePayloadVersion: requested.OverridePayloadVersion);
             return new TextBlockRenderPreparation(effective, payload,
                 CreateDiagnostic(issues), false);
         }
@@ -206,7 +204,11 @@ namespace Milestro.Components.Internal
                 requested.MarginReferenceSize,
                 requested.VerticalHeightMode,
                 requested.VerticalMarginContext,
-                false, requested.Images);
+                false,
+                requested.Images,
+                requested.StyleSheet,
+                requested.OverridePayload,
+                requested.OverridePayloadVersion);
             return new TextBlockRenderPreparation(effective, payload,
                 CreateDiagnostic(issues), true);
         }
@@ -654,19 +656,25 @@ namespace Milestro.Components.Internal
                     style.BaselineShiftEm = 0f;
                 }
             }
+
+            if (style.DecorationStyle.HasValue &&
+                !Enum.IsDefined(typeof(TextDecorationStyle), style.DecorationStyle.Value))
+            {
+                issues.Add($"inline.decorationStyle={(int)style.DecorationStyle.Value} defaulted to Solid");
+                style.DecorationStyle = TextDecorationStyle.Solid;
+            }
+
+            if (style.DecorationThickness.HasValue &&
+                (!FloatUtil.IsFinite(style.DecorationThickness.Value) || style.DecorationThickness.Value <= 0f))
+            {
+                issues.Add($"inline.decorationThickness={style.DecorationThickness.Value} defaulted to 1");
+                style.DecorationThickness = 1f;
+            }
         }
 
-        private static ParagraphStyleSettings CloneParagraphStyle(ParagraphStyleSettings source)
+        private static ParagraphStyleSettings CloneParagraphStyle(ParagraphStyleSettings? source)
         {
-            return new ParagraphStyleSettings
-            {
-                textAlign = source.textAlign,
-                textDirection = source.textDirection,
-                writingMode = source.writingMode,
-                singleLine = source.singleLine,
-                ellipsisString = source.ellipsisString,
-                paragraphSpacing = source.paragraphSpacing,
-            };
+            return source != null ? source.Clone() : new ParagraphStyleSettings();
         }
 
         private static TextStyleSettings CloneTextStyle(TextStyleSettings source)
@@ -679,10 +687,20 @@ namespace Milestro.Components.Internal
                 width = source.width,
                 slant = source.slant,
                 textColor = source.textColor,
+                shadows = new List<TextShadowDescription>(source.shadows),
                 letterSpacing = source.letterSpacing,
                 wordSpacing = source.wordSpacing,
                 lineHeight = source.lineHeight,
                 locale = source.locale,
+                outlineColor = source.outlineColor,
+                outlineWidth = source.outlineWidth,
+                glowColor = source.glowColor,
+                glowRadius = source.glowRadius,
+                fontVariations = new List<FontVariationSetting>(source.fontVariations),
+                decoration = source.decoration,
+                decorationStyle = source.decorationStyle,
+                decorationColor = source.decorationColor,
+                decorationThickness = source.decorationThickness,
             };
         }
 
@@ -715,17 +733,6 @@ namespace Milestro.Components.Internal
 
         internal static void ValidateProducer(TextBlockRenderTextureProducer producer)
         {
-            if (!IsVertical(producer.paragraphStyle))
-            {
-                return;
-            }
-
-            if (producer.GetComponent<WorldSpaceTextBlock>() != null)
-            {
-                throw new NotSupportedException(
-                    "WorldSpaceTextBlock does not support vertical-rl in the first vertical TextBlock release.");
-            }
-
         }
 
         internal static void ValidateSettings(TextBlockRenderTargetSettings settings)

@@ -16,7 +16,10 @@ namespace Milestro.Components.Internal
                 producer.enableAutoFontSize,
                 producer.fontSizeMin,
                 producer.fontSizeMax,
-                images: producer.InlineImages);
+                images: producer.InlineImages,
+                styleSheet: producer.styleSheet,
+                overridePayload: producer.linkedInputPayload,
+                overridePayloadVersion: producer.linkedInputVersion);
         }
     }
 }

@@ -279,8 +279,7 @@ SkRect GlyphInkBounds(const VisitorRun& run, size_t index) {
     if (run.sideways) {
         bounds = SkRect::MakeLTRB(-bounds.bottom(), bounds.left(), -bounds.top(), bounds.right());
     }
-    bounds.offset(run.origin.x() + run.positions[index].x(),
-                  run.origin.y() + run.positions[index].y());
+    bounds.offset(run.origin.x() + run.positions[index].x(), run.origin.y() + run.positions[index].y());
     return bounds;
 }
 
@@ -416,8 +415,11 @@ public:
         texts.push_back({blob, transform.mapPoint({originX, originY}), transform, SK_ColorBLACK, 0});
     }
 
-    void drawTextShadow(const sk_sp<SkTextBlob>& blob, SkScalar originX, SkScalar originY,
-                        SkColor color, SkScalar blurSigma) override {
+    void drawTextShadow(const sk_sp<SkTextBlob>& blob,
+                        SkScalar originX,
+                        SkScalar originY,
+                        SkColor color,
+                        SkScalar blurSigma) override {
         shadows.push_back({blob, transform.mapPoint({originX, originY}), transform, color, blurSigma});
         paintOrder.push_back(RecordedPaintKind::Shadow);
     }
@@ -584,13 +586,12 @@ BuildConfiguredParagraph(const std::string& text,
 }
 
 std::unique_ptr<skia_text::Paragraph>
-BuildEllipsisParagraph(
-        const std::string& text,
-        const skia_text::TextStyle& textStyle,
-        size_t maxLines,
-        const std::string& ellipsis = "\xE2\x80\xA6",
-        skia_text::TextAlign align = skia_text::TextAlign::kStart,
-        const std::function<void(skia_text::ParagraphBuilder*)>& extra = {}) {
+BuildEllipsisParagraph(const std::string& text,
+                       const skia_text::TextStyle& textStyle,
+                       size_t maxLines,
+                       const std::string& ellipsis = "\xE2\x80\xA6",
+                       skia_text::TextAlign align = skia_text::TextAlign::kStart,
+                       const std::function<void(skia_text::ParagraphBuilder*)>& extra = {}) {
     return BuildConfiguredParagraph(
             text,
             textStyle,
@@ -764,8 +765,7 @@ size_t NonWhitePixels(const SkBitmap& bitmap, const SkRect* area = nullptr) {
     return count;
 }
 
-size_t PixelsMatching(const SkBitmap& bitmap,
-                      const std::function<bool(SkColor)>& predicate) {
+size_t PixelsMatching(const SkBitmap& bitmap, const std::function<bool(SkColor)>& predicate) {
     size_t count = 0;
     for (int y = 0; y < bitmap.height(); ++y) {
         for (int x = 0; x < bitmap.width(); ++x) {
@@ -777,8 +777,7 @@ size_t PixelsMatching(const SkBitmap& bitmap,
     return count;
 }
 
-SkIRect MatchingBounds(const SkBitmap& bitmap,
-                       const std::function<bool(SkColor)>& predicate) {
+SkIRect MatchingBounds(const SkBitmap& bitmap, const std::function<bool(SkColor)>& predicate) {
     SkIRect bounds = SkIRect::MakeEmpty();
     for (int y = 0; y < bitmap.height(); ++y) {
         for (int x = 0; x < bitmap.width(); ++x) {
@@ -803,9 +802,7 @@ bool IsGreenLike(SkColor color) {
     return SkColorGetG(color) > 120 && SkColorGetR(color) < 120 && SkColorGetB(color) < 120;
 }
 
-std::vector<RecordedDecoration> RecordDecorations(skia_text::Paragraph* paragraph,
-                                                  SkScalar x = 0,
-                                                  SkScalar y = 0) {
+std::vector<RecordedDecoration> RecordDecorations(skia_text::Paragraph* paragraph, SkScalar x = 0, SkScalar y = 0) {
     RecordingPainter painter;
     paragraph->paint(&painter, x, y);
     return painter.decorations;
@@ -817,12 +814,10 @@ SkRect SourceClusterCell(skia_text::Paragraph* paragraph, uint32_t utf8Offset) {
     return info.fBounds;
 }
 
-const VisitorRun* FindVisitorRun(const std::vector<VisitorRun>& runs,
-                                 int line,
-                                 uint32_t utf8Start) {
+const VisitorRun* FindVisitorRun(const std::vector<VisitorRun>& runs, int line, uint32_t utf8Start) {
     for (const auto& run: runs) {
-        if (run.line != line || run.starts.empty() ||
-            run.starts.front() > utf8Start || run.starts.back() <= utf8Start) {
+        if (run.line != line || run.starts.empty() || run.starts.front() > utf8Start ||
+            run.starts.back() <= utf8Start) {
             continue;
         }
         return &run;
@@ -830,9 +825,7 @@ const VisitorRun* FindVisitorRun(const std::vector<VisitorRun>& runs,
     return nullptr;
 }
 
-SkScalar DecorationThickness(const VisitorRun& run,
-                             skia_text::TextDecoration decoration,
-                             SkScalar multiplier) {
+SkScalar DecorationThickness(const VisitorRun& run, skia_text::TextDecoration decoration, SkScalar multiplier) {
     SkFontMetrics metrics;
     run.font.getMetrics(&metrics);
     SkScalar thickness = run.font.getSize() / 14.0f;
@@ -980,13 +973,13 @@ protected:
 };
 
 skia_text::PlaceholderStyle MiddlePlaceholder(float width, float height) {
-    return {width, height, skia_text::PlaceholderAlignment::kMiddle,
-            skia_text::TextBaseline::kAlphabetic, 0};
+    return {width, height, skia_text::PlaceholderAlignment::kMiddle, skia_text::TextBaseline::kAlphabetic, 0};
 }
 
-std::unique_ptr<skia_text::Paragraph> BuildVerticalRuby(
-        const std::string& text = "漢字", const std::string& annotation = "かんじ",
-        skia_text::RubyStyle rubyStyle = {}, const BuildOptions& options = {}) {
+std::unique_ptr<skia_text::Paragraph> BuildVerticalRuby(const std::string& text = "漢字",
+                                                        const std::string& annotation = "かんじ",
+                                                        skia_text::RubyStyle rubyStyle = {},
+                                                        const BuildOptions& options = {}) {
     return BuildCoreParagraph(text, PrimaryStyle(40), options, [&](auto* builder) {
         builder->addRuby(skia_text::RubyAnnotation({0, text.size()}, annotation, rubyStyle));
     });
@@ -1004,12 +997,13 @@ TEST_F(SkiaVerticalParagraph, RB01_RB02_RB09_RightSideMixedGlyphsAndSharedGeomet
     EXPECT_GT(rubyColumn.blockThickness, plainColumn.blockThickness + 2);
     bool upright = false;
     bool sideways = false;
-    for (const auto& run : SnapshotRuns(ruby.get())) {
-        if (!(run.flags & skia_text::Paragraph::kRubyAnnotation_VisitorFlag)) continue;
+    for (const auto& run: SnapshotRuns(ruby.get())) {
+        if (!(run.flags & skia_text::Paragraph::kRubyAnnotation_VisitorFlag))
+            continue;
         upright |= !run.sideways;
         sideways |= run.sideways;
         EXPECT_GE(run.origin.x(), plainColumn.physicalBounds.right() + 2);
-        for (auto start : run.starts) EXPECT_TRUE(start == 0 || start == 6);
+        for (auto start: run.starts) EXPECT_TRUE(start == 0 || start == 6);
     }
     EXPECT_TRUE(upright);
     EXPECT_TRUE(sideways);
@@ -1028,7 +1022,7 @@ TEST_F(SkiaVerticalParagraph, RB08_LineHeightDoesNotChangeAnnotationDistanceOrTh
     SkScalar referenceDistance = 0;
     SkScalar referenceWidth = 0;
     SkScalar referenceInline = 0;
-    for (const SkScalar height : {0.f, 1.f, 1.5f, 2.f, 3.f}) {
+    for (const SkScalar height: {0.f, 1.f, 1.5f, 2.f, 3.f}) {
         auto style = PrimaryStyle(40);
         style.setHeightOverride(height != 0);
         style.setHeight(height);
@@ -1039,7 +1033,7 @@ TEST_F(SkiaVerticalParagraph, RB08_LineHeightDoesNotChangeAnnotationDistanceOrTh
         const auto runs = SnapshotRuns(paragraph.get());
         SkScalar baseX = 0;
         SkScalar annotationX = 0;
-        for (const auto& run : runs) {
+        for (const auto& run: runs) {
             if (run.flags & skia_text::Paragraph::kRubyAnnotation_VisitorFlag) {
                 annotationX = run.origin.x();
                 EXPECT_FLOAT_EQ(run.font.getSize(), 20);
@@ -1055,15 +1049,18 @@ TEST_F(SkiaVerticalParagraph, RB08_LineHeightDoesNotChangeAnnotationDistanceOrTh
         EXPECT_NEAR(annotationX - baseX, referenceDistance, kTolerance) << height;
         EXPECT_NEAR(paragraph->getLayoutMetrics().longestInlineExtent, referenceInline, kTolerance);
         EXPECT_GE(paragraph->getLayoutMetrics().columns[0].blockThickness, height * 40);
-        if (height == 3) EXPECT_NEAR(paragraph->getLayoutMetrics().columns[0].blockThickness, 120, kTolerance);
+        if (height == 3)
+            EXPECT_NEAR(paragraph->getLayoutMetrics().columns[0].blockThickness, 120, kTolerance);
         EXPECT_GT(referenceWidth, 40);
     }
 }
 
 TEST_F(SkiaVerticalParagraph, RB03_AllInlineAlignments) {
-    for (const auto alignment : {skia_text::RubyAlignment::Start, skia_text::RubyAlignment::Center,
-            skia_text::RubyAlignment::End, skia_text::RubyAlignment::SpaceAround,
-            skia_text::RubyAlignment::SpaceBetween}) {
+    for (const auto alignment: {skia_text::RubyAlignment::Start,
+                                skia_text::RubyAlignment::Center,
+                                skia_text::RubyAlignment::End,
+                                skia_text::RubyAlignment::SpaceAround,
+                                skia_text::RubyAlignment::SpaceBetween}) {
         SCOPED_TRACE(static_cast<int>(alignment));
         skia_text::RubyStyle style;
         style.alignment = alignment;
@@ -1074,16 +1071,16 @@ TEST_F(SkiaVerticalParagraph, RB03_AllInlineAlignments) {
         const auto base = AbsoluteGlyphOrigins(runs[0]);
         const auto extent = ruby->getLayoutMetrics().columns[0].inlineExtent;
         const float extra = extent - 80;
-        const float expected = alignment == skia_text::RubyAlignment::Start ? 0 :
-                alignment == skia_text::RubyAlignment::End ? extra :
-                alignment == skia_text::RubyAlignment::SpaceAround ? extra / 4 :
-                alignment == skia_text::RubyAlignment::SpaceBetween ? 0 : extra / 2;
+        const float expected = alignment == skia_text::RubyAlignment::Start          ? 0
+                               : alignment == skia_text::RubyAlignment::End          ? extra
+                               : alignment == skia_text::RubyAlignment::SpaceAround  ? extra / 4
+                               : alignment == skia_text::RubyAlignment::SpaceBetween ? 0
+                                                                                     : extra / 2;
         auto plain = BuildCoreParagraph("漢字", PrimaryStyle(40));
         plain->layoutWithInlineExtent(400);
         const auto plainBase = AbsoluteGlyphOrigins(SnapshotRuns(plain.get())[0]);
         EXPECT_NEAR(base[0].y() - plainBase[0].y(), expected, 0.1);
-        if (alignment == skia_text::RubyAlignment::SpaceAround ||
-            alignment == skia_text::RubyAlignment::SpaceBetween) {
+        if (alignment == skia_text::RubyAlignment::SpaceAround || alignment == skia_text::RubyAlignment::SpaceBetween) {
             EXPECT_GT(base[1].y() - base[0].y(), 40);
         }
     }
@@ -1124,18 +1121,22 @@ TEST_F(SkiaVerticalParagraph, RB05_RB07_AtomicWrapAndEllipsis) {
     auto ellipsis = make({.maxLines = 1, .ellipsis = "…"});
     ellipsis->layoutWithInlineExtent(100);
     EXPECT_TRUE(TightBoxes(ellipsis.get(), 1, 3).empty());
-    for (const auto& run : SnapshotRuns(ellipsis.get())) {
+    for (const auto& run: SnapshotRuns(ellipsis.get())) {
         EXPECT_FALSE(run.flags & skia_text::Paragraph::kRubyAnnotation_VisitorFlag);
     }
 }
 
 TEST_F(SkiaVerticalParagraph, RB08_RB10_JustifyIndentShiftAndPlaceholder) {
-    auto ruby = BuildConfiguredParagraph("天漢字地日月", PrimaryStyle(40), [](auto& style) {
-        style.setTextAlign(skia_text::TextAlign::kJustify);
-        style.setTextIndent(10, false);
-    }, [](auto* builder) {
-        builder->addRuby(skia_text::RubyAnnotation({3, 9}, "かんじ"));
-    });
+    auto ruby = BuildConfiguredParagraph(
+            "天漢字地日月",
+            PrimaryStyle(40),
+            [](auto& style) {
+                style.setTextAlign(skia_text::TextAlign::kJustify);
+                style.setTextIndent(10, false);
+            },
+            [](auto* builder) {
+                builder->addRuby(skia_text::RubyAnnotation({3, 9}, "かんじ"));
+            });
     ruby->layoutWithInlineExtent(190);
     const auto& geometry = static_cast<skia_text::ParagraphImpl*>(ruby.get())->verticalColumns()[0];
     ASSERT_TRUE(geometry.justified);
@@ -1154,27 +1155,50 @@ TEST_F(SkiaVerticalParagraph, RB08_RB10_JustifyIndentShiftAndPlaceholder) {
 }
 
 TEST_F(SkiaVerticalParagraph, RB13_StrictValidation) {
-    for (int invalid = 0; invalid < 5; ++invalid) {
+    for (int invalid = 1; invalid < 5; ++invalid) {
         SCOPED_TRACE(invalid);
         skia_text::RubyStyle style;
-        if (invalid == 0) style.position = skia_text::RubyPosition::Below;
-        if (invalid == 1) style.fontSizeMultiplier = 0;
-        if (invalid == 2) style.fontSizeMultiplier = std::numeric_limits<float>::infinity();
-        if (invalid == 3) style.gap = -1;
-        if (invalid == 4) style.gap = std::numeric_limits<float>::quiet_NaN();
-        EXPECT_THROW({ auto paragraph = BuildVerticalRuby("漢字", "かな", style);
-                       paragraph->layoutWithInlineExtent(200); }, std::invalid_argument);
+        if (invalid == 1)
+            style.fontSizeMultiplier = 0;
+        if (invalid == 2)
+            style.fontSizeMultiplier = std::numeric_limits<float>::infinity();
+        if (invalid == 3)
+            style.gap = -1;
+        if (invalid == 4)
+            style.gap = std::numeric_limits<float>::quiet_NaN();
+        EXPECT_THROW(
+                {
+                    auto paragraph = BuildVerticalRuby("漢字", "かな", style);
+                    paragraph->layoutWithInlineExtent(200);
+                },
+                std::invalid_argument);
     }
-    EXPECT_THROW({ auto paragraph = BuildVerticalRuby("漢\n字");
-                   paragraph->layoutWithInlineExtent(200); }, std::invalid_argument);
-    EXPECT_THROW({ auto paragraph = BuildVerticalRuby("漢字", "か\nな");
-                   paragraph->layoutWithInlineExtent(200); }, std::invalid_argument);
-    EXPECT_THROW({ auto paragraph = BuildVerticalRuby("漢字", "か\tな");
-                   paragraph->layoutWithInlineExtent(200); }, std::invalid_argument);
-    EXPECT_THROW({ auto paragraph = BuildCoreParagraph("漢字", PrimaryStyle(), {}, [](auto* builder) {
-        builder->addRuby(skia_text::RubyAnnotation({0, 6}, "かな"));
-        builder->addRuby(skia_text::RubyAnnotation({0, 3}, "か"));
-    }); }, std::invalid_argument);
+    EXPECT_THROW(
+            {
+                auto paragraph = BuildVerticalRuby("漢\n字");
+                paragraph->layoutWithInlineExtent(200);
+            },
+            std::invalid_argument);
+    EXPECT_THROW(
+            {
+                auto paragraph = BuildVerticalRuby("漢字", "か\nな");
+                paragraph->layoutWithInlineExtent(200);
+            },
+            std::invalid_argument);
+    EXPECT_THROW(
+            {
+                auto paragraph = BuildVerticalRuby("漢字", "か\tな");
+                paragraph->layoutWithInlineExtent(200);
+            },
+            std::invalid_argument);
+    EXPECT_THROW(
+            {
+                auto paragraph = BuildCoreParagraph("漢字", PrimaryStyle(), {}, [](auto* builder) {
+                    builder->addRuby(skia_text::RubyAnnotation({0, 6}, "かな"));
+                    builder->addRuby(skia_text::RubyAnnotation({0, 3}, "か"));
+                });
+            },
+            std::invalid_argument);
     auto placeholder = BuildCoreParagraph("漢", PrimaryStyle(), {}, [](auto* builder) {
         builder->addPlaceholder(MiddlePlaceholder(40, 20));
         builder->addRuby(skia_text::RubyAnnotation({0, 6}, "かな"));
@@ -1203,13 +1227,13 @@ TEST_F(SkiaVerticalParagraph, RB15_CacheIsolationResizeAndFailureRecovery) {
 
 TEST_F(SkiaVerticalParagraph, RB03_RB12_ShortAnnotationAlignmentAndDerivedFontSize) {
     std::vector<float> starts;
-    for (auto alignment : {skia_text::RubyAlignment::Start, skia_text::RubyAlignment::Center,
-                           skia_text::RubyAlignment::End}) {
+    for (auto alignment:
+         {skia_text::RubyAlignment::Start, skia_text::RubyAlignment::Center, skia_text::RubyAlignment::End}) {
         skia_text::RubyStyle style;
         style.alignment = alignment;
         auto ruby = BuildVerticalRuby("漢字", "か", style);
         ruby->layoutWithInlineExtent(200);
-        for (const auto& run : SnapshotRuns(ruby.get())) {
+        for (const auto& run: SnapshotRuns(ruby.get())) {
             if (run.flags & skia_text::Paragraph::kRubyAnnotation_VisitorFlag) {
                 EXPECT_FLOAT_EQ(run.font.getSize(), 20);
                 starts.push_back(AbsoluteGlyphOrigins(run)[0].y());
@@ -1217,7 +1241,7 @@ TEST_F(SkiaVerticalParagraph, RB03_RB12_ShortAnnotationAlignmentAndDerivedFontSi
         }
         ruby->updateFontSize(0, 6, 60);
         ruby->layoutWithInlineExtent(200);
-        for (const auto& run : SnapshotRuns(ruby.get())) {
+        for (const auto& run: SnapshotRuns(ruby.get())) {
             if (run.flags & skia_text::Paragraph::kRubyAnnotation_VisitorFlag) {
                 EXPECT_FLOAT_EQ(run.font.getSize(), 30);
             }
@@ -1239,19 +1263,21 @@ TEST_F(SkiaVerticalParagraph, RB15_ForegroundUpdateRecolorsInheritedAnnotationWi
     for (int pixelY = 0; pixelY < bitmap.height(); ++pixelY) {
         for (int pixelX = 42; pixelX < bitmap.width(); ++pixelX) {
             const auto color = bitmap.getColor(pixelX, pixelY);
-            annotationPixels += SkColorGetR(color) > SkColorGetG(color) + 10 &&
-                                SkColorGetR(color) > SkColorGetB(color) + 10 ? 1 : 0;
+            annotationPixels +=
+                    SkColorGetR(color) > SkColorGetG(color) + 10 && SkColorGetR(color) > SkColorGetB(color) + 10 ? 1
+                                                                                                                 : 0;
         }
     }
     EXPECT_GT(annotationPixels, 20u);
 }
 
 TEST_F(SkiaVerticalParagraph, RB07_TrailingWhitespaceInsideRubyCannotLeavePartialGroup) {
-    auto ruby = BuildCoreParagraph("漢 字地", PrimaryStyle(40), {.maxLines = 1, .ellipsis = "…"},
-        [](auto* builder) { builder->addRuby(skia_text::RubyAnnotation({0, 4}, "かな")); });
+    auto ruby = BuildCoreParagraph("漢 字地", PrimaryStyle(40), {.maxLines = 1, .ellipsis = "…"}, [](auto* builder) {
+        builder->addRuby(skia_text::RubyAnnotation({0, 4}, "かな"));
+    });
     ruby->layoutWithInlineExtent(65);
     EXPECT_TRUE(TightBoxes(ruby.get(), 0, 2).empty());
-    for (const auto& run : SnapshotRuns(ruby.get())) {
+    for (const auto& run: SnapshotRuns(ruby.get())) {
         EXPECT_FALSE(run.flags & skia_text::Paragraph::kRubyAnnotation_VisitorFlag);
     }
     auto full = BuildVerticalRuby("漢字", "かんじ");
@@ -1263,13 +1289,14 @@ TEST_F(SkiaVerticalParagraph, RB07_TrailingWhitespaceInsideRubyCannotLeavePartia
     EXPECT_TRUE(TightBoxes(removed.get(), 0, 2).empty());
 }
 
-std::unique_ptr<skia_text::Paragraph> BuildVerticalTateChuYoko(
-        const std::string& text, std::vector<skia_text::TextRange> ranges,
-        const skia_text::TextStyle& textStyle = PrimaryStyle(40),
-        const BuildOptions& options = {},
-        const std::function<void(skia_text::ParagraphBuilder*)>& extra = {}) {
+std::unique_ptr<skia_text::Paragraph>
+BuildVerticalTateChuYoko(const std::string& text,
+                         std::vector<skia_text::TextRange> ranges,
+                         const skia_text::TextStyle& textStyle = PrimaryStyle(40),
+                         const BuildOptions& options = {},
+                         const std::function<void(skia_text::ParagraphBuilder*)>& extra = {}) {
     return BuildCoreParagraph(text, textStyle, options, [&](auto* builder) {
-        for (auto range : ranges) {
+        for (auto range: ranges) {
             builder->addTateChuYoko(range);
         }
         if (extra) {
@@ -1278,14 +1305,14 @@ std::unique_ptr<skia_text::Paragraph> BuildVerticalTateChuYoko(
     });
 }
 
-std::unique_ptr<skia_text::Paragraph> BuildVerticalTateChuYokoModes(
-        const std::string& text,
-        std::vector<skia_text::TateChuYokoAnnotation> annotations,
-        const skia_text::TextStyle& textStyle = PrimaryStyle(40),
-        const BuildOptions& options = {},
-        const std::function<void(skia_text::ParagraphBuilder*)>& extra = {}) {
+std::unique_ptr<skia_text::Paragraph>
+BuildVerticalTateChuYokoModes(const std::string& text,
+                              std::vector<skia_text::TateChuYokoAnnotation> annotations,
+                              const skia_text::TextStyle& textStyle = PrimaryStyle(40),
+                              const BuildOptions& options = {},
+                              const std::function<void(skia_text::ParagraphBuilder*)>& extra = {}) {
     return BuildCoreParagraph(text, textStyle, options, [&](auto* builder) {
-        for (const auto& annotation : annotations) {
+        for (const auto& annotation: annotations) {
             builder->addTateChuYoko(annotation.range, annotation.sizing);
         }
         if (extra) {
@@ -1296,7 +1323,7 @@ std::unique_ptr<skia_text::Paragraph> BuildVerticalTateChuYokoModes(
 
 std::vector<VisitorRun> TateChuYokoRuns(const std::vector<VisitorRun>& runs) {
     std::vector<VisitorRun> result;
-    for (const auto& run : runs) {
+    for (const auto& run: runs) {
         if (run.flags & skia_text::Paragraph::kTateChuYoko_VisitorFlag) {
             result.push_back(run);
         }
@@ -1310,8 +1337,7 @@ TEST_F(SkiaVerticalParagraph, TC01_BasicCellGeometryIsHorizontalAndOneEm) {
     plain->layoutWithInlineExtent(400);
     tcy->layoutWithInlineExtent(400);
 
-    EXPECT_NEAR(tcy->getLayoutMetrics().longestInlineExtent,
-                plain->getLayoutMetrics().longestInlineExtent, kTolerance);
+    EXPECT_NEAR(tcy->getLayoutMetrics().longestInlineExtent, plain->getLayoutMetrics().longestInlineExtent, kTolerance);
     const auto runs = TateChuYokoRuns(SnapshotRuns(tcy.get()));
     ASSERT_EQ(runs.size(), 1u);
     EXPECT_FALSE(runs[0].sideways);
@@ -1332,8 +1358,8 @@ TEST_F(SkiaVerticalParagraph, TC01_BasicCellGeometryIsHorizontalAndOneEm) {
 }
 
 TEST_F(SkiaVerticalParagraph, TC02_TC03_OverwideSqueezesAndNarrowKeepsNaturalWidth) {
-    auto wideContent = BuildCoreParagraph("ABC", PrimaryStyle(40),
-            {.writingMode = skia_text::WritingMode::kHorizontalTb});
+    auto wideContent =
+            BuildCoreParagraph("ABC", PrimaryStyle(40), {.writingMode = skia_text::WritingMode::kHorizontalTb});
     wideContent->layout(10000);
     const SkScalar wideNatural = wideContent->getMaxIntrinsicWidth();
     EXPECT_GT(wideNatural, 40);
@@ -1348,8 +1374,8 @@ TEST_F(SkiaVerticalParagraph, TC02_TC03_OverwideSqueezesAndNarrowKeepsNaturalWid
     EXPECT_NEAR(squeezedBoxes[0].rect.width(), 40, kTolerance);
     EXPECT_NEAR(squeezed->getLayoutMetrics().longestInlineExtent, 80, kTolerance);
 
-    auto narrowContent = BuildCoreParagraph("A", PrimaryStyle(40),
-            {.writingMode = skia_text::WritingMode::kHorizontalTb});
+    auto narrowContent =
+            BuildCoreParagraph("A", PrimaryStyle(40), {.writingMode = skia_text::WritingMode::kHorizontalTb});
     narrowContent->layout(10000);
     const SkScalar narrowNatural = narrowContent->getMaxIntrinsicWidth();
     EXPECT_LT(narrowNatural, 40);
@@ -1398,8 +1424,8 @@ TEST_F(SkiaVerticalParagraph, TC05_AtomicWrapAndJustifyOpportunity) {
     EXPECT_NEAR(boxes[0].rect.height(), 40, kTolerance);
 
     auto start = BuildVerticalTateChuYoko("天12地", {{3, 5}});
-    auto justify = BuildVerticalTateChuYoko("天12地", {{3, 5}},
-            PrimaryStyle(40), {.align = skia_text::TextAlign::kJustify});
+    auto justify =
+            BuildVerticalTateChuYoko("天12地", {{3, 5}}, PrimaryStyle(40), {.align = skia_text::TextAlign::kJustify});
     start->layoutWithInlineExtent(100);
     justify->layoutWithInlineExtent(100);
     const auto startBox = TightBoxes(start.get(), 1, 3);
@@ -1410,17 +1436,23 @@ TEST_F(SkiaVerticalParagraph, TC05_AtomicWrapAndJustifyOpportunity) {
 }
 
 TEST_F(SkiaVerticalParagraph, TC06_EllipsisRemovesWholeGroupAndSnapsInsertion) {
-    auto removed = BuildEllipsisParagraph("天地12", PrimaryStyle(40), 1, "\xE2\x80\xA6",
-            skia_text::TextAlign::kStart,
-            [](auto* builder) { builder->addTateChuYoko({6, 8}); });
+    auto removed = BuildEllipsisParagraph("天地12",
+                                          PrimaryStyle(40),
+                                          1,
+                                          "\xE2\x80\xA6",
+                                          skia_text::TextAlign::kStart,
+                                          [](auto* builder) {
+                                              builder->addTateChuYoko({6, 8});
+                                          });
     removed->layoutWithInlineExtent(90);
     EXPECT_TRUE(removed->didExceedMaxLines());
     EXPECT_TRUE(TightBoxes(removed.get(), 2, 4).empty());
     EXPECT_TRUE(TateChuYokoRuns(SnapshotRuns(removed.get())).empty());
     ASSERT_FALSE(removed->getLayoutMetrics().columns.empty());
     EXPECT_LE(removed->getLayoutMetrics().columns[0].utf16End, 2u);
-    for (const auto& run : SnapshotRuns(removed.get())) {
-        if (IsSyntheticAffixRun(run)) continue;
+    for (const auto& run: SnapshotRuns(removed.get())) {
+        if (IsSyntheticAffixRun(run))
+            continue;
         for (size_t index = 0; index + 1 < run.starts.size(); ++index) {
             EXPECT_LT(run.starts[index], 6u);
         }
@@ -1459,11 +1491,8 @@ TEST_F(SkiaVerticalParagraph, TC07_UnderlineRemainsContinuousThroughTateChuYoko)
     const auto decorations = RecordDecorations(paragraph.get());
     ASSERT_EQ(decorations.size(), 1u);
     EXPECT_NEAR(decorations.front().rect.top(), 0, kTolerance);
-    EXPECT_NEAR(decorations.front().rect.bottom(),
-                paragraph->getLayoutMetrics().longestInlineExtent,
-                kTolerance);
-    EXPECT_LT(decorations.front().rect.centerX(),
-              paragraph->getLayoutMetrics().columns[0].physicalBaseline);
+    EXPECT_NEAR(decorations.front().rect.bottom(), paragraph->getLayoutMetrics().longestInlineExtent, kTolerance);
+    EXPECT_LT(decorations.front().rect.centerX(), paragraph->getLayoutMetrics().columns[0].physicalBaseline);
 }
 
 TEST_F(SkiaVerticalParagraph, TC08_RangeVisitorPathAndHitTestShareCellGeometry) {
@@ -1502,18 +1531,17 @@ TEST_F(SkiaVerticalParagraph, TC08_InlineRectsUseHorizontalTightFontThickness) {
     auto style = PrimaryStyle(40);
     style.setHeightOverride(true);
     style.setHeight(3);
-    auto horizontal = BuildCoreParagraph("天12地", style,
-            {.writingMode = skia_text::WritingMode::kHorizontalTb});
+    auto horizontal = BuildCoreParagraph("天12地", style, {.writingMode = skia_text::WritingMode::kHorizontalTb});
     auto vertical = BuildVerticalTateChuYoko("天12地", {{3, 5}}, style);
     horizontal->layout(400);
     vertical->layoutWithInlineExtent(400);
 
-    const auto horizontalBoxes = horizontal->getRectsForRange(0, 4,
-            skia_text::RectHeightStyle::kTight, skia_text::RectWidthStyle::kTight);
+    const auto horizontalBoxes =
+            horizontal->getRectsForRange(0, 4, skia_text::RectHeightStyle::kTight, skia_text::RectWidthStyle::kTight);
     const auto verticalBoxes = ImplOf(vertical.get())->getVerticalRectsForRange(0, 4, true);
     ASSERT_EQ(horizontalBoxes.size(), 1u);
     ASSERT_EQ(verticalBoxes.size(), 3u);
-    for (const auto& box : verticalBoxes) {
+    for (const auto& box: verticalBoxes) {
         EXPECT_NEAR(box.rect.width(), horizontalBoxes[0].rect.height(), kTolerance);
     }
 }
@@ -1522,10 +1550,12 @@ TEST_F(SkiaVerticalParagraph, TC11_StrictValidationAndHorizontalNoOp) {
     auto expectRejected = [](const std::string& text,
                              std::vector<skia_text::TextRange> ranges,
                              const std::function<void(skia_text::ParagraphBuilder*)>& extra = {}) {
-        EXPECT_THROW({
-            auto paragraph = BuildVerticalTateChuYoko(text, std::move(ranges), PrimaryStyle(40), {}, extra);
-            paragraph->layoutWithInlineExtent(400);
-        }, std::invalid_argument);
+        EXPECT_THROW(
+                {
+                    auto paragraph = BuildVerticalTateChuYoko(text, std::move(ranges), PrimaryStyle(40), {}, extra);
+                    paragraph->layoutWithInlineExtent(400);
+                },
+                std::invalid_argument);
     };
 
     expectRejected("12", {{1, 1}});
@@ -1538,8 +1568,8 @@ TEST_F(SkiaVerticalParagraph, TC11_StrictValidationAndHorizontalNoOp) {
         builder->addRuby({{0, 1}, "a"});
     });
     expectRejected("12", {{0, 2}}, [](auto* builder) {
-        builder->addPlaceholder({20, 20, skia_text::PlaceholderAlignment::kMiddle,
-                                 skia_text::TextBaseline::kAlphabetic, 0});
+        builder->addPlaceholder(
+                {20, 20, skia_text::PlaceholderAlignment::kMiddle, skia_text::TextBaseline::kAlphabetic, 0});
         builder->addTateChuYoko({0, 5});
     });
 
@@ -1552,10 +1582,11 @@ TEST_F(SkiaVerticalParagraph, TC11_StrictValidationAndHorizontalNoOp) {
     });
     EXPECT_THROW(crossStyle->layoutWithInlineExtent(400), std::invalid_argument);
 
-    auto plain = BuildCoreParagraph("12天地", PrimaryStyle(40),
-            {.writingMode = skia_text::WritingMode::kHorizontalTb});
-    auto annotated = BuildVerticalTateChuYoko("12天地", {{0, 2}}, PrimaryStyle(40),
-            {.writingMode = skia_text::WritingMode::kHorizontalTb});
+    auto plain = BuildCoreParagraph("12天地", PrimaryStyle(40), {.writingMode = skia_text::WritingMode::kHorizontalTb});
+    auto annotated = BuildVerticalTateChuYoko("12天地",
+                                              {{0, 2}},
+                                              PrimaryStyle(40),
+                                              {.writingMode = skia_text::WritingMode::kHorizontalTb});
     plain->layout(400);
     annotated->layout(400);
     ExpectSnapshotsNear(Capture(plain.get()), Capture(annotated.get()));
@@ -1585,8 +1616,7 @@ TEST_F(SkiaVerticalParagraph, TC13_LayoutFailuresResizeAndCacheIsolation) {
     cache->turnOn(true);
     auto cachedAnnotated = BuildVerticalTateChuYoko("天12", {{3, 5}});
     auto cachedPlain = BuildCoreParagraph("天12", PrimaryStyle(40));
-    auto cachedGrow = BuildVerticalTateChuYokoModes("天12",
-            {{{3, 5}, skia_text::TateChuYokoSizing::kGrow}});
+    auto cachedGrow = BuildVerticalTateChuYokoModes("天12", {{{3, 5}, skia_text::TateChuYokoSizing::kGrow}});
     cachedAnnotated->layoutWithInlineExtent(400);
     cachedPlain->layoutWithInlineExtent(400);
     cachedGrow->layoutWithInlineExtent(400);
@@ -1643,7 +1673,8 @@ TEST_F(SkiaVerticalParagraph, P01_P05_PhysicalSizeAdvanceAndSymmetricColumnGrowt
     EXPECT_FLOAT_EQ(column.blockThickness, 90);
     EXPECT_NEAR(boxes[0].rect.centerX(), column.physicalBounds.centerX(), 0.01);
     EXPECT_NEAR(column.physicalBaseline - plain->getLayoutMetrics().columns[0].physicalBaseline,
-                (90 - plain->getLayoutMetrics().physicalSize.width()) / 2, 0.01);
+                (90 - plain->getLayoutMetrics().physicalSize.width()) / 2,
+                0.01);
     EXPECT_EQ(paragraph->getActualTextRange(0, true).end, 9u);
 }
 
@@ -1694,8 +1725,8 @@ TEST_F(SkiaVerticalParagraph, P06_P07_EllipsisHidesSourcePlaceholderAndSentinel)
     paragraph->layoutWithInlineExtent(80);
     EXPECT_TRUE(paragraph->didExceedMaxLines());
     EXPECT_TRUE(paragraph->getRectsForPlaceholders().empty());
-    EXPECT_TRUE(paragraph->getRectsForRange(1, 2, skia_text::RectHeightStyle::kTight,
-                                           skia_text::RectWidthStyle::kTight).empty());
+    EXPECT_TRUE(paragraph->getRectsForRange(1, 2, skia_text::RectHeightStyle::kTight, skia_text::RectWidthStyle::kTight)
+                        .empty());
     EXPECT_EQ(static_cast<skia_text::ParagraphImpl*>(paragraph.get())->text().size(), 12u);
     auto empty = BuildCoreParagraph("", PrimaryStyle(40));
     empty->layoutWithInlineExtent(80);
@@ -1709,8 +1740,8 @@ TEST_F(SkiaVerticalParagraph, P07_P08_RangeClusterAndCoordinateUseExactPlacehold
     });
     paragraph->layoutWithInlineExtent(200);
     const auto placeholders = paragraph->getRectsForPlaceholders();
-    const auto range = paragraph->getRectsForRange(1, 2, skia_text::RectHeightStyle::kTight,
-                                                   skia_text::RectWidthStyle::kTight);
+    const auto range =
+            paragraph->getRectsForRange(1, 2, skia_text::RectHeightStyle::kTight, skia_text::RectWidthStyle::kTight);
     ASSERT_EQ(placeholders.size(), 1u);
     ASSERT_EQ(range.size(), 1u);
     ExpectRectNear(range[0].rect, placeholders[0].rect);
@@ -1731,8 +1762,8 @@ TEST_F(SkiaVerticalParagraph, P06_ObjectOnlyOverflowEllipsisHidesPlaceholder) {
     paragraph->layoutWithInlineExtent(80);
     EXPECT_TRUE(paragraph->didExceedMaxLines());
     EXPECT_TRUE(paragraph->getRectsForPlaceholders().empty());
-    EXPECT_TRUE(paragraph->getRectsForRange(0, 1, skia_text::RectHeightStyle::kTight,
-                                           skia_text::RectWidthStyle::kTight).empty());
+    EXPECT_TRUE(paragraph->getRectsForRange(0, 1, skia_text::RectHeightStyle::kTight, skia_text::RectWidthStyle::kTight)
+                        .empty());
     RecordingPainter painter;
     paragraph->paint(&painter, 0, 0);
     EXPECT_GT(painter.textBlobCount, 0);
@@ -1769,13 +1800,17 @@ TEST_F(SkiaVerticalParagraph, P10_IndentJustifyLineHeightAndBaselineShiftLeavePl
     style.setHeight(1.5f);
     style.setBaselineShift(-10);
     style.setLetterSpacing(4);
-    auto paragraph = BuildConfiguredParagraph("天", style, [](auto& config) {
-        config.setTextIndent(10, false);
-        config.setTextAlign(skia_text::TextAlign::kJustify);
-    }, [](auto* builder) {
-        builder->addPlaceholder(MiddlePlaceholder(100, 25));
-        builder->addText("地玄黃宇宙");
-    });
+    auto paragraph = BuildConfiguredParagraph(
+            "天",
+            style,
+            [](auto& config) {
+                config.setTextIndent(10, false);
+                config.setTextAlign(skia_text::TextAlign::kJustify);
+            },
+            [](auto* builder) {
+                builder->addPlaceholder(MiddlePlaceholder(100, 25));
+                builder->addText("地玄黃宇宙");
+            });
     paragraph->layoutWithInlineExtent(100);
     const auto boxes = paragraph->getRectsForPlaceholders();
     ASSERT_EQ(boxes.size(), 1u);
@@ -1787,7 +1822,7 @@ TEST_F(SkiaVerticalParagraph, P10_IndentJustifyLineHeightAndBaselineShiftLeavePl
 }
 
 TEST_F(SkiaVerticalParagraph, P12_UnsupportedAlignmentBaselineOffsetAndInvalidDimensionsReject) {
-    for (auto value : {0, 1, 2}) {
+    for (auto value: {0, 1, 2}) {
         auto paragraph = BuildCoreParagraph("", PrimaryStyle(40), {}, [value](auto* builder) {
             auto placeholder = MiddlePlaceholder(20, 30);
             placeholder.fAlignment = static_cast<skia_text::PlaceholderAlignment>(value);
@@ -1795,31 +1830,40 @@ TEST_F(SkiaVerticalParagraph, P12_UnsupportedAlignmentBaselineOffsetAndInvalidDi
         });
         EXPECT_THROW(paragraph->layoutWithInlineExtent(100), std::invalid_argument);
     }
-    for (bool baseline : {false, true}) {
+    for (bool baseline: {false, true}) {
         auto paragraph = BuildCoreParagraph("", PrimaryStyle(40), {}, [baseline](auto* builder) {
             auto placeholder = MiddlePlaceholder(20, 30);
-            if (baseline) placeholder.fBaseline = skia_text::TextBaseline::kIdeographic;
-            else placeholder.fBaselineOffset = 1;
+            if (baseline)
+                placeholder.fBaseline = skia_text::TextBaseline::kIdeographic;
+            else
+                placeholder.fBaselineOffset = 1;
             builder->addPlaceholder(placeholder);
         });
         EXPECT_THROW(paragraph->layoutWithInlineExtent(100), std::invalid_argument);
     }
-    for (float value : {0.f, -1.f, std::numeric_limits<float>::infinity(),
-                        std::numeric_limits<float>::quiet_NaN()}) {
-        EXPECT_THROW(BuildCoreParagraph("", PrimaryStyle(40), {}, [value](auto* builder) {
-            builder->addPlaceholder(MiddlePlaceholder(value, 30));
-        }), std::invalid_argument);
-        EXPECT_THROW(BuildCoreParagraph("", PrimaryStyle(40), {}, [value](auto* builder) {
-            builder->addPlaceholder(MiddlePlaceholder(20, value));
-        }), std::invalid_argument);
+    for (float value: {0.f, -1.f, std::numeric_limits<float>::infinity(), std::numeric_limits<float>::quiet_NaN()}) {
+        EXPECT_THROW(BuildCoreParagraph("",
+                                        PrimaryStyle(40),
+                                        {},
+                                        [value](auto* builder) {
+                                            builder->addPlaceholder(MiddlePlaceholder(value, 30));
+                                        }),
+                     std::invalid_argument);
+        EXPECT_THROW(BuildCoreParagraph("",
+                                        PrimaryStyle(40),
+                                        {},
+                                        [value](auto* builder) {
+                                            builder->addPlaceholder(MiddlePlaceholder(20, value));
+                                        }),
+                     std::invalid_argument);
     }
 }
 
 TEST_F(SkiaVerticalParagraph, InlineObjectAlignmentUsesColumnEdgesAndBaseline) {
-    for (auto alignment : {skia_text::PlaceholderAlignment::kTop,
-                           skia_text::PlaceholderAlignment::kBottom,
-                           skia_text::PlaceholderAlignment::kMiddle,
-                           skia_text::PlaceholderAlignment::kBaseline}) {
+    for (auto alignment: {skia_text::PlaceholderAlignment::kTop,
+                          skia_text::PlaceholderAlignment::kBottom,
+                          skia_text::PlaceholderAlignment::kMiddle,
+                          skia_text::PlaceholderAlignment::kBaseline}) {
         auto paragraph = BuildCoreParagraph("天", PrimaryStyle(40), {}, [alignment](auto* builder) {
             auto placeholder = MiddlePlaceholder(60, 20);
             placeholder.fAlignment = alignment;
@@ -2319,11 +2363,8 @@ TEST_F(SkiaVerticalParagraph, V10_LongSidewaysRunsWrapOnlyAtBreakOpportunities) 
     EXPECT_NEAR(unbreakableMetrics.columns[0].blockThickness, 40, kTolerance);
     EXPECT_NEAR(unbreakableMetrics.physicalSize.width(), 40, kTolerance);
     EXPECT_NEAR(unbreakableMetrics.physicalSize.height(), 60, kTolerance);
-    EXPECT_GT(unbreakableMetrics.contentBounds.height(),
-              unbreakableMetrics.physicalSize.height());
-    EXPECT_NEAR(unbreakableMetrics.longestInlineExtent,
-                unbreakableMetrics.columns[0].inlineExtent,
-                kTolerance);
+    EXPECT_GT(unbreakableMetrics.contentBounds.height(), unbreakableMetrics.physicalSize.height());
+    EXPECT_NEAR(unbreakableMetrics.longestInlineExtent, unbreakableMetrics.columns[0].inlineExtent, kTolerance);
     EXPECT_TRUE(MetricsAreFinite(unbreakableMetrics));
     ExpectContiguousSourceRanges(unbreakableMetrics, Utf16Length(unbreakableText));
 
@@ -2336,8 +2377,7 @@ TEST_F(SkiaVerticalParagraph, V10_LongSidewaysRunsWrapOnlyAtBreakOpportunities) 
     for (const auto& column: wordMetrics.columns) {
         EXPECT_GT(column.utf16End, column.utf16Start);
         if (column.utf16End < Utf16Length(wordsText)) {
-            EXPECT_EQ(wordsText[column.utf16End - 1], ' ')
-                    << "columns must end at a legal whitespace break";
+            EXPECT_EQ(wordsText[column.utf16End - 1], ' ') << "columns must end at a legal whitespace break";
         }
     }
     EXPECT_TRUE(MetricsAreFinite(wordMetrics));
@@ -2629,9 +2669,7 @@ TEST_F(SkiaVerticalParagraph, V13d_LatinHardBreaksKeepPrecedingGlyphsAndColumnMe
     ASSERT_EQ(consecutiveMetrics.columns.size(), 3u);
     EXPECT_TRUE(consecutiveMetrics.columns[0].hardBreak);
     EXPECT_TRUE(consecutiveMetrics.columns[1].hardBreak);
-    EXPECT_NEAR(consecutiveMetrics.columns[0].inlineExtent,
-                plainMetrics.columns[0].inlineExtent,
-                kTolerance);
+    EXPECT_NEAR(consecutiveMetrics.columns[0].inlineExtent, plainMetrics.columns[0].inlineExtent, kTolerance);
     EXPECT_EQ(CountGlyphs(SnapshotRuns(consecutive.get())), 3u);
 
     auto leading = BuildParagraph("\nABC", LatinStyle(), {});
@@ -3239,9 +3277,7 @@ TEST_F(SkiaVerticalParagraph, V26_LineHeightOverrideUsesFontSizeWithoutReshaping
         } else {
             EXPECT_EQ(runs[0].glyphs, firstRuns[0].glyphs);
             EXPECT_EQ(runs[0].positions, firstRuns[0].positions);
-            EXPECT_NEAR(metrics.longestInlineExtent,
-                        snapshots.front().longest,
-                        kTolerance);
+            EXPECT_NEAR(metrics.longestInlineExtent, snapshots.front().longest, kTolerance);
         }
 
         const auto snapshot = Capture(paragraph.get());
@@ -3281,9 +3317,8 @@ TEST_F(SkiaVerticalParagraph, V27_LineHeightOverrideHonorsSignedHalfLeading) {
         auto paragraph = BuildParagraph("A", style, {});
         paragraph->layoutWithInlineExtent(std::numeric_limits<SkScalar>::infinity());
 
-        const SkScalar expectedAscent = halfLeading
-                ? naturalAscent + (targetThickness - naturalThickness) * 0.5f
-                : targetThickness * (naturalAscent / naturalThickness);
+        const SkScalar expectedAscent = halfLeading ? naturalAscent + (targetThickness - naturalThickness) * 0.5f
+                                                    : targetThickness * (naturalAscent / naturalThickness);
         const SkScalar expectedDescent = targetThickness - expectedAscent;
         const auto& metrics = paragraph->getLayoutMetrics();
         ASSERT_EQ(metrics.columns.size(), 1u);
@@ -3357,8 +3392,8 @@ TEST_F(SkiaVerticalParagraph, V29_EmptyColumnsUseSelectedStyleAndHardBreaksDoNot
     style.setHeightOverride(true);
     style.setHeight(1.5f);
     const SkScalar expectedThickness = 48;
-    for (const std::string& text: {std::string(), std::string("A\n"), std::string("\nA"),
-                                   std::string("A\n\n"), std::string("A\r\n")}) {
+    for (const std::string& text:
+         {std::string(), std::string("A\n"), std::string("\nA"), std::string("A\n\n"), std::string("A\r\n")}) {
         SCOPED_TRACE(text);
         auto paragraph = BuildParagraph(text, style, {});
         paragraph->layoutWithInlineExtent(std::numeric_limits<SkScalar>::infinity());
@@ -3408,8 +3443,7 @@ TEST_F(SkiaVerticalParagraph, V30_SmallLineHeightKeepsInkAndQueriesOnFinalColumn
     ASSERT_EQ(boxes.size(), 1u);
     EXPECT_NEAR(boxes[0].rect.width(), metrics.columns[0].blockThickness, kTolerance);
     EXPECT_NEAR(boxes[0].rect.left(), metrics.columns[0].physicalBounds.left(), kTolerance);
-    const auto position = paragraph->getGlyphPositionAtCoordinate(boxes[0].rect.centerX(),
-                                                                 boxes[0].rect.centerY());
+    const auto position = paragraph->getGlyphPositionAtCoordinate(boxes[0].rect.centerX(), boxes[0].rect.centerY());
     EXPECT_GE(position.position, 0u);
     EXPECT_LE(position.position, Utf16Length("漢"));
 
@@ -3493,24 +3527,20 @@ TEST_F(SkiaVerticalParagraph, V32_FixedInlineLineHeightOnlyChangesColumnGeometry
         const auto snapshot = Capture(paragraph.get());
         ASSERT_EQ(snapshot.columns.size(), baselineSnapshot.columns.size());
         EXPECT_NEAR(snapshot.physicalSize.height(), inlineExtent, kTolerance);
-        EXPECT_NEAR(snapshot.physicalSize.width(),
-                    baselineSnapshot.columns.size() * height * fontSize,
-                    kTolerance);
+        EXPECT_NEAR(snapshot.physicalSize.width(), baselineSnapshot.columns.size() * height * fontSize, kTolerance);
         EXPECT_NEAR(snapshot.longest, baselineSnapshot.longest, kTolerance);
         EXPECT_NEAR(snapshot.minIntrinsic, baselineSnapshot.minIntrinsic, kTolerance);
         EXPECT_NEAR(snapshot.maxIntrinsic, baselineSnapshot.maxIntrinsic, kTolerance);
         for (size_t index = 0; index < snapshot.columns.size(); ++index) {
             EXPECT_EQ(snapshot.columns[index].utf16Start, baselineSnapshot.columns[index].utf16Start);
             EXPECT_EQ(snapshot.columns[index].utf16End, baselineSnapshot.columns[index].utf16End);
-            EXPECT_NEAR(snapshot.columns[index].inlineExtent,
-                        baselineSnapshot.columns[index].inlineExtent,
-                        kTolerance);
+            EXPECT_NEAR(snapshot.columns[index].inlineExtent, baselineSnapshot.columns[index].inlineExtent, kTolerance);
             EXPECT_NEAR(snapshot.columns[index].blockThickness, height * fontSize, kTolerance);
-            EXPECT_NEAR(snapshot.columns[index].bounds.top(),
-                        baselineSnapshot.columns[index].bounds.top(),
-                        kTolerance);
+            EXPECT_NEAR(snapshot.columns[index].bounds.top(), baselineSnapshot.columns[index].bounds.top(), kTolerance);
         }
-        EXPECT_NEAR(std::accumulate(snapshot.columns.begin(), snapshot.columns.end(), SkScalar(0),
+        EXPECT_NEAR(std::accumulate(snapshot.columns.begin(),
+                                    snapshot.columns.end(),
+                                    SkScalar(0),
                                     [](SkScalar sum, const SnapshotColumn& column) {
                                         return sum + column.blockThickness;
                                     }),
@@ -3703,8 +3733,8 @@ TEST_F(SkiaVerticalParagraph, V36_InterleavedLineHeightVariantsRemainCacheIsolat
         ParagraphSnapshot snapshot;
     };
     std::vector<Variant> variants;
-    for (const auto [height, halfLeading]: {std::pair{1.0f, false}, std::pair{1.5f, false},
-                                                      std::pair{2.0f, false}, std::pair{1.5f, true}}) {
+    for (const auto [height, halfLeading]:
+         {std::pair{1.0f, false}, std::pair{1.5f, false}, std::pair{2.0f, false}, std::pair{1.5f, true}}) {
         auto style = PrimaryStyle(32);
         style.setHeightOverride(true);
         style.setHeight(height);
@@ -3812,10 +3842,12 @@ TEST_F(SkiaVerticalParagraph, V37_LineHeightVisualRasterProbe) {
     auto render = [](skia_text::Paragraph* paragraph, const char* path) {
         const auto& metrics = paragraph->getLayoutMetrics();
         constexpr SkScalar padding = 20;
-        const int width = std::max(360, SkScalarCeilToInt(std::max(metrics.physicalSize.width(),
-                                                                  metrics.inkBounds.right()) + padding * 2));
-        const int height = std::max(520, SkScalarCeilToInt(std::max(metrics.physicalSize.height(),
-                                                                   metrics.inkBounds.bottom()) + padding * 2));
+        const int width = std::max(
+                360,
+                SkScalarCeilToInt(std::max(metrics.physicalSize.width(), metrics.inkBounds.right()) + padding * 2));
+        const int height = std::max(
+                520,
+                SkScalarCeilToInt(std::max(metrics.physicalSize.height(), metrics.inkBounds.bottom()) + padding * 2));
         SkBitmap bitmap;
         bitmap.allocN32Pixels(width, height);
         bitmap.eraseColor(SK_ColorWHITE);
@@ -3864,8 +3896,7 @@ TEST_F(SkiaVerticalParagraph, V38_ControlCharactersAndTabsFollowVerticalTextSema
     }
 
     auto measureInline = [](const std::string& text, bool replaceTabs) {
-        auto paragraph = BuildParagraph(text, LatinStyle(32),
-                {.replaceTabCharacters = replaceTabs});
+        auto paragraph = BuildParagraph(text, LatinStyle(32), {.replaceTabCharacters = replaceTabs});
         paragraph->layoutWithInlineExtent(std::numeric_limits<SkScalar>::infinity());
         const auto& metrics = paragraph->getLayoutMetrics();
         EXPECT_EQ(metrics.columns.size(), 1u);
@@ -3911,22 +3942,25 @@ TEST_F(SkiaVerticalParagraph, V24_UnsupportedVerticalCombinationsAreRejectedExpl
                                                 style.setStrutStyle(strut);
                                             }),
                    "strut");
-    expectRejected(BuildConfiguredParagraph("漢字",
-                                            PrimaryStyle(),
-                                            [](skia_text::ParagraphStyle& style) {
-                                                style.setTextHeightBehavior(skia_text::kDisableFirstAscent);
-                                            }),
-                   "height behavior");
-    expectRejected(BuildConfiguredParagraph(
-                           "漢字",
-                           PrimaryStyle(),
-                           [](skia_text::ParagraphStyle&) {},
-                           [](skia_text::ParagraphBuilder* builder) {
-                               skia_text::RubyStyle rubyStyle;
-                               rubyStyle.position = skia_text::RubyPosition::Below;
-                               builder->addRuby(skia_text::RubyAnnotation({0, 3}, "かん", rubyStyle));
-                           }),
-                   "ruby");
+    {
+        auto heightBehaviorParagraph =
+                BuildConfiguredParagraph("漢字", PrimaryStyle(), [](skia_text::ParagraphStyle& style) {
+                    style.setTextHeightBehavior(skia_text::kDisableFirstAscent);
+                });
+        EXPECT_NO_THROW(heightBehaviorParagraph->layoutWithInlineExtent(200));
+    }
+    {
+        auto belowRubyParagraph = BuildConfiguredParagraph(
+                "漢字",
+                PrimaryStyle(),
+                [](skia_text::ParagraphStyle&) {},
+                [](skia_text::ParagraphBuilder* builder) {
+                    skia_text::RubyStyle rubyStyle;
+                    rubyStyle.position = skia_text::RubyPosition::Below;
+                    builder->addRuby(skia_text::RubyAnnotation({0, 3}, "かん", rubyStyle));
+                });
+        EXPECT_NO_THROW(belowRubyParagraph->layoutWithInlineExtent(200));
+    }
     expectRejected(BuildConfiguredParagraph(
                            "漢字",
                            PrimaryStyle(),
@@ -3941,22 +3975,31 @@ TEST_F(SkiaVerticalParagraph, V24_UnsupportedVerticalCombinationsAreRejectedExpl
                            }),
                    "placeholder");
 
-    for (auto decoration: {skia_text::TextDecoration::kUnderline,
-                           skia_text::TextDecoration::kLineThrough,
-                           static_cast<skia_text::TextDecoration>(
-                                   static_cast<int>(skia_text::TextDecoration::kUnderline) |
-                                   static_cast<int>(skia_text::TextDecoration::kLineThrough))}) {
+    for (auto decoration:
+         {skia_text::TextDecoration::kUnderline,
+          skia_text::TextDecoration::kLineThrough,
+          static_cast<skia_text::TextDecoration>(static_cast<int>(skia_text::TextDecoration::kUnderline) |
+                                                 static_cast<int>(skia_text::TextDecoration::kLineThrough))}) {
         auto supported = DecorationStyleFor(PrimaryStyle(), decoration);
         EXPECT_NO_THROW(BuildParagraph("漢字", supported, {})->layoutWithInlineExtent(300));
     }
     auto overline = DecorationStyleFor(PrimaryStyle(), skia_text::TextDecoration::kOverline);
-    expectRejected(BuildParagraph("漢字", overline, {}), "overline");
+    overline.setHeightOverride(true);
+    overline.setHeight(1.6f);
+    {
+        auto p = BuildParagraph("傍線（上線）", overline, {});
+        EXPECT_NO_THROW(p->layoutWithInlineExtent(300));
+        SkBitmap bm;
+        bm.allocN32Pixels(128, 300);
+        bm.eraseColor(SK_ColorTRANSPARENT);
+        SkCanvas canvas(bm);
+        EXPECT_NO_THROW(p->paint(&canvas, 0, 0));
+    }
     auto overlineCombined = DecorationStyleFor(
             PrimaryStyle(),
-            static_cast<skia_text::TextDecoration>(
-                    static_cast<int>(skia_text::TextDecoration::kUnderline) |
-                    static_cast<int>(skia_text::TextDecoration::kOverline)));
-    expectRejected(BuildParagraph("漢字", overlineCombined, {}), "underline overline combination");
+            static_cast<skia_text::TextDecoration>(static_cast<int>(skia_text::TextDecoration::kUnderline) |
+                                                   static_cast<int>(skia_text::TextDecoration::kOverline)));
+    EXPECT_NO_THROW(BuildParagraph("漢字", overlineCombined, {})->layoutWithInlineExtent(300));
 
     auto gaps = DecorationStyleFor(PrimaryStyle(), skia_text::TextDecoration::kUnderline);
     gaps.setDecorationMode(skia_text::TextDecorationMode::kGaps);
@@ -3965,16 +4008,35 @@ TEST_F(SkiaVerticalParagraph, V24_UnsupportedVerticalCombinationsAreRejectedExpl
                       skia_text::TextDecorationStyle::kDotted,
                       skia_text::TextDecorationStyle::kDashed,
                       skia_text::TextDecorationStyle::kWavy}) {
-        auto nonSolid = DecorationStyleFor(PrimaryStyle(), skia_text::TextDecoration::kUnderline);
+        auto nonSolid = DecorationStyleFor(PrimaryStyle(), skia_text::TextDecoration::kUnderline, SK_ColorRED, 2.0f);
         nonSolid.setDecorationStyle(style);
-        expectRejected(BuildParagraph("漢字", nonSolid, {}), "non-solid decoration style");
+        nonSolid.setHeightOverride(true);
+        nonSolid.setHeight(1.6f);
+        auto p = BuildParagraph("装飾線の種類と太さ", nonSolid, {});
+        EXPECT_NO_THROW(p->layoutWithInlineExtent(300));
+        SkBitmap bm;
+        bm.allocN32Pixels(128, 300);
+        bm.eraseColor(SK_ColorTRANSPARENT);
+        SkCanvas canvas(bm);
+        EXPECT_NO_THROW(p->paint(&canvas, 0, 0));
+        bool foundRed = false;
+        for (int py = 0; py < bm.height() && !foundRed; ++py) {
+            for (int px = 0; px < bm.width(); ++px) {
+                const SkColor c = bm.getColor(px, py);
+                if (SkColorGetA(c) > 0 && SkColorGetR(c) > 180 && SkColorGetG(c) < 60 && SkColorGetB(c) < 60) {
+                    foundRed = true;
+                    break;
+                }
+            }
+        }
+        EXPECT_TRUE(foundRed);
     }
     for (SkScalar multiplier: {SkScalar(0),
                                SkScalar(-1),
                                std::numeric_limits<SkScalar>::quiet_NaN(),
                                std::numeric_limits<SkScalar>::infinity()}) {
-        auto invalidMultiplier = DecorationStyleFor(
-                PrimaryStyle(), skia_text::TextDecoration::kUnderline, SK_ColorRED, multiplier);
+        auto invalidMultiplier =
+                DecorationStyleFor(PrimaryStyle(), skia_text::TextDecoration::kUnderline, SK_ColorRED, multiplier);
         expectRejected(BuildParagraph("漢字", invalidMultiplier, {}), "invalid decoration multiplier");
     }
     auto background = PrimaryStyle();
@@ -4169,8 +4231,7 @@ TEST_F(SkiaVerticalParagraph, V43_MixedRunThicknessOverflowFailsExplicitly) {
         builder->addText("j", 1);
         builder->pop();
     });
-    EXPECT_THROW(paragraph->layoutWithInlineExtent(std::numeric_limits<SkScalar>::infinity()),
-                 std::invalid_argument);
+    EXPECT_THROW(paragraph->layoutWithInlineExtent(std::numeric_limits<SkScalar>::infinity()), std::invalid_argument);
 }
 
 TEST_F(SkiaVerticalParagraph, V44_PixelIndentMovesOnlyTheFirstColumnAcrossWraps) {
@@ -4180,18 +4241,15 @@ TEST_F(SkiaVerticalParagraph, V44_PixelIndentMovesOnlyTheFirstColumnAcrossWraps)
     ASSERT_GT(advance, 0);
 
     constexpr SkScalar kIndent = 24;
-    auto paragraph = BuildConfiguredParagraph("天地玄黃天地玄黃",
-                                              PrimaryStyle(),
-                                              [](skia_text::ParagraphStyle& style) {
-                                                  style.setTextIndent(kIndent, false);
-                                              });
+    auto paragraph = BuildConfiguredParagraph("天地玄黃天地玄黃", PrimaryStyle(), [](skia_text::ParagraphStyle& style) {
+        style.setTextIndent(kIndent, false);
+    });
     paragraph->layoutWithInlineExtent(advance * 3);
     const auto& metrics = paragraph->getLayoutMetrics();
 
     ASSERT_GE(metrics.columns.size(), 2u);
     EXPECT_NEAR(metrics.columns[0].physicalBounds.top(), kIndent, kTolerance);
-    EXPECT_NEAR(metrics.columns[0].physicalBounds.bottom(), kIndent + metrics.columns[0].inlineExtent,
-                kTolerance);
+    EXPECT_NEAR(metrics.columns[0].physicalBounds.bottom(), kIndent + metrics.columns[0].inlineExtent, kTolerance);
     for (size_t index = 1; index < metrics.columns.size(); ++index) {
         EXPECT_NEAR(metrics.columns[index].physicalBounds.top(), 0, kTolerance);
     }
@@ -4201,17 +4259,14 @@ TEST_F(SkiaVerticalParagraph, V44_PixelIndentMovesOnlyTheFirstColumnAcrossWraps)
     const auto boxes = TightBoxes(paragraph.get(), 0, 1);
     ASSERT_EQ(boxes.size(), 1u);
     EXPECT_NEAR(boxes.front().rect.top(), kIndent, kTolerance);
-
 }
 
 TEST_F(SkiaVerticalParagraph, V45_NegativeIndentSharesPainterPathVisitorAndRangeGeometry) {
     constexpr SkScalar kIndent = -30;
     auto plain = BuildParagraph("天", PrimaryStyle(), {});
-    auto indented = BuildConfiguredParagraph("天",
-                                             PrimaryStyle(),
-                                             [](skia_text::ParagraphStyle& style) {
-                                                 style.setTextIndent(kIndent, false);
-                                             });
+    auto indented = BuildConfiguredParagraph("天", PrimaryStyle(), [](skia_text::ParagraphStyle& style) {
+        style.setTextIndent(kIndent, false);
+    });
     plain->layoutWithInlineExtent(300);
     indented->layoutWithInlineExtent(300);
 
@@ -4262,16 +4317,12 @@ TEST_F(SkiaVerticalParagraph, V46_PercentageIndentUsesHeightOnlyAndZeroesIntrins
     constexpr char kText[] = "天地玄黃天地";
 
     auto plain = BuildParagraph(kText, PrimaryStyle(), {});
-    auto percent = BuildConfiguredParagraph(kText,
-                                            PrimaryStyle(),
-                                            [](skia_text::ParagraphStyle& style) {
-                                                style.setTextIndent(25, true);
-                                            });
-    auto pixels = BuildConfiguredParagraph(kText,
-                                           PrimaryStyle(),
-                                           [&](skia_text::ParagraphStyle& style) {
-                                               style.setTextIndent(advance, false);
-                                           });
+    auto percent = BuildConfiguredParagraph(kText, PrimaryStyle(), [](skia_text::ParagraphStyle& style) {
+        style.setTextIndent(25, true);
+    });
+    auto pixels = BuildConfiguredParagraph(kText, PrimaryStyle(), [&](skia_text::ParagraphStyle& style) {
+        style.setTextIndent(advance, false);
+    });
     plain->layoutWithInlineExtent(advance * 4);
     percent->layoutWithInlineExtent(advance * 4);
     pixels->layoutWithInlineExtent(advance * 4);
@@ -4282,40 +4333,32 @@ TEST_F(SkiaVerticalParagraph, V46_PercentageIndentUsesHeightOnlyAndZeroesIntrins
     ASSERT_EQ(percentMetrics.columns.size(), pixelMetrics.columns.size());
     for (size_t index = 0; index < percentMetrics.columns.size(); ++index) {
         EXPECT_NEAR(percentMetrics.columns[index].physicalBounds.top(),
-                    pixelMetrics.columns[index].physicalBounds.top(), kTolerance);
-        EXPECT_NEAR(percentMetrics.columns[index].inlineExtent,
-                    pixelMetrics.columns[index].inlineExtent, kTolerance);
+                    pixelMetrics.columns[index].physicalBounds.top(),
+                    kTolerance);
+        EXPECT_NEAR(percentMetrics.columns[index].inlineExtent, pixelMetrics.columns[index].inlineExtent, kTolerance);
     }
 
-    EXPECT_NEAR(percentMetrics.minIntrinsicInlineExtent,
-                plainMetrics.minIntrinsicInlineExtent, kTolerance);
-    EXPECT_NEAR(percentMetrics.maxIntrinsicInlineExtent,
-                plainMetrics.maxIntrinsicInlineExtent, kTolerance);
-    EXPECT_NEAR(pixelMetrics.minIntrinsicInlineExtent,
-                plainMetrics.minIntrinsicInlineExtent + advance, kTolerance);
-    EXPECT_NEAR(pixelMetrics.maxIntrinsicInlineExtent,
-                plainMetrics.maxIntrinsicInlineExtent + advance, kTolerance);
+    EXPECT_NEAR(percentMetrics.minIntrinsicInlineExtent, plainMetrics.minIntrinsicInlineExtent, kTolerance);
+    EXPECT_NEAR(percentMetrics.maxIntrinsicInlineExtent, plainMetrics.maxIntrinsicInlineExtent, kTolerance);
+    EXPECT_NEAR(pixelMetrics.minIntrinsicInlineExtent, plainMetrics.minIntrinsicInlineExtent + advance, kTolerance);
+    EXPECT_NEAR(pixelMetrics.maxIntrinsicInlineExtent, plainMetrics.maxIntrinsicInlineExtent + advance, kTolerance);
 
-    auto taller = BuildConfiguredParagraph(kText,
-                                           PrimaryStyle(),
-                                           [](skia_text::ParagraphStyle& style) {
-                                               style.setTextIndent(25, true);
-                                           });
+    auto taller = BuildConfiguredParagraph(kText, PrimaryStyle(), [](skia_text::ParagraphStyle& style) {
+        style.setTextIndent(25, true);
+    });
     taller->layoutWithInlineExtent(advance * 8);
-    EXPECT_NEAR(taller->getLayoutMetrics().columns[0].physicalBounds.top(),
-                advance * 2, kTolerance);
+    EXPECT_NEAR(taller->getLayoutMetrics().columns[0].physicalBounds.top(), advance * 2, kTolerance);
 
-    auto noWrapPercent = BuildConfiguredParagraph(kText,
-                                                  PrimaryStyle(),
-                                                  [](skia_text::ParagraphStyle& style) {
-                                                      style.setTextIndent(25, true);
-                                                  });
+    auto noWrapPercent = BuildConfiguredParagraph(kText, PrimaryStyle(), [](skia_text::ParagraphStyle& style) {
+        style.setTextIndent(25, true);
+    });
     auto noWrapPlain = BuildParagraph(kText, PrimaryStyle(), {});
     noWrapPercent->layoutWithInlineExtent(std::numeric_limits<SkScalar>::infinity());
     noWrapPlain->layoutWithInlineExtent(std::numeric_limits<SkScalar>::infinity());
     EXPECT_NEAR(noWrapPercent->getLayoutMetrics().columns[0].physicalBounds.top(), 0, kTolerance);
     EXPECT_NEAR(noWrapPercent->getLayoutMetrics().physicalSize.height(),
-                noWrapPlain->getLayoutMetrics().physicalSize.height(), kTolerance);
+                noWrapPlain->getLayoutMetrics().physicalSize.height(),
+                kTolerance);
 }
 
 TEST_F(SkiaVerticalParagraph, V47_AlignmentUsesTheFirstColumnAreaAfterIndent) {
@@ -4327,12 +4370,10 @@ TEST_F(SkiaVerticalParagraph, V47_AlignmentUsesTheFirstColumnAreaAfterIndent) {
     constexpr SkScalar kIndent = 30;
 
     auto build = [&](skia_text::TextAlign align, SkScalar indent) {
-        return BuildConfiguredParagraph("天",
-                                        PrimaryStyle(),
-                                        [&](skia_text::ParagraphStyle& style) {
-                                            style.setTextAlign(align);
-                                            style.setTextIndent(indent, false);
-                                        });
+        return BuildConfiguredParagraph("天", PrimaryStyle(), [&](skia_text::ParagraphStyle& style) {
+            style.setTextAlign(align);
+            style.setTextIndent(indent, false);
+        });
     };
     auto start = build(skia_text::TextAlign::kStart, kIndent);
     auto end = build(skia_text::TextAlign::kEnd, kIndent);
@@ -4340,26 +4381,24 @@ TEST_F(SkiaVerticalParagraph, V47_AlignmentUsesTheFirstColumnAreaAfterIndent) {
     auto hangingStart = build(skia_text::TextAlign::kStart, -kIndent);
     auto hangingEnd = build(skia_text::TextAlign::kEnd, -kIndent);
     auto hangingCenter = build(skia_text::TextAlign::kCenter, -kIndent);
-    for (auto* paragraph: {start.get(), end.get(), center.get(), hangingStart.get(), hangingEnd.get(), hangingCenter.get()}) {
+    for (auto* paragraph:
+         {start.get(), end.get(), center.get(), hangingStart.get(), hangingEnd.get(), hangingCenter.get()}) {
         paragraph->layoutWithInlineExtent(kHeight);
     }
 
     EXPECT_NEAR(start->getLayoutMetrics().columns[0].physicalBounds.top(), kIndent, kTolerance);
-    EXPECT_NEAR(end->getLayoutMetrics().columns[0].physicalBounds.top(),
-                kHeight - extent, kTolerance);
+    EXPECT_NEAR(end->getLayoutMetrics().columns[0].physicalBounds.top(), kHeight - extent, kTolerance);
     EXPECT_NEAR(center->getLayoutMetrics().columns[0].physicalBounds.top(),
-                kIndent + (kHeight - kIndent - extent) * 0.5f, kTolerance);
-    EXPECT_NEAR(hangingStart->getLayoutMetrics().columns[0].physicalBounds.top(),
-                -kIndent, kTolerance);
-    EXPECT_NEAR(hangingEnd->getLayoutMetrics().columns[0].physicalBounds.top(),
-                kHeight - extent, kTolerance);
+                kIndent + (kHeight - kIndent - extent) * 0.5f,
+                kTolerance);
+    EXPECT_NEAR(hangingStart->getLayoutMetrics().columns[0].physicalBounds.top(), -kIndent, kTolerance);
+    EXPECT_NEAR(hangingEnd->getLayoutMetrics().columns[0].physicalBounds.top(), kHeight - extent, kTolerance);
     EXPECT_NEAR(hangingCenter->getLayoutMetrics().columns[0].physicalBounds.top(),
-                -kIndent + (kHeight + kIndent - extent) * 0.5f, kTolerance);
+                -kIndent + (kHeight + kIndent - extent) * 0.5f,
+                kTolerance);
 
     const SkScalar overflowingIndent = kHeight - extent + 10;
-    for (auto align: {skia_text::TextAlign::kStart,
-                      skia_text::TextAlign::kEnd,
-                      skia_text::TextAlign::kCenter}) {
+    for (auto align: {skia_text::TextAlign::kStart, skia_text::TextAlign::kEnd, skia_text::TextAlign::kCenter}) {
         auto overflowing = build(align, overflowingIndent);
         overflowing->layoutWithInlineExtent(kHeight);
         const auto& metrics = overflowing->getLayoutMetrics();
@@ -4374,12 +4413,10 @@ TEST_F(SkiaVerticalParagraph, V48_HardBreaksEmptyColumnsAndDegenerateIndentsKeep
     auto build = [&](const std::string& text,
                      size_t maxLines = std::numeric_limits<size_t>::max(),
                      SkScalar indent = kIndent) {
-        return BuildConfiguredParagraph(text,
-                                        PrimaryStyle(),
-                                        [&](skia_text::ParagraphStyle& style) {
-                                            style.setTextIndent(indent, false);
-                                            style.setMaxLines(maxLines);
-                                        });
+        return BuildConfiguredParagraph(text, PrimaryStyle(), [&](skia_text::ParagraphStyle& style) {
+            style.setTextIndent(indent, false);
+            style.setMaxLines(maxLines);
+        });
     };
 
     auto hardBreak = build("漢\n字");
@@ -4448,11 +4485,9 @@ TEST_F(SkiaVerticalParagraph, V48_HardBreaksEmptyColumnsAndDegenerateIndentsKeep
     EXPECT_NEAR(atOrPastMetrics.columns[1].physicalBounds.top(), 0, kTolerance);
     EXPECT_NEAR(atOrPastMetrics.columns[0].inlineExtent, advance, kTolerance);
 
-    auto percentZero = BuildConfiguredParagraph("天",
-                                                PrimaryStyle(),
-                                                [](skia_text::ParagraphStyle& style) {
-                                                    style.setTextIndent(200, true);
-                                                });
+    auto percentZero = BuildConfiguredParagraph("天", PrimaryStyle(), [](skia_text::ParagraphStyle& style) {
+        style.setTextIndent(200, true);
+    });
     percentZero->layoutWithInlineExtent(0);
     EXPECT_NEAR(percentZero->getLayoutMetrics().columns[0].physicalBounds.top(), 0, kTolerance);
 }
@@ -4490,11 +4525,9 @@ TEST_F(SkiaVerticalParagraph, V49_InvalidIndentValuesFailAndFiniteLayoutsRecover
                                            }),
                   maximum);
 
-    auto recovering = BuildConfiguredParagraph("漢",
-                                               PrimaryStyle(),
-                                               [](skia_text::ParagraphStyle& style) {
-                                                   style.setTextIndent(200, true);
-                                               });
+    auto recovering = BuildConfiguredParagraph("漢", PrimaryStyle(), [](skia_text::ParagraphStyle& style) {
+        style.setTextIndent(200, true);
+    });
     EXPECT_THROW(recovering->layoutWithInlineExtent(maximum), std::invalid_argument);
     EXPECT_THROW(recovering->getLayoutMetrics(), std::logic_error);
     EXPECT_EQ(recovering->getHeight(), 0);
@@ -4517,16 +4550,12 @@ TEST_F(SkiaVerticalParagraph, V50_IntrinsicMetricsIncludeIndentOnlyOnTheFirstHar
     constexpr SkScalar kIndent = 30;
 
     auto plain = BuildParagraph("天\n天地玄黃", PrimaryStyle(), {});
-    auto indented = BuildConfiguredParagraph("天\n天地玄黃",
-                                             PrimaryStyle(),
-                                             [](skia_text::ParagraphStyle& style) {
-                                                 style.setTextIndent(kIndent, false);
-                                             });
-    auto percent = BuildConfiguredParagraph("天\n天地玄黃",
-                                            PrimaryStyle(),
-                                            [](skia_text::ParagraphStyle& style) {
-                                                style.setTextIndent(10, true);
-                                            });
+    auto indented = BuildConfiguredParagraph("天\n天地玄黃", PrimaryStyle(), [](skia_text::ParagraphStyle& style) {
+        style.setTextIndent(kIndent, false);
+    });
+    auto percent = BuildConfiguredParagraph("天\n天地玄黃", PrimaryStyle(), [](skia_text::ParagraphStyle& style) {
+        style.setTextIndent(10, true);
+    });
     plain->layoutWithInlineExtent(300);
     indented->layoutWithInlineExtent(300);
     percent->layoutWithInlineExtent(300);
@@ -4534,42 +4563,40 @@ TEST_F(SkiaVerticalParagraph, V50_IntrinsicMetricsIncludeIndentOnlyOnTheFirstHar
     const auto& plainMetrics = plain->getLayoutMetrics();
     const auto& indentedMetrics = indented->getLayoutMetrics();
     const auto& percentMetrics = percent->getLayoutMetrics();
-    EXPECT_NEAR(indentedMetrics.minIntrinsicInlineExtent,
-                plainMetrics.minIntrinsicInlineExtent + kIndent, kTolerance);
-    EXPECT_NEAR(indentedMetrics.maxIntrinsicInlineExtent,
-                plainMetrics.maxIntrinsicInlineExtent, kTolerance);
-    EXPECT_NEAR(percentMetrics.minIntrinsicInlineExtent,
-                plainMetrics.minIntrinsicInlineExtent, kTolerance);
-    EXPECT_NEAR(percentMetrics.maxIntrinsicInlineExtent,
-                plainMetrics.maxIntrinsicInlineExtent, kTolerance);
+    EXPECT_NEAR(indentedMetrics.minIntrinsicInlineExtent, plainMetrics.minIntrinsicInlineExtent + kIndent, kTolerance);
+    EXPECT_NEAR(indentedMetrics.maxIntrinsicInlineExtent, plainMetrics.maxIntrinsicInlineExtent, kTolerance);
+    EXPECT_NEAR(percentMetrics.minIntrinsicInlineExtent, plainMetrics.minIntrinsicInlineExtent, kTolerance);
+    EXPECT_NEAR(percentMetrics.maxIntrinsicInlineExtent, plainMetrics.maxIntrinsicInlineExtent, kTolerance);
 
     auto firstLongerPlain = BuildParagraph("天地\n玄黃", PrimaryStyle(), {});
-    auto firstLongerIndented = BuildConfiguredParagraph("天地\n玄黃",
-                                                        PrimaryStyle(),
-                                                        [](skia_text::ParagraphStyle& style) {
-                                                            style.setTextIndent(kIndent, false);
-                                                        });
+    auto firstLongerIndented =
+            BuildConfiguredParagraph("天地\n玄黃", PrimaryStyle(), [](skia_text::ParagraphStyle& style) {
+                style.setTextIndent(kIndent, false);
+            });
     firstLongerPlain->layoutWithInlineExtent(300);
     firstLongerIndented->layoutWithInlineExtent(300);
     EXPECT_NEAR(firstLongerIndented->getLayoutMetrics().longestInlineExtent,
-                firstLongerPlain->getLayoutMetrics().longestInlineExtent + kIndent, kTolerance);
+                firstLongerPlain->getLayoutMetrics().longestInlineExtent + kIndent,
+                kTolerance);
     EXPECT_NEAR(firstLongerIndented->getLayoutMetrics().maxIntrinsicInlineExtent,
-                firstLongerPlain->getLayoutMetrics().maxIntrinsicInlineExtent + kIndent, kTolerance);
+                firstLongerPlain->getLayoutMetrics().maxIntrinsicInlineExtent + kIndent,
+                kTolerance);
     EXPECT_NEAR(firstLongerIndented->getLayoutMetrics().minIntrinsicInlineExtent,
-                firstLongerPlain->getLayoutMetrics().minIntrinsicInlineExtent + kIndent, kTolerance);
+                firstLongerPlain->getLayoutMetrics().minIntrinsicInlineExtent + kIndent,
+                kTolerance);
 
     auto noWrapPlain = BuildParagraph("天地", PrimaryStyle(), {});
-    auto noWrapIndented = BuildConfiguredParagraph("天地",
-                                                   PrimaryStyle(),
-                                                   [](skia_text::ParagraphStyle& style) {
-                                                       style.setTextIndent(kIndent, false);
-                                                   });
+    auto noWrapIndented = BuildConfiguredParagraph("天地", PrimaryStyle(), [](skia_text::ParagraphStyle& style) {
+        style.setTextIndent(kIndent, false);
+    });
     noWrapPlain->layoutWithInlineExtent(std::numeric_limits<SkScalar>::infinity());
     noWrapIndented->layoutWithInlineExtent(std::numeric_limits<SkScalar>::infinity());
     EXPECT_NEAR(noWrapIndented->getLayoutMetrics().longestInlineExtent,
-                noWrapPlain->getLayoutMetrics().longestInlineExtent + kIndent, kTolerance);
+                noWrapPlain->getLayoutMetrics().longestInlineExtent + kIndent,
+                kTolerance);
     EXPECT_NEAR(noWrapIndented->getLayoutMetrics().physicalSize.height(),
-                noWrapPlain->getLayoutMetrics().physicalSize.height() + kIndent, kTolerance);
+                noWrapPlain->getLayoutMetrics().physicalSize.height() + kIndent,
+                kTolerance);
 }
 
 TEST_F(SkiaVerticalParagraph, V51_CjkSoftWrappedColumnJustifiesAndSourceEndFallsBack) {
@@ -4629,8 +4656,8 @@ TEST_F(SkiaVerticalParagraph, V51_CjkSoftWrappedColumnJustifiesAndSourceEndFalls
         ASSERT_EQ(startBox.size(), 1u) << index;
         ASSERT_EQ(justifiedBox.size(), 1u) << index;
         EXPECT_NEAR(justifiedBox[0].rect.top(), startBox[0].rect.top() + 4.0f * index, kTolerance);
-        const SkScalar expectedBottom = std::min(startBox[0].rect.bottom() + 4.0f * (index + 1),
-                                                 metrics.columns[0].physicalBounds.bottom());
+        const SkScalar expectedBottom =
+                std::min(startBox[0].rect.bottom() + 4.0f * (index + 1), metrics.columns[0].physicalBounds.bottom());
         EXPECT_NEAR(justifiedBox[0].rect.bottom(), expectedBottom, kTolerance);
     }
 
@@ -4659,9 +4686,7 @@ TEST_F(SkiaVerticalParagraph, V52_HardBreakColumnsDoNotJustifyButFollowingSoftCo
     const SkScalar advance = InfiniteInlineExtent("天", PrimaryStyle());
     ASSERT_GT(advance, 0);
     const SkScalar height = advance * 4 + 12;
-    auto paragraph = BuildParagraph("天地\n玄黃宇宙洪荒",
-                                    PrimaryStyle(),
-                                    {.align = skia_text::TextAlign::kJustify});
+    auto paragraph = BuildParagraph("天地\n玄黃宇宙洪荒", PrimaryStyle(), {.align = skia_text::TextAlign::kJustify});
     paragraph->layoutWithInlineExtent(height);
 
     const auto& metrics = paragraph->getLayoutMetrics();
@@ -4749,9 +4774,7 @@ TEST_F(SkiaVerticalParagraph, V54_KanaUsesScriptExtensionsAndPunctuationAddsNoOp
 
     const SkScalar punctuationAdvance = InfiniteInlineExtent("天、地", style);
     const SkScalar punctuationHeight = punctuationAdvance + 12;
-    auto punctuation = BuildParagraph("天、地宇宙洪荒",
-                                      style,
-                                      {.align = skia_text::TextAlign::kJustify});
+    auto punctuation = BuildParagraph("天、地宇宙洪荒", style, {.align = skia_text::TextAlign::kJustify});
     punctuation->layoutWithInlineExtent(punctuationHeight);
     const auto punctuationColumns = ImplOf(punctuation.get())->verticalColumns();
     ASSERT_FALSE(punctuationColumns.empty());
@@ -4769,12 +4792,10 @@ TEST_F(SkiaVerticalParagraph, V55_FirstColumnIndentReducesOnlyTheFirstJustificat
 
     constexpr SkScalar kIndent = 24;
     const SkScalar indentedHeight = kIndent + advance * 4 + 12;
-    auto indented = BuildConfiguredParagraph(text,
-                                             PrimaryStyle(),
-                                             [](skia_text::ParagraphStyle& style) {
-                                                 style.setTextAlign(skia_text::TextAlign::kJustify);
-                                                 style.setTextIndent(kIndent, false);
-                                             });
+    auto indented = BuildConfiguredParagraph(text, PrimaryStyle(), [](skia_text::ParagraphStyle& style) {
+        style.setTextAlign(skia_text::TextAlign::kJustify);
+        style.setTextIndent(kIndent, false);
+    });
     indented->layoutWithInlineExtent(indentedHeight);
     const auto& indentedMetrics = indented->getLayoutMetrics();
     ASSERT_EQ(indentedMetrics.columns.size(), 3u);
@@ -4792,12 +4813,11 @@ TEST_F(SkiaVerticalParagraph, V55_FirstColumnIndentReducesOnlyTheFirstJustificat
     EXPECT_FALSE(indentedColumns[2].justified);
 
     const SkScalar percentHeight = advance * 4 + 12;
-    auto percentage = BuildConfiguredParagraph("天地玄黃宇宙洪荒",
-                                               PrimaryStyle(),
-                                               [](skia_text::ParagraphStyle& style) {
-                                                   style.setTextAlign(skia_text::TextAlign::kJustify);
-                                                   style.setTextIndent(10, true);
-                                               });
+    auto percentage =
+            BuildConfiguredParagraph("天地玄黃宇宙洪荒", PrimaryStyle(), [](skia_text::ParagraphStyle& style) {
+                style.setTextAlign(skia_text::TextAlign::kJustify);
+                style.setTextIndent(10, true);
+            });
     percentage->layoutWithInlineExtent(percentHeight);
     const auto& percentageMetrics = percentage->getLayoutMetrics();
     const SkScalar percentageIndent = percentHeight * 0.1f;
@@ -4811,25 +4831,19 @@ TEST_F(SkiaVerticalParagraph, V55_FirstColumnIndentReducesOnlyTheFirstJustificat
                 (percentHeight - percentageIndent - advance * 3) * 0.5f,
                 kTolerance);
     EXPECT_TRUE(percentageColumns[1].justified);
-    EXPECT_NEAR(percentageColumns[1].justificationStep,
-                (percentHeight - advance * 4) / 3.0f,
-                kTolerance);
+    EXPECT_NEAR(percentageColumns[1].justificationStep, (percentHeight - advance * 4) / 3.0f, kTolerance);
 
     constexpr SkScalar kNegativeIndent = -30;
     const SkScalar negativeHeight = advance * 4 + 12;
-    auto negative = BuildConfiguredParagraph("天地玄黃宇宙洪荒",
-                                             PrimaryStyle(),
-                                             [](skia_text::ParagraphStyle& style) {
-                                                 style.setTextAlign(skia_text::TextAlign::kJustify);
-                                                 style.setTextIndent(kNegativeIndent, false);
-                                             });
+    auto negative = BuildConfiguredParagraph("天地玄黃宇宙洪荒", PrimaryStyle(), [](skia_text::ParagraphStyle& style) {
+        style.setTextAlign(skia_text::TextAlign::kJustify);
+        style.setTextIndent(kNegativeIndent, false);
+    });
     negative->layoutWithInlineExtent(negativeHeight);
     const auto& negativeMetrics = negative->getLayoutMetrics();
     ASSERT_EQ(negativeMetrics.columns.size(), 2u);
     EXPECT_NEAR(negativeMetrics.columns[0].physicalBounds.top(), kNegativeIndent, kTolerance);
-    EXPECT_NEAR(negativeMetrics.columns[0].inlineExtent,
-                negativeHeight - kNegativeIndent,
-                kTolerance);
+    EXPECT_NEAR(negativeMetrics.columns[0].inlineExtent, negativeHeight - kNegativeIndent, kTolerance);
     const auto negativeColumns = ImplOf(negative.get())->verticalColumns();
     ASSERT_EQ(negativeColumns.size(), 2u);
     EXPECT_TRUE(negativeColumns[0].justified);
@@ -4865,9 +4879,7 @@ TEST_F(SkiaVerticalParagraph, V56_NoWrapZeroHeightMaxLinesAndOverflowFallBackToS
         EXPECT_NEAR(zeroMetrics.columns[index].inlineExtent, advance, kTolerance) << index;
     }
 
-    auto limited = BuildParagraph(text,
-                                  PrimaryStyle(),
-                                  {.align = skia_text::TextAlign::kJustify, .maxLines = 1});
+    auto limited = BuildParagraph(text, PrimaryStyle(), {.align = skia_text::TextAlign::kJustify, .maxLines = 1});
     limited->layoutWithInlineExtent(advance * 2 + 12);
     const auto& limitedMetrics = limited->getLayoutMetrics();
     ASSERT_EQ(limitedMetrics.columns.size(), 1u);
@@ -4880,9 +4892,8 @@ TEST_F(SkiaVerticalParagraph, V56_NoWrapZeroHeightMaxLinesAndOverflowFallBackToS
     EXPECT_NEAR(limitedMetrics.columns[0].inlineExtent, advance * 2 + 12, kTolerance);
 
     const auto latin = LatinStyle(20);
-    auto overflow = BuildParagraph("supercalifragilisticexpialidocious",
-                                   latin,
-                                   {.align = skia_text::TextAlign::kJustify});
+    auto overflow =
+            BuildParagraph("supercalifragilisticexpialidocious", latin, {.align = skia_text::TextAlign::kJustify});
     overflow->layoutWithInlineExtent(10);
     const auto& overflowMetrics = overflow->getLayoutMetrics();
     ASSERT_EQ(overflowMetrics.columns.size(), 1u);
@@ -4893,9 +4904,7 @@ TEST_F(SkiaVerticalParagraph, V56_NoWrapZeroHeightMaxLinesAndOverflowFallBackToS
     EXPECT_TRUE(overflowColumns[0].justificationShifts.empty());
     EXPECT_TRUE(MetricsAreFinite(overflowMetrics));
 
-    auto singleLine = BuildParagraph(text,
-                                     PrimaryStyle(),
-                                     {.align = skia_text::TextAlign::kJustify, .maxLines = 1});
+    auto singleLine = BuildParagraph(text, PrimaryStyle(), {.align = skia_text::TextAlign::kJustify, .maxLines = 1});
     singleLine->layoutWithInlineExtent(std::numeric_limits<SkScalar>::infinity());
     const auto& singleLineMetrics = singleLine->getLayoutMetrics();
     ASSERT_EQ(singleLineMetrics.columns.size(), 1u);
@@ -4998,12 +5007,11 @@ TEST_F(SkiaVerticalParagraph, V58_WhitespaceRunsCountOnceAndEdgesDoNotCreateOppo
 
     const auto startRuns = SnapshotRuns(start.get());
     const auto runs = SnapshotRuns(justified.get());
-    EXPECT_NEAR(VisitorOriginAtUtf8(runs, 0, 2).y() - VisitorOriginAtUtf8(startRuns, 0, 2).y(),
-                0.0f, kTolerance);
-    EXPECT_NEAR(VisitorOriginAtUtf8(runs, 0, 7).y() - VisitorOriginAtUtf8(startRuns, 0, 7).y(),
-                step, kTolerance);
+    EXPECT_NEAR(VisitorOriginAtUtf8(runs, 0, 2).y() - VisitorOriginAtUtf8(startRuns, 0, 2).y(), 0.0f, kTolerance);
+    EXPECT_NEAR(VisitorOriginAtUtf8(runs, 0, 7).y() - VisitorOriginAtUtf8(startRuns, 0, 7).y(), step, kTolerance);
     EXPECT_NEAR(VisitorOriginAtUtf8(runs, 0, 12).y() - VisitorOriginAtUtf8(startRuns, 0, 12).y(),
-                step * 2.0f, kTolerance);
+                step * 2.0f,
+                kTolerance);
     EXPECT_TRUE(MetricsAreFinite(metrics));
 }
 
@@ -5112,11 +5120,10 @@ TEST_F(SkiaVerticalParagraph, V62_EllipsisShapesUprightAndSidewaysAffixesAtClust
     ASSERT_FALSE(cjkAffix[0].glyphs.empty());
     EXPECT_EQ(cjkAffix[0].starts.size(), cjkAffix[0].glyphs.size() + 1);
     EXPECT_EQ(cjkAffix[0].starts.front(), 3u);
-    EXPECT_TRUE(std::all_of(cjkAffix[0].starts.begin(), cjkAffix[0].starts.end(),
-                            [&](uint32_t start) { return start == 3u; }));
-    EXPECT_NEAR(cjkAffix[0].origin.y(),
-                cjkMetrics.columns[0].physicalBounds.top() + advance,
-                kTolerance);
+    EXPECT_TRUE(std::all_of(cjkAffix[0].starts.begin(), cjkAffix[0].starts.end(), [&](uint32_t start) {
+        return start == 3u;
+    }));
+    EXPECT_NEAR(cjkAffix[0].origin.y(), cjkMetrics.columns[0].physicalBounds.top() + advance, kTolerance);
     for (const auto& run: cjkRuns) {
         if (IsSyntheticAffixRun(run)) {
             continue;
@@ -5139,11 +5146,11 @@ TEST_F(SkiaVerticalParagraph, V62_EllipsisShapesUprightAndSidewaysAffixesAtClust
     EXPECT_EQ(latinRuns[0].glyphs.size(), 3u);
     EXPECT_EQ(latinRuns[0].starts.size(), 4u);
     const uint32_t insertion = SkToU32(latinMetrics.columns[0].utf16End * 3);
-    EXPECT_TRUE(std::all_of(latinRuns[0].starts.begin(), latinRuns[0].starts.end(),
-                            [&](uint32_t start) { return start == insertion; }));
+    EXPECT_TRUE(std::all_of(latinRuns[0].starts.begin(), latinRuns[0].starts.end(), [&](uint32_t start) {
+        return start == insertion;
+    }));
     for (size_t index = 1; index < latinRuns[0].positions.size(); ++index) {
-        EXPECT_GE(latinRuns[0].positions[index].y(),
-                  latinRuns[0].positions[index - 1].y() - kTolerance);
+        EXPECT_GE(latinRuns[0].positions[index].y(), latinRuns[0].positions[index - 1].y() - kTolerance);
     }
 }
 
@@ -5170,15 +5177,10 @@ TEST_F(SkiaVerticalParagraph, V63_UnbreakableLatinOverflowTruncatesWholeGrapheme
     EXPECT_TRUE(MetricsAreFinite(metrics));
 
     skia_text::Paragraph::GlyphInfo lastRetained;
-    ASSERT_TRUE(ellipsis->getGlyphInfoAtUTF16Offset(metrics.columns[0].utf16End - 1,
-                                                    &lastRetained));
-    EXPECT_EQ(lastRetained.fGraphemeClusterTextRange.end,
-              metrics.columns[0].utf16End);
+    ASSERT_TRUE(ellipsis->getGlyphInfoAtUTF16Offset(metrics.columns[0].utf16End - 1, &lastRetained));
+    EXPECT_EQ(lastRetained.fGraphemeClusterTextRange.end, metrics.columns[0].utf16End);
     EXPECT_GT(SourceGlyphCount(SnapshotRuns(ellipsis.get())), 0u);
-    EXPECT_TRUE(TightBoxes(ellipsis.get(),
-                           metrics.columns[0].utf16End,
-                           Utf16Length(text))
-                        .empty());
+    EXPECT_TRUE(TightBoxes(ellipsis.get(), metrics.columns[0].utf16End, Utf16Length(text)).empty());
 }
 
 TEST_F(SkiaVerticalParagraph, V64_ShortContentAndExactFitDoNotCreateAnAffix) {
@@ -5234,9 +5236,7 @@ TEST_F(SkiaVerticalParagraph, V65_MaxLinesEllipsizesOnlyTheLastAllowedColumnAndH
     EXPECT_EQ(metrics.columns[0].utf16End, 2u);
     EXPECT_EQ(metrics.columns[1].utf16End, 3u);
     EXPECT_NEAR(metrics.physicalSize.width(), clipMetrics.physicalSize.width(), kTolerance);
-    EXPECT_NEAR(metrics.columns[0].blockThickness,
-                clipMetrics.columns[0].blockThickness,
-                kTolerance);
+    EXPECT_NEAR(metrics.columns[0].blockThickness, clipMetrics.columns[0].blockThickness, kTolerance);
     EXPECT_NEAR(metrics.columns[1].inlineExtent, advance * 2, kTolerance);
 
     const auto runs = SnapshotRuns(ellipsis.get());
@@ -5274,8 +5274,7 @@ TEST_F(SkiaVerticalParagraph, V66_HardBreaksTrailingWhitespaceAndEmptyColumnsUse
         const auto affix = SyntheticRuns(SnapshotRuns(paragraph.get()));
         ASSERT_EQ(affix.size(), 1u);
         EXPECT_EQ(affix[0].starts.front(), 6u);
-        EXPECT_NEAR(affix[0].origin.y(), metrics.columns[0].physicalBounds.top() + advance * 2,
-                    kTolerance);
+        EXPECT_NEAR(affix[0].origin.y(), metrics.columns[0].physicalBounds.top() + advance * 2, kTolerance);
         EXPECT_TRUE(TightBoxes(paragraph.get(), 2, 4).empty());
     }
 
@@ -5322,14 +5321,11 @@ TEST_F(SkiaVerticalParagraph, V67_IndentReducesOnlyTheAvailableLimitAndNeverMove
     };
     for (const auto& test: cases) {
         SCOPED_TRACE(test.value);
-        auto paragraph = BuildConfiguredParagraph(text,
-                                                  style,
-                                                  [&](skia_text::ParagraphStyle& paragraphStyle) {
-                                                      paragraphStyle.setMaxLines(1);
-                                                      paragraphStyle.setEllipsis(SkString("\xE2\x80\xA6"));
-                                                      paragraphStyle.setTextIndent(test.value,
-                                                                                  test.percentage);
-                                                  });
+        auto paragraph = BuildConfiguredParagraph(text, style, [&](skia_text::ParagraphStyle& paragraphStyle) {
+            paragraphStyle.setMaxLines(1);
+            paragraphStyle.setEllipsis(SkString("\xE2\x80\xA6"));
+            paragraphStyle.setTextIndent(test.value, test.percentage);
+        });
         paragraph->layoutWithInlineExtent(height);
         const auto& metrics = paragraph->getLayoutMetrics();
         ASSERT_EQ(metrics.columns.size(), 1u);
@@ -5357,11 +5353,7 @@ TEST_F(SkiaVerticalParagraph, V68_JustifyEllipsizedColumnFallsBackToStartWhileOt
     const std::string text = "天地玄黃宇宙洪荒";
 
     auto start = BuildParagraph(text, style, {.align = skia_text::TextAlign::kStart, .maxLines = 2});
-    auto justified = BuildEllipsisParagraph(text,
-                                            style,
-                                            2,
-                                            "\xE2\x80\xA6",
-                                            skia_text::TextAlign::kJustify);
+    auto justified = BuildEllipsisParagraph(text, style, 2, "\xE2\x80\xA6", skia_text::TextAlign::kJustify);
     start->layoutWithInlineExtent(height);
     justified->layoutWithInlineExtent(height);
     const auto& startMetrics = start->getLayoutMetrics();
@@ -5433,23 +5425,21 @@ TEST_F(SkiaVerticalParagraph, V69_CustomAtomicEmptyAndFallbackAffixesUseTheInser
     ASSERT_NE(source, sourceRuns.end());
     ASSERT_NE(source->font.getTypeface(), nullptr);
     ASSERT_NE(fallbackRuns.front().font.getTypeface(), nullptr);
-    EXPECT_NE(fallbackRuns.front().font.getTypeface()->uniqueID(),
-              source->font.getTypeface()->uniqueID());
+    EXPECT_NE(fallbackRuns.front().font.getTypeface()->uniqueID(), source->font.getTypeface()->uniqueID());
     EXPECT_NE(fallbackRuns.front().glyphs.front(), 0);
     EXPECT_NEAR(fallbackRuns.front().font.getSize(), 48, kTolerance);
 
     auto firstStyle = PrimaryStyle(20);
     auto secondStyle = PrimaryStyle(48);
-    auto styled = BuildCustomParagraph(
-            {.maxLines = 1, .ellipsis = "\xE2\x80\xA6"},
-            [&](skia_text::ParagraphBuilder* builder) {
-                builder->pushStyle(firstStyle);
-                builder->addText("bb", 2);
-                builder->pop();
-                builder->pushStyle(secondStyle);
-                builder->addText("AA", 2);
-                builder->pop();
-            });
+    auto styled = BuildCustomParagraph({.maxLines = 1, .ellipsis = "\xE2\x80\xA6"},
+                                       [&](skia_text::ParagraphBuilder* builder) {
+                                           builder->pushStyle(firstStyle);
+                                           builder->addText("bb", 2);
+                                           builder->pop();
+                                           builder->pushStyle(secondStyle);
+                                           builder->addText("AA", 2);
+                                           builder->pop();
+                                       });
     styled->layoutWithInlineExtent(65);
     const auto& styledMetrics = styled->getLayoutMetrics();
     ASSERT_EQ(styledMetrics.columns.size(), 1u);
@@ -5514,15 +5504,9 @@ TEST_F(SkiaVerticalParagraph, V71_EllipsisMetricsKeepIntrinsicColumnAndPhysicalW
     EXPECT_NEAR(metrics.physicalSize.width(), clipMetrics.physicalSize.width(), kTolerance);
     EXPECT_NEAR(metrics.physicalSize.height(), height, kTolerance);
     EXPECT_LE(metrics.longestInlineExtent, height + kTolerance);
-    EXPECT_NEAR(metrics.minIntrinsicInlineExtent,
-                clipMetrics.minIntrinsicInlineExtent,
-                kTolerance);
-    EXPECT_NEAR(metrics.maxIntrinsicInlineExtent,
-                clipMetrics.maxIntrinsicInlineExtent,
-                kTolerance);
-    EXPECT_NEAR(metrics.columns[0].blockThickness,
-                clipMetrics.columns[0].blockThickness,
-                kTolerance);
+    EXPECT_NEAR(metrics.minIntrinsicInlineExtent, clipMetrics.minIntrinsicInlineExtent, kTolerance);
+    EXPECT_NEAR(metrics.maxIntrinsicInlineExtent, clipMetrics.maxIntrinsicInlineExtent, kTolerance);
+    EXPECT_NEAR(metrics.columns[0].blockThickness, clipMetrics.columns[0].blockThickness, kTolerance);
     EXPECT_LE(metrics.contentBounds.height(), height + kTolerance);
     EXPECT_TRUE(MetricsAreFinite(metrics));
 }
@@ -5564,8 +5548,7 @@ TEST_F(SkiaVerticalParagraph, V72_PaintPathVisitorRangeAndHitUseTheFinalAffixGeo
     EXPECT_TRUE(TightBoxes(paragraph.get(), insertionUtf16, Utf16Length(text)).empty());
     const auto retainedBoxes = TightBoxes(paragraph.get(), 0, Utf16Length(text));
     ASSERT_EQ(retainedBoxes.size(), 1u);
-    EXPECT_LE(retainedBoxes.front().rect.bottom(),
-              metrics.columns[0].physicalBounds.top() + advance + kTolerance);
+    EXPECT_LE(retainedBoxes.front().rect.bottom(), metrics.columns[0].physicalBounds.top() + advance + kTolerance);
 
     const SkScalar hitX = metrics.columns[0].physicalBounds.centerX();
     const SkScalar hitY = affix[0].origin.y() + 1.0f;
@@ -5678,9 +5661,9 @@ TEST_F(SkiaVerticalParagraph, V75_SidewaysUnderlineUsesTheSamePhysicalSideWithou
 
 TEST_F(SkiaVerticalParagraph, V76_LineThroughAndCombinedDecorationsKeepIndependentGeometryAndOrder) {
     auto combination = PrimaryStyle(48);
-    combination.setDecoration(static_cast<skia_text::TextDecoration>(
-            static_cast<int>(skia_text::TextDecoration::kUnderline) |
-            static_cast<int>(skia_text::TextDecoration::kLineThrough)));
+    combination.setDecoration(
+            static_cast<skia_text::TextDecoration>(static_cast<int>(skia_text::TextDecoration::kUnderline) |
+                                                   static_cast<int>(skia_text::TextDecoration::kLineThrough)));
     combination.setDecorationColor(SK_ColorRED);
     combination.setDecorationThicknessMultiplier(1.5f);
     auto paragraph = BuildParagraph("天", combination, {});
@@ -5704,10 +5687,8 @@ TEST_F(SkiaVerticalParagraph, V76_LineThroughAndCombinedDecorationsKeepIndepende
     }
 
     const auto& run = runs.front();
-    const SkScalar underlineThickness =
-            DecorationThickness(run, skia_text::TextDecoration::kUnderline, 1.5f);
-    const SkScalar throughThickness =
-            DecorationThickness(run, skia_text::TextDecoration::kLineThrough, 1.5f);
+    const SkScalar underlineThickness = DecorationThickness(run, skia_text::TextDecoration::kUnderline, 1.5f);
+    const SkScalar throughThickness = DecorationThickness(run, skia_text::TextDecoration::kLineThrough, 1.5f);
     EXPECT_NEAR(painter.decorations[0].rect.centerX(), UnderlineCenterX(run, underlineThickness), kTolerance);
     EXPECT_NEAR(painter.decorations[0].strokeWidth, underlineThickness, kTolerance);
     EXPECT_NEAR(painter.decorations[1].rect.centerX(), run.origin.x(), kTolerance);
@@ -5840,16 +5821,13 @@ TEST_F(SkiaVerticalParagraph, V79_AlignmentIndentAndJustifyMoveDecorationWithRet
     EXPECT_NEAR(endDecoration.front().rect.top(), kFiniteHeight - naturalHeight, 0.5f);
     EXPECT_NEAR(centerDecoration.front().rect.top(), (kFiniteHeight - naturalHeight) * 0.5f, 0.5f);
 
-    const auto justifiedStyle = DecorationStyleFor(PrimaryStyle(48),
-                                                    skia_text::TextDecoration::kUnderline,
-                                                    SK_ColorRED);
+    const auto justifiedStyle =
+            DecorationStyleFor(PrimaryStyle(48), skia_text::TextDecoration::kUnderline, SK_ColorRED);
     const SkScalar advance = InfiniteInlineExtent("天", justifiedStyle);
     ASSERT_GT(advance, 0);
     const SkScalar justifiedHeight = advance * 4 + 12;
     auto justifiedStart = BuildParagraph("天地玄黃宇宙洪荒", justifiedStyle, {});
-    auto justified = BuildParagraph("天地玄黃宇宙洪荒",
-                                    justifiedStyle,
-                                    {.align = skia_text::TextAlign::kJustify});
+    auto justified = BuildParagraph("天地玄黃宇宙洪荒", justifiedStyle, {.align = skia_text::TextAlign::kJustify});
     justifiedStart->layoutWithInlineExtent(justifiedHeight);
     justified->layoutWithInlineExtent(justifiedHeight);
     ASSERT_EQ(justified->getLayoutMetrics().columns.size(), 2u);
@@ -5858,12 +5836,8 @@ TEST_F(SkiaVerticalParagraph, V79_AlignmentIndentAndJustifyMoveDecorationWithRet
     ASSERT_EQ(startDecorations.size(), 2u);
     ASSERT_EQ(justifiedDecorations.size(), 2u);
     EXPECT_NEAR(justifiedDecorations[0].rect.top(), startDecorations[0].rect.top(), kTolerance);
-    EXPECT_NEAR(justifiedDecorations[0].rect.bottom(),
-                startDecorations[0].rect.bottom() + 12,
-                0.5f);
-    EXPECT_NEAR(justifiedDecorations[0].rect.height(),
-                SourceClusterCell(justified.get(), 9).bottom(),
-                kTolerance);
+    EXPECT_NEAR(justifiedDecorations[0].rect.bottom(), startDecorations[0].rect.bottom() + 12, 0.5f);
+    EXPECT_NEAR(justifiedDecorations[0].rect.height(), SourceClusterCell(justified.get(), 9).bottom(), kTolerance);
 }
 
 TEST_F(SkiaVerticalParagraph, V80_LineHeightAndMixedRunsKeepDecorationOnRunGeometry) {
@@ -5930,11 +5904,8 @@ TEST_F(SkiaVerticalParagraph, V81_MaxLinesAndEllipsisNeverDecorateHiddenOrSynthe
     ASSERT_EQ(clipped->getLayoutMetrics().columns.size(), 1u);
     const auto clippedDecorations = RecordDecorations(clipped.get());
     ASSERT_EQ(clippedDecorations.size(), 1u);
-    EXPECT_LE(clippedDecorations.front().rect.bottom(),
-              SourceClusterCell(clipped.get(), 3).bottom() + kTolerance);
-    EXPECT_NEAR(clippedDecorations.front().rect.bottom(),
-                SourceClusterCell(clipped.get(), 3).bottom(),
-                kTolerance);
+    EXPECT_LE(clippedDecorations.front().rect.bottom(), SourceClusterCell(clipped.get(), 3).bottom() + kTolerance);
+    EXPECT_NEAR(clippedDecorations.front().rect.bottom(), SourceClusterCell(clipped.get(), 3).bottom(), kTolerance);
     EXPECT_TRUE(TightBoxes(clipped.get(), 6, 7).empty());
     EXPECT_TRUE(clipped->didExceedMaxLines());
 
@@ -5959,18 +5930,17 @@ TEST_F(SkiaVerticalParagraph, V81_MaxLinesAndEllipsisNeverDecorateHiddenOrSynthe
     ASSERT_FALSE(SyntheticRuns(SnapshotRuns(customAffix.get())).empty());
     const auto customDecorations = RecordDecorations(customAffix.get());
     ASSERT_EQ(customDecorations.size(), 1u);
-    EXPECT_LE(customDecorations.front().rect.bottom(),
-              SourceClusterCell(customAffix.get(), 0).bottom() + kTolerance);
+    EXPECT_LE(customDecorations.front().rect.bottom(), SourceClusterCell(customAffix.get(), 0).bottom() + kTolerance);
 }
 
 TEST_F(SkiaVerticalParagraph, V82_DecorationOnlyExtendsInkAndNotLayoutRangesOrPaths) {
     const std::string text = "「漢字ABCかな」";
     auto plain = BuildParagraph(text, PrimaryStyle(40), {});
-    auto decoratedStyle = DecorationStyleFor(PrimaryStyle(40),
-                                             static_cast<skia_text::TextDecoration>(
-                                                     static_cast<int>(skia_text::TextDecoration::kUnderline) |
-                                                     static_cast<int>(skia_text::TextDecoration::kLineThrough)),
-                                             SK_ColorRED);
+    auto decoratedStyle = DecorationStyleFor(
+            PrimaryStyle(40),
+            static_cast<skia_text::TextDecoration>(static_cast<int>(skia_text::TextDecoration::kUnderline) |
+                                                   static_cast<int>(skia_text::TextDecoration::kLineThrough)),
+            SK_ColorRED);
     auto decorated = BuildParagraph(text, decoratedStyle, {});
     const SkScalar height = 180;
     plain->layoutWithInlineExtent(height);
@@ -6029,8 +5999,7 @@ TEST_F(SkiaVerticalParagraph, V83_CanvasAndParagraphPainterAgreeAndClipOnlyAffec
     EXPECT_NEAR(offsetDecorations.front().rect.top(), decorations.front().rect.top() + 23, kTolerance);
 
     const SkRect redBounds = SkRect::Make(MatchingBounds(canvasBitmap, IsRedLike).makeOutset(2, 2));
-    const SkRect clip = SkRect::MakeLTRB(redBounds.left(), redBounds.top(), redBounds.right(),
-                                         redBounds.centerY());
+    const SkRect clip = SkRect::MakeLTRB(redBounds.left(), redBounds.top(), redBounds.right(), redBounds.centerY());
     const auto clipped = RasterizeText(paragraph.get(), 45, 25, width, height, &clip);
     EXPECT_GT(NonWhitePixels(clipped, &clip), 0u);
     size_t outsideRed = 0;
@@ -6059,9 +6028,9 @@ skia_text::TextStyle BackgroundStyle(skia_text::TextStyle style, SkColor color =
 }
 
 skia_text::TextStyle ShadowStyle(skia_text::TextStyle style,
-                                  SkPoint offset = SkPoint::Make(65, 17),
-                                  double blurSigma = 0,
-                                  SkColor color = SK_ColorRED) {
+                                 SkPoint offset = SkPoint::Make(65, 17),
+                                 double blurSigma = 0,
+                                 SkColor color = SK_ColorRED) {
     style.addShadow(skia_text::TextShadow(color, offset, blurSigma));
     return style;
 }
@@ -6072,8 +6041,7 @@ RecordingPainter RecordGlyphPaints(skia_text::Paragraph* paragraph, SkScalar pai
     return painter;
 }
 
-void ExpectSharedShadowGeometry(const RecordingPainter& painter,
-                                 const std::vector<skia_text::TextShadow>& shadows) {
+void ExpectSharedShadowGeometry(const RecordingPainter& painter, const std::vector<skia_text::TextShadow>& shadows) {
     ASSERT_FALSE(painter.texts.empty());
     const size_t active = std::count_if(shadows.begin(), shadows.end(), [](const auto& shadow) {
         return shadow.hasShadow();
@@ -6118,10 +6086,11 @@ TEST_F(SkiaVerticalParagraph, RB01_RB08_RB10_AdjacentGroupsUseFinalColumnAndGlob
     ExpectSharedShadowGeometry(painted, style.getShadows());
     ASSERT_FALSE(painted.backgrounds.empty());
     ASSERT_FALSE(painted.decorations.empty());
-    EXPECT_TRUE(std::is_sorted(painted.paintOrder.begin(), painted.paintOrder.end(),
-            [](auto first, auto second) { return static_cast<int>(first) < static_cast<int>(second); }));
+    EXPECT_TRUE(std::is_sorted(painted.paintOrder.begin(), painted.paintOrder.end(), [](auto first, auto second) {
+        return static_cast<int>(first) < static_cast<int>(second);
+    }));
     const float baseRight = plain->getLayoutMetrics().columns[0].physicalBounds.right();
-    for (const auto& run : SnapshotRuns(ruby.get())) {
+    for (const auto& run: SnapshotRuns(ruby.get())) {
         if (run.flags & skia_text::Paragraph::kRubyAnnotation_VisitorFlag) {
             const float gap = run.starts[0] == 0 ? 2 : 7;
             EXPECT_GE(run.origin.x(), baseRight + gap);
@@ -6129,8 +6098,7 @@ TEST_F(SkiaVerticalParagraph, RB01_RB08_RB10_AdjacentGroupsUseFinalColumnAndGlob
     }
 }
 
-SkBitmap ShadowPixelOracle(const RecordingPainter& plain,
-                            const std::vector<skia_text::TextShadow>& shadows) {
+SkBitmap ShadowPixelOracle(const RecordingPainter& plain, const std::vector<skia_text::TextShadow>& shadows) {
     SkBitmap bitmap;
     bitmap.allocN32Pixels(640, 480);
     bitmap.eraseColor(SK_ColorWHITE);
@@ -6163,8 +6131,9 @@ SkBitmap ShadowPixelOracle(const RecordingPainter& plain,
         draw(glyph, {0, 0}, SK_ColorBLACK, 0);
     }
     for (const auto& decoration: plain.decorations) {
-        const skia_text::ParagraphPainter::DecorationStyle style(
-                decoration.color, decoration.strokeWidth, std::nullopt);
+        const skia_text::ParagraphPainter::DecorationStyle style(decoration.color,
+                                                                 decoration.strokeWidth,
+                                                                 std::nullopt);
         SkPaint paint(style.skPaint());
         paint.setStroke(false);
         canvas.drawRect(decoration.rect, paint);
@@ -6174,8 +6143,7 @@ SkBitmap ShadowPixelOracle(const RecordingPainter& plain,
 
 TEST_F(SkiaVerticalParagraph, SH01_FinalBlobsPhysicalOffsetsBlurLayersAndCanvasPixels) {
     for (const std::string text: {"天地", "Abgj", "天地Ab玄黃"}) {
-        for (const SkPoint offset: {SkPoint::Make(65, 17), SkPoint::Make(-55, -13),
-                                    SkPoint::Make(0, 0)}) {
+        for (const SkPoint offset: {SkPoint::Make(65, 17), SkPoint::Make(-55, -13), SkPoint::Make(0, 0)}) {
             auto style = ShadowStyle(PrimaryStyle(40), offset, 2.5);
             style.addShadow({SK_ColorBLUE, offset, 0});
             style.addShadow({SK_ColorTRANSPARENT, {3, -5}, 1});
@@ -6187,8 +6155,7 @@ TEST_F(SkiaVerticalParagraph, SH01_FinalBlobsPhysicalOffsetsBlurLayersAndCanvasP
             const auto painted = RecordGlyphPaints(paragraph.get(), 140, 60);
             ExpectSharedShadowGeometry(painted, style.getShadows());
             const auto bitmap = RasterizeText(paragraph.get(), 140, 60, 640, 480);
-            const auto oracle = ShadowPixelOracle(RecordGlyphPaints(plain.get(), 140, 60),
-                                                  style.getShadows());
+            const auto oracle = ShadowPixelOracle(RecordGlyphPaints(plain.get(), 140, 60), style.getShadows());
             EXPECT_EQ(DifferingPixels(bitmap, oracle), 0u) << text;
             EXPECT_GT(DifferingPixels(bitmap, RasterizeText(plain.get(), 140, 60, 640, 480)), 0u);
         }
@@ -6199,14 +6166,16 @@ TEST_F(SkiaVerticalParagraph, SH01_FinalBlobsPhysicalOffsetsBlurLayersAndCanvasP
     plain->layoutWithInlineExtent(100);
     EXPECT_TRUE(RecordGlyphPaints(noEffect.get()).shadows.empty());
     EXPECT_EQ(DifferingPixels(RasterizeText(noEffect.get(), 20, 20, 240, 240),
-                              RasterizeText(plain.get(), 20, 20, 240, 240)), 0u);
+                              RasterizeText(plain.get(), 20, 20, 240, 240)),
+              0u);
 }
 
 TEST_F(SkiaVerticalParagraph, SH02_MultipleStylesAndGlobalPaintOrder) {
-    auto style = ShadowStyle(BackgroundStyle(DecorationStyleFor(PrimaryStyle(40),
-            static_cast<skia_text::TextDecoration>(
-                    static_cast<int>(skia_text::TextDecoration::kUnderline) |
-                    static_cast<int>(skia_text::TextDecoration::kLineThrough)), SK_ColorBLUE)));
+    auto style = ShadowStyle(BackgroundStyle(DecorationStyleFor(
+            PrimaryStyle(40),
+            static_cast<skia_text::TextDecoration>(static_cast<int>(skia_text::TextDecoration::kUnderline) |
+                                                   static_cast<int>(skia_text::TextDecoration::kLineThrough)),
+            SK_ColorBLUE)));
     auto second = ShadowStyle(LatinStyle(30), {-43, 9}, 3, SK_ColorGREEN);
     auto paragraph = BuildCoreParagraph("天地", style, {}, [&](auto* builder) {
         builder->pushStyle(second);
@@ -6241,16 +6210,21 @@ TEST_F(SkiaVerticalParagraph, SH02_MultipleStylesAndGlobalPaintOrder) {
 }
 
 TEST_F(SkiaVerticalParagraph, SH03_JustifyIndentLineHeightMixedSizesAndIsolation) {
-    for (auto align: {skia_text::TextAlign::kStart, skia_text::TextAlign::kEnd,
-                      skia_text::TextAlign::kCenter, skia_text::TextAlign::kJustify}) {
+    for (auto align: {skia_text::TextAlign::kStart,
+                      skia_text::TextAlign::kEnd,
+                      skia_text::TextAlign::kCenter,
+                      skia_text::TextAlign::kJustify}) {
         auto style = PrimaryStyle(40);
         style.setHeight(0.8f);
         auto build = [&](bool shadow) {
-            return BuildConfiguredParagraph("天地玄黃宇宙", shadow ? ShadowStyle(style) : style,
+            return BuildConfiguredParagraph(
+                    "天地玄黃宇宙",
+                    shadow ? ShadowStyle(style) : style,
                     [&](auto& settings) {
                         settings.setTextIndent(17, false);
                         settings.setTextAlign(align);
-                    }, [&](auto* builder) {
+                    },
+                    [&](auto* builder) {
                         auto latin = LatinStyle(26);
                         latin.setHeight(1.5f);
                         builder->pushStyle(shadow ? ShadowStyle(latin) : latin);
@@ -6292,8 +6266,10 @@ TEST_F(SkiaVerticalParagraph, SH03_JustifyIndentLineHeightMixedSizesAndIsolation
             }
         }
         ExpectSharedShadowGeometry(RecordGlyphPaints(shadow.get()), ShadowStyle(style).getShadows());
-        EXPECT_EQ(DifferingPixels(RasterizeText(shadow.get(), 90, 40, 640, 480),
-                ShadowPixelOracle(RecordGlyphPaints(plain.get(), 90, 40), ShadowStyle(style).getShadows())), 0u);
+        EXPECT_EQ(DifferingPixels(
+                          RasterizeText(shadow.get(), 90, 40, 640, 480),
+                          ShadowPixelOracle(RecordGlyphPaints(plain.get(), 90, 40), ShadowStyle(style).getShadows())),
+                  0u);
     }
 }
 
@@ -6307,15 +6283,21 @@ TEST_F(SkiaVerticalParagraph, SH04_MaxLinesEllipsisAndAffixStyleOwnership) {
         ASSERT_TRUE(paragraph->didExceedMaxLines());
         ExpectSharedShadowGeometry(RecordGlyphPaints(paragraph.get()), style.getShadows());
         EXPECT_EQ(DifferingPixels(RasterizeText(paragraph.get(), 100, 40, 640, 480),
-                ShadowPixelOracle(RecordGlyphPaints(plain.get(), 100, 40), style.getShadows())), 0u);
+                                  ShadowPixelOracle(RecordGlyphPaints(plain.get(), 100, 40), style.getShadows())),
+                  0u);
         EXPECT_TRUE(TightBoxes(paragraph.get(), 6, 8).empty());
     }
     for (bool affixShadow: {false, true}) {
-        auto paragraph = BuildEllipsisParagraph("天", PrimaryStyle(40), 1, "Ab…", skia_text::TextAlign::kStart,
-                [&](auto* builder) {
-                    builder->pushStyle(affixShadow ? ShadowStyle(PrimaryStyle(40)) : PrimaryStyle(40));
-                    builder->addText("玄黃宇宙洪荒");
-                });
+        auto paragraph = BuildEllipsisParagraph("天",
+                                                PrimaryStyle(40),
+                                                1,
+                                                "Ab…",
+                                                skia_text::TextAlign::kStart,
+                                                [&](auto* builder) {
+                                                    builder->pushStyle(affixShadow ? ShadowStyle(PrimaryStyle(40))
+                                                                                   : PrimaryStyle(40));
+                                                    builder->addText("玄黃宇宙洪荒");
+                                                });
         paragraph->layoutWithInlineExtent(210);
         const auto runs = SnapshotRuns(paragraph.get());
         const auto synthetic = SyntheticRuns(runs);
@@ -6339,8 +6321,8 @@ TEST_F(SkiaVerticalParagraph, SH05_ClipPaintOffsetDirtyCacheAndFailureRecovery) 
     const auto clipped = RasterizeText(paragraph.get(), 70, 40, 640, 480, &clip);
     for (int pixelY = 0; pixelY < 480; ++pixelY) {
         for (int pixelX = 0; pixelX < 640; ++pixelX) {
-            EXPECT_EQ(clipped.getColor(pixelX, pixelY), clip.contains(pixelX + 0.5f, pixelY + 0.5f)
-                    ? bitmap.getColor(pixelX, pixelY) : SK_ColorWHITE);
+            EXPECT_EQ(clipped.getColor(pixelX, pixelY),
+                      clip.contains(pixelX + 0.5f, pixelY + 0.5f) ? bitmap.getColor(pixelX, pixelY) : SK_ColorWHITE);
         }
     }
     const auto initial = RecordGlyphPaints(paragraph.get());
@@ -6361,11 +6343,12 @@ TEST_F(SkiaVerticalParagraph, SH05_ClipPaintOffsetDirtyCacheAndFailureRecovery) 
     paragraph->updateFontSize(0, text.size(), 30);
     paragraph->updateTextAlign(skia_text::TextAlign::kEnd);
     paragraph->layoutWithInlineExtent(180);
-    auto reference = BuildParagraph(text, ShadowStyle(PrimaryStyle(30), {55, -9}, 3),
-                                     {.align = skia_text::TextAlign::kEnd});
+    auto reference =
+            BuildParagraph(text, ShadowStyle(PrimaryStyle(30), {55, -9}, 3), {.align = skia_text::TextAlign::kEnd});
     reference->layoutWithInlineExtent(180);
     EXPECT_EQ(DifferingPixels(RasterizeText(paragraph.get(), 70, 40, 640, 480),
-                              RasterizeText(reference.get(), 70, 40, 640, 480)), 0u);
+                              RasterizeText(reference.get(), 70, 40, 640, 480)),
+              0u);
     auto* cache = TestFontCollection()->getParagraphCache();
     cache->reset();
     cache->turnOn(true);
@@ -6391,10 +6374,8 @@ TEST_F(SkiaVerticalParagraph, SH05_ClipPaintOffsetDirtyCacheAndFailureRecovery) 
 
 TEST_F(SkiaVerticalParagraph, SH06_HorizontalShadowRegression) {
     auto style = ShadowStyle(PrimaryStyle(40), {55, 9}, 2);
-    auto paragraph = BuildCoreParagraph("天地Ab", style,
-            {.writingMode = skia_text::WritingMode::kHorizontalTb});
-    auto plain = BuildCoreParagraph("天地Ab", PrimaryStyle(40),
-            {.writingMode = skia_text::WritingMode::kHorizontalTb});
+    auto paragraph = BuildCoreParagraph("天地Ab", style, {.writingMode = skia_text::WritingMode::kHorizontalTb});
+    auto plain = BuildCoreParagraph("天地Ab", PrimaryStyle(40), {.writingMode = skia_text::WritingMode::kHorizontalTb});
     paragraph->layout(400);
     plain->layout(400);
     const auto recorded = RecordGlyphPaints(paragraph.get(), 30, 60);
@@ -6444,9 +6425,11 @@ TEST_F(SkiaVerticalParagraph, SH07_ShadowOnlyStyleChangesWithinOneShapedRun) {
 
 TEST_F(SkiaVerticalParagraph, SH08_BackgroundShadowGlyphDecorationPixelsAcrossColumns) {
     auto style = BackgroundStyle(DecorationStyleFor(PrimaryStyle(40),
-            static_cast<skia_text::TextDecoration>(
-                    static_cast<int>(skia_text::TextDecoration::kUnderline) |
-                    static_cast<int>(skia_text::TextDecoration::kLineThrough)), SK_ColorGREEN), SK_ColorYELLOW);
+                                                    static_cast<skia_text::TextDecoration>(
+                                                            static_cast<int>(skia_text::TextDecoration::kUnderline) |
+                                                            static_cast<int>(skia_text::TextDecoration::kLineThrough)),
+                                                    SK_ColorGREEN),
+                                 SK_ColorYELLOW);
     style.setHeight(0.5f);
     auto shadow = ShadowStyle(style, {25, -7}, 3, SK_ColorRED);
     auto paragraph = BuildParagraph("天地AB玄黃宇宙", shadow);
@@ -6475,7 +6458,8 @@ TEST_F(SkiaVerticalParagraph, BS01_OriginsPathsAndPixelsUsePhysicalShift) {
             const SkScalar baselineDelta = after.columns[0].baseline - before.columns[0].baseline;
             for (size_t index = 0; index < before.runs.size(); ++index) {
                 EXPECT_NEAR(after.runs[index].origin.x() - before.runs[index].origin.x(),
-                            baselineDelta - shift, kTolerance);
+                            baselineDelta - shift,
+                            kTolerance);
                 EXPECT_EQ(after.runs[index].origin.y(), before.runs[index].origin.y());
                 EXPECT_EQ(after.runs[index].positions, before.runs[index].positions);
                 EXPECT_EQ(after.runs[index].advance.height(), before.runs[index].advance.height());
@@ -6525,8 +6509,10 @@ TEST_F(SkiaVerticalParagraph, BS04_MixedMetricsLineHeightAndOrdinaryRunAnchor) {
 }
 
 TEST_F(SkiaVerticalParagraph, BS05_ColumnSidesGrowAndInlineGeometryIsIsolated) {
-    for (auto align: {skia_text::TextAlign::kStart, skia_text::TextAlign::kEnd,
-                      skia_text::TextAlign::kCenter, skia_text::TextAlign::kJustify}) {
+    for (auto align: {skia_text::TextAlign::kStart,
+                      skia_text::TextAlign::kEnd,
+                      skia_text::TextAlign::kCenter,
+                      skia_text::TextAlign::kJustify}) {
         auto build = [&](SkScalar shift) {
             auto style = PrimaryStyle(40);
             style.setBaselineShift(shift);
@@ -6556,9 +6542,11 @@ TEST_F(SkiaVerticalParagraph, BS05_ColumnSidesGrowAndInlineGeometryIsIsolated) {
                 EXPECT_EQ(column.bounds.top(), original.bounds.top());
                 EXPECT_NEAR(column.blockThickness, original.blockThickness + 60, kTolerance);
                 EXPECT_NEAR(column.bounds.right() - column.baseline,
-                            original.bounds.right() - original.baseline + (shift < 0 ? 60 : 0), kTolerance);
+                            original.bounds.right() - original.baseline + (shift < 0 ? 60 : 0),
+                            kTolerance);
                 EXPECT_NEAR(column.baseline - column.bounds.left(),
-                            original.baseline - original.bounds.left() + (shift > 0 ? 60 : 0), kTolerance);
+                            original.baseline - original.bounds.left() + (shift > 0 ? 60 : 0),
+                            kTolerance);
             }
             const auto boxes = TightBoxes(shifted.get(), 0, 8);
             ASSERT_EQ(boxes.size(), after.columns.size());
@@ -6573,9 +6561,10 @@ TEST_F(SkiaVerticalParagraph, BS05_ColumnSidesGrowAndInlineGeometryIsIsolated) {
 TEST_F(SkiaVerticalParagraph, BS08_EffectsFollowShiftOnceAndRetainPaintOrder) {
     for (const std::string text: {"天地", "Abcd", "天Ab地"}) {
         for (SkScalar shift: {-60.f, 60.f}) {
-            auto style = BackgroundStyle(DecorationStyleFor(PrimaryStyle(40),
+            auto style = BackgroundStyle(DecorationStyleFor(
+                    PrimaryStyle(40),
                     static_cast<skia_text::TextDecoration>(skia_text::TextDecoration::kUnderline |
-                                                          skia_text::TextDecoration::kLineThrough)));
+                                                           skia_text::TextDecoration::kLineThrough)));
             style = ShadowStyle(style, {17, -9}, 2, SK_ColorRED);
             auto plain = BuildParagraph(text, style);
             style.setBaselineShift(shift);
@@ -6585,7 +6574,8 @@ TEST_F(SkiaVerticalParagraph, BS08_EffectsFollowShiftOnceAndRetainPaintOrder) {
             const auto delta = shifted->getLayoutMetrics().columns[0].physicalBaseline -
                                plain->getLayoutMetrics().columns[0].physicalBaseline - shift;
             EXPECT_EQ(DifferingPixels(RasterizeText(plain.get(), 120 + delta, 40, 640, 520),
-                                     RasterizeText(shifted.get(), 120, 40, 640, 520)), 0u);
+                                      RasterizeText(shifted.get(), 120, 40, 640, 520)),
+                      0u);
             const auto before = RecordBackgrounds(plain.get());
             const auto after = RecordBackgrounds(shifted.get());
             ASSERT_EQ(before.size(), after.size());
@@ -6609,13 +6599,15 @@ TEST_F(SkiaVerticalParagraph, BS08_EffectsFollowShiftOnceAndRetainPaintOrder) {
 TEST_F(SkiaVerticalParagraph, BS10_HiddenAndDeletedSourcesDoNotExpandColumns) {
     for (const char* affix: {"", "…", "Ab…"}) {
         auto build = [&](SkScalar shift) {
-            return BuildCoreParagraph("天地玄黃", PrimaryStyle(40), {.maxLines = 1, .ellipsis = affix},
-                    [&](auto* builder) {
-                        auto hidden = PrimaryStyle(40);
-                        hidden.setBaselineShift(shift);
-                        builder->pushStyle(hidden);
-                        builder->addText("宇宙洪荒");
-                    });
+            return BuildCoreParagraph("天地玄黃",
+                                      PrimaryStyle(40),
+                                      {.maxLines = 1, .ellipsis = affix},
+                                      [&](auto* builder) {
+                                          auto hidden = PrimaryStyle(40);
+                                          hidden.setBaselineShift(shift);
+                                          builder->pushStyle(hidden);
+                                          builder->addText("宇宙洪荒");
+                                      });
         };
         auto plain = build(0);
         auto shifted = build(1000);
@@ -6645,8 +6637,7 @@ TEST_F(SkiaVerticalParagraph, BS10b_AffixUsesOwnShiftWithoutChangingTruncation) 
     auto shifted = build(-60);
     plain->layoutWithInlineExtent(130);
     shifted->layoutWithInlineExtent(130);
-    EXPECT_EQ(plain->getLayoutMetrics().columns[0].utf16End,
-              shifted->getLayoutMetrics().columns[0].utf16End);
+    EXPECT_EQ(plain->getLayoutMetrics().columns[0].utf16End, shifted->getLayoutMetrics().columns[0].utf16End);
     const auto before = SyntheticRuns(SnapshotRuns(plain.get()));
     const auto after = SyntheticRuns(SnapshotRuns(shifted.get()));
     ASSERT_FALSE(before.empty());
@@ -6660,7 +6651,8 @@ TEST_F(SkiaVerticalParagraph, BS10b_AffixUsesOwnShiftWithoutChangingTruncation) 
     }
     EXPECT_EQ(CorePath(plain.get(), delta), CorePath(shifted.get()));
     EXPECT_EQ(DifferingPixels(RasterizeText(plain.get(), 120 + delta, 40, 640, 520),
-                             RasterizeText(shifted.get(), 120, 40, 640, 520)), 0u);
+                              RasterizeText(shifted.get(), 120, 40, 640, 520)),
+              0u);
 }
 
 TEST_F(SkiaVerticalParagraph, BS05b_OppositeShiftsGrowBothSidesOfOneColumn) {
@@ -6892,10 +6884,12 @@ TEST_F(SkiaVerticalParagraph, BG03_SpanPaintIDPaintPropertiesAndGaps) {
     auto shaderParagraph = BuildParagraph("天", rich, {});
     shaderParagraph->layoutWithInlineExtent(200);
     const auto bitmap = RasterizeText(shaderParagraph.get(), 30, 20, 160, 240);
-    EXPECT_GT(PixelsMatching(bitmap, [](SkColor color) {
-        return SkColorGetG(color) > SkColorGetR(color) + 30 &&
-               SkColorGetG(color) > SkColorGetB(color) + 30;
-    }), 0u);
+    EXPECT_GT(PixelsMatching(bitmap,
+                             [](SkColor color) {
+                                 return SkColorGetG(color) > SkColorGetR(color) + 30 &&
+                                        SkColorGetG(color) > SkColorGetB(color) + 30;
+                             }),
+              0u);
 }
 
 TEST_F(SkiaVerticalParagraph, BG04_WhitespaceControlsTrimAndHardBreaks) {
@@ -6928,8 +6922,10 @@ TEST_F(SkiaVerticalParagraph, BG05_AlignmentIndentJustifyAndColumnsUseFinalGeome
     const auto indentedRects = RecordBackgrounds(indented.get());
     ASSERT_EQ(indentedRects.size(), 1u);
     EXPECT_NEAR(indentedRects[0].rect.top(), 25, kTolerance);
-    for (auto align: {skia_text::TextAlign::kStart, skia_text::TextAlign::kCenter,
-                     skia_text::TextAlign::kEnd, skia_text::TextAlign::kJustify}) {
+    for (auto align: {skia_text::TextAlign::kStart,
+                      skia_text::TextAlign::kCenter,
+                      skia_text::TextAlign::kEnd,
+                      skia_text::TextAlign::kJustify}) {
         auto paragraph = BuildParagraph("天地玄黃宇宙洪荒", BackgroundStyle(PrimaryStyle(40)), {.align = align});
         paragraph->layoutWithInlineExtent(170);
         const auto rects = RecordBackgrounds(paragraph.get());
@@ -6964,7 +6960,8 @@ TEST_F(SkiaVerticalParagraph, BG06_LineHeightAndMixedRunBoxes) {
 
 TEST_F(SkiaVerticalParagraph, BG07_MaxLinesAndEllipsisExcludeHiddenSourceAndAffix) {
     for (const char* affix: {static_cast<const char*>(nullptr), "…", "ABCDE"}) {
-        auto paragraph = BuildParagraph("天地玄黃宇宙洪荒", BackgroundStyle(PrimaryStyle(40)),
+        auto paragraph = BuildParagraph("天地玄黃宇宙洪荒",
+                                        BackgroundStyle(PrimaryStyle(40)),
                                         {.maxLines = 1, .ellipsis = affix});
         paragraph->layoutWithInlineExtent(130);
         const auto rects = RecordBackgrounds(paragraph.get());
@@ -6978,8 +6975,9 @@ TEST_F(SkiaVerticalParagraph, BG07_MaxLinesAndEllipsisExcludeHiddenSourceAndAffi
                 EXPECT_LE(rect.rect.bottom(), column.affix.inlineStart + kTolerance);
             }
         }
-        EXPECT_TRUE(paragraph->getRectsForRange(7, 8, skia_text::RectHeightStyle::kTight,
-                                               skia_text::RectWidthStyle::kTight).empty());
+        EXPECT_TRUE(
+                paragraph->getRectsForRange(7, 8, skia_text::RectHeightStyle::kTight, skia_text::RectWidthStyle::kTight)
+                        .empty());
     }
 }
 
@@ -7011,10 +7009,10 @@ TEST_F(SkiaVerticalParagraph, BG08_OnlyInkChangesAndSourcePathHitRemainIdentical
         EXPECT_EQ(plain->getPath(index, &plainPath), background->getPath(index, &backgroundPath));
         EXPECT_EQ(plainPath, backgroundPath);
     }
-    const auto plainRects = plain->getRectsForRange(0, 4, skia_text::RectHeightStyle::kTight,
-                                                   skia_text::RectWidthStyle::kTight);
-    const auto backgroundRects = background->getRectsForRange(0, 4, skia_text::RectHeightStyle::kTight,
-                                                             skia_text::RectWidthStyle::kTight);
+    const auto plainRects =
+            plain->getRectsForRange(0, 4, skia_text::RectHeightStyle::kTight, skia_text::RectWidthStyle::kTight);
+    const auto backgroundRects =
+            background->getRectsForRange(0, 4, skia_text::RectHeightStyle::kTight, skia_text::RectWidthStyle::kTight);
     ASSERT_EQ(plainRects.size(), backgroundRects.size());
     for (size_t index = 0; index < plainRects.size(); ++index) {
         ExpectRectNear(plainRects[index].rect, backgroundRects[index].rect);
@@ -7060,10 +7058,11 @@ TEST_F(SkiaVerticalParagraph, BG09_CanvasPainterClipAndOffsets) {
 }
 
 TEST_F(SkiaVerticalParagraph, BG10_AllBackgroundsBeforeGlyphsThenDecorations) {
-    auto style = BackgroundStyle(DecorationStyleFor(PrimaryStyle(40),
-            static_cast<skia_text::TextDecoration>(
-                    static_cast<int>(skia_text::TextDecoration::kUnderline) |
-                    static_cast<int>(skia_text::TextDecoration::kLineThrough)), SK_ColorBLUE));
+    auto style = BackgroundStyle(DecorationStyleFor(
+            PrimaryStyle(40),
+            static_cast<skia_text::TextDecoration>(static_cast<int>(skia_text::TextDecoration::kUnderline) |
+                                                   static_cast<int>(skia_text::TextDecoration::kLineThrough)),
+            SK_ColorBLUE));
     auto paragraph = BuildParagraph("天地玄黃", style, {});
     paragraph->layoutWithInlineExtent(90);
     RecordingPainter painter;
@@ -7107,7 +7106,8 @@ TEST_F(SkiaVerticalParagraph, BG12_UpdateDirtyFailureRecoveryAndCacheIsolation) 
     paragraph->layoutWithInlineExtent(230);
     paragraph->updateFontSize(0, text.size(), 30);
     paragraph->layoutWithInlineExtent(230);
-    auto reference = BuildParagraph(text, BackgroundStyle(PrimaryStyle(30), SK_ColorBLUE),
+    auto reference = BuildParagraph(text,
+                                    BackgroundStyle(PrimaryStyle(30), SK_ColorBLUE),
                                     {.align = skia_text::TextAlign::kEnd});
     reference->layoutWithInlineExtent(230);
     const auto updated = RecordBackgrounds(paragraph.get());
@@ -7145,8 +7145,9 @@ TEST_F(SkiaVerticalParagraph, BG12_UpdateDirtyFailureRecoveryAndCacheIsolation) 
 }
 
 TEST_F(SkiaVerticalParagraph, BG13_HorizontalBackgroundStillPaints) {
-    auto paragraph = BuildCoreParagraph("天地ABC", BackgroundStyle(PrimaryStyle(40)),
-                                         {.writingMode = skia_text::WritingMode::kHorizontalTb});
+    auto paragraph = BuildCoreParagraph("天地ABC",
+                                        BackgroundStyle(PrimaryStyle(40)),
+                                        {.writingMode = skia_text::WritingMode::kHorizontalTb});
     paragraph->layout(300);
     const auto rects = RecordBackgrounds(paragraph.get());
     EXPECT_FALSE(rects.empty());
@@ -7163,10 +7164,10 @@ TEST_F(SkiaVerticalParagraph, BG11_LinkRangeDoesNotAcquireBackgroundOnlyArea) {
     auto plain = BuildParagraph("天地", plainStyle, {});
     plain->layoutWithInlineExtent(200);
     background->layoutWithInlineExtent(200);
-    const auto before = plain->getRectsForRange(0, 1, skia_text::RectHeightStyle::kTight,
-                                               skia_text::RectWidthStyle::kTight);
-    const auto after = background->getRectsForRange(0, 1, skia_text::RectHeightStyle::kTight,
-                                                   skia_text::RectWidthStyle::kTight);
+    const auto before =
+            plain->getRectsForRange(0, 1, skia_text::RectHeightStyle::kTight, skia_text::RectWidthStyle::kTight);
+    const auto after =
+            background->getRectsForRange(0, 1, skia_text::RectHeightStyle::kTight, skia_text::RectWidthStyle::kTight);
     ASSERT_EQ(before.size(), 1u);
     ASSERT_EQ(after.size(), 1u);
     ExpectRectNear(before[0].rect, after[0].rect);
@@ -7333,11 +7334,13 @@ TEST_F(SkiaVerticalParagraph, TC07b_IndentSpacingBaselineShiftAndFallbackRuns) {
 }
 
 TEST_F(SkiaVerticalParagraph, TC11b_HorizontalInvalidRangeIsNoOpAndWhitespaceControlsAreAccepted) {
-    auto plain = BuildCoreParagraph("12", PrimaryStyle(40),
-            {.writingMode = skia_text::WritingMode::kHorizontalTb});
-    auto annotated = BuildCoreParagraph("12", PrimaryStyle(40),
-            {.writingMode = skia_text::WritingMode::kHorizontalTb},
-            [](auto* builder) { builder->addTateChuYoko({0, 99}); });
+    auto plain = BuildCoreParagraph("12", PrimaryStyle(40), {.writingMode = skia_text::WritingMode::kHorizontalTb});
+    auto annotated = BuildCoreParagraph("12",
+                                        PrimaryStyle(40),
+                                        {.writingMode = skia_text::WritingMode::kHorizontalTb},
+                                        [](auto* builder) {
+                                            builder->addTateChuYoko({0, 99});
+                                        });
     plain->layout(400);
     annotated->layout(400);
     ExpectSnapshotsNear(Capture(plain.get()), Capture(annotated.get()));
@@ -7347,7 +7350,9 @@ TEST_F(SkiaVerticalParagraph, TC11b_HorizontalInvalidRangeIsNoOpAndWhitespaceCon
     EXPECT_EQ(TightBoxes(trailing.get(), 0, 3).size(), 1u);
     EXPECT_EQ(TateChuYokoRuns(SnapshotRuns(trailing.get())).size(), 1u);
 
-    auto controls = BuildVerticalTateChuYoko("\xE2\x80\x8E" "12", {{0, 5}});
+    auto controls = BuildVerticalTateChuYoko("\xE2\x80\x8E"
+                                             "12",
+                                             {{0, 5}});
     controls->layoutWithInlineExtent(400);
     EXPECT_EQ(TightBoxes(controls.get(), 0, 3).size(), 1u);
     EXPECT_EQ(TateChuYokoRuns(SnapshotRuns(controls.get())).size(), 1u);
@@ -7355,14 +7360,12 @@ TEST_F(SkiaVerticalParagraph, TC11b_HorizontalInvalidRangeIsNoOpAndWhitespaceCon
 
 TEST_F(SkiaVerticalParagraph, TC17_GrowUsesNaturalCellWidthWithoutCompression) {
     auto style = PrimaryStyle(40);
-    auto reference = BuildCoreParagraph("ABC", style,
-            {.writingMode = skia_text::WritingMode::kHorizontalTb});
+    auto reference = BuildCoreParagraph("ABC", style, {.writingMode = skia_text::WritingMode::kHorizontalTb});
     reference->layout(10000);
     const SkScalar natural = reference->getMaxIntrinsicWidth();
     EXPECT_GT(natural, 40);
 
-    auto grow = BuildVerticalTateChuYokoModes("天ABC",
-            {{{3, 6}, skia_text::TateChuYokoSizing::kGrow}}, style);
+    auto grow = BuildVerticalTateChuYokoModes("天ABC", {{{3, 6}, skia_text::TateChuYokoSizing::kGrow}}, style);
     auto squeeze = BuildVerticalTateChuYoko("天ABC", {{3, 6}}, style);
     grow->layoutWithInlineExtent(400);
     squeeze->layoutWithInlineExtent(400);
@@ -7388,25 +7391,24 @@ TEST_F(SkiaVerticalParagraph, TC17_GrowUsesNaturalCellWidthWithoutCompression) {
     EXPECT_NEAR(growBoxes[0].rect.centerX(), growColumn.physicalBounds.centerX(), kTolerance);
     const SkScalar growAscent = growColumn.physicalBaseline - growColumn.physicalBounds.left();
     const SkScalar growDescent = growColumn.physicalBounds.right() - growColumn.physicalBaseline;
-    const SkScalar squeezeAscent =
-            squeezeColumn.physicalBaseline - squeezeColumn.physicalBounds.left();
-    const SkScalar squeezeDescent =
-            squeezeColumn.physicalBounds.right() - squeezeColumn.physicalBaseline;
+    const SkScalar squeezeAscent = squeezeColumn.physicalBaseline - squeezeColumn.physicalBounds.left();
+    const SkScalar squeezeDescent = squeezeColumn.physicalBounds.right() - squeezeColumn.physicalBaseline;
     EXPECT_NEAR(growAscent - squeezeAscent, growDescent - squeezeDescent, kTolerance);
     EXPECT_NEAR(grow->getLayoutMetrics().longestInlineExtent,
-                squeeze->getLayoutMetrics().longestInlineExtent, kTolerance);
+                squeeze->getLayoutMetrics().longestInlineExtent,
+                kTolerance);
 }
 
 TEST_F(SkiaVerticalParagraph, TC18_MixedSizingModesResolvePerGroup) {
     auto style = PrimaryStyle(40);
-    auto reference = BuildCoreParagraph("ABC", style,
-            {.writingMode = skia_text::WritingMode::kHorizontalTb});
+    auto reference = BuildCoreParagraph("ABC", style, {.writingMode = skia_text::WritingMode::kHorizontalTb});
     reference->layout(10000);
     const SkScalar natural = reference->getMaxIntrinsicWidth();
 
-    auto mixed = BuildVerticalTateChuYokoModes("天ABC12地",
-            {{{3, 6}, skia_text::TateChuYokoSizing::kGrow},
-             {{6, 8}, skia_text::TateChuYokoSizing::kSqueeze}}, style);
+    auto mixed = BuildVerticalTateChuYokoModes(
+            "天ABC12地",
+            {{{3, 6}, skia_text::TateChuYokoSizing::kGrow}, {{6, 8}, skia_text::TateChuYokoSizing::kSqueeze}},
+            style);
     mixed->layoutWithInlineExtent(400);
     const auto growBoxes = TightBoxes(mixed.get(), 1, 4);
     const auto squeezeBoxes = TightBoxes(mixed.get(), 4, 6);
@@ -7427,8 +7429,7 @@ TEST_F(SkiaVerticalParagraph, TC18_MixedSizingModesResolvePerGroup) {
 TEST_F(SkiaVerticalParagraph, TC19_GrowColumnSizeAndAtomicWrap) {
     auto style = PrimaryStyle(40);
     auto plain = BuildCoreParagraph("天", style);
-    auto grow = BuildVerticalTateChuYokoModes("天ABC",
-            {{{3, 6}, skia_text::TateChuYokoSizing::kGrow}}, style);
+    auto grow = BuildVerticalTateChuYokoModes("天ABC", {{{3, 6}, skia_text::TateChuYokoSizing::kGrow}}, style);
     plain->layoutWithInlineExtent(400);
     grow->layoutWithInlineExtent(400);
 
@@ -7437,11 +7438,9 @@ TEST_F(SkiaVerticalParagraph, TC19_GrowColumnSizeAndAtomicWrap) {
     ASSERT_EQ(growMetrics.columns.size(), 1u);
     EXPECT_GT(growMetrics.physicalSize.width(), plainMetrics.physicalSize.width());
     EXPECT_NEAR(growMetrics.physicalSize.width(), growMetrics.columns[0].blockThickness, kTolerance);
-    EXPECT_NEAR(growMetrics.physicalSize.width(),
-                TightBoxes(grow.get(), 1, 4)[0].rect.width(), kTolerance);
+    EXPECT_NEAR(growMetrics.physicalSize.width(), TightBoxes(grow.get(), 1, 4)[0].rect.width(), kTolerance);
 
-    auto wrapped = BuildVerticalTateChuYokoModes("天ABC地",
-            {{{3, 6}, skia_text::TateChuYokoSizing::kGrow}}, style);
+    auto wrapped = BuildVerticalTateChuYokoModes("天ABC地", {{{3, 6}, skia_text::TateChuYokoSizing::kGrow}}, style);
     wrapped->layoutWithInlineExtent(50);
     const auto& wrappedMetrics = wrapped->getLayoutMetrics();
     ASSERT_EQ(wrappedMetrics.columns.size(), 3u);
@@ -7456,13 +7455,11 @@ TEST_F(SkiaVerticalParagraph, TC19_GrowColumnSizeAndAtomicWrap) {
 
 TEST_F(SkiaVerticalParagraph, TC20_GrowQueryPathAndVisitorUseNaturalGeometry) {
     auto style = PrimaryStyle(40);
-    auto reference = BuildCoreParagraph("ABC", style,
-            {.writingMode = skia_text::WritingMode::kHorizontalTb});
+    auto reference = BuildCoreParagraph("ABC", style, {.writingMode = skia_text::WritingMode::kHorizontalTb});
     reference->layout(10000);
     const SkScalar natural = reference->getMaxIntrinsicWidth();
 
-    auto grow = BuildVerticalTateChuYokoModes("天ABC地",
-            {{{3, 6}, skia_text::TateChuYokoSizing::kGrow}}, style);
+    auto grow = BuildVerticalTateChuYokoModes("天ABC地", {{{3, 6}, skia_text::TateChuYokoSizing::kGrow}}, style);
     grow->layoutWithInlineExtent(400);
     const auto boxes = TightBoxes(grow.get(), 1, 4);
     ASSERT_EQ(boxes.size(), 1u);
@@ -7482,8 +7479,7 @@ TEST_F(SkiaVerticalParagraph, TC20_GrowQueryPathAndVisitorUseNaturalGeometry) {
     EXPECT_EQ(start.position, 1u);
     EXPECT_EQ(end.position, 4u);
 
-    auto onlyGroup = BuildVerticalTateChuYokoModes("ABC",
-            {{{0, 3}, skia_text::TateChuYokoSizing::kGrow}}, style);
+    auto onlyGroup = BuildVerticalTateChuYokoModes("ABC", {{{0, 3}, skia_text::TateChuYokoSizing::kGrow}}, style);
     onlyGroup->layoutWithInlineExtent(400);
     const auto onlyBoxes = TightBoxes(onlyGroup.get(), 0, 3);
     ASSERT_EQ(onlyBoxes.size(), 1u);
@@ -7501,14 +7497,14 @@ TEST_F(SkiaVerticalParagraph, TC20_GrowQueryPathAndVisitorUseNaturalGeometry) {
 
 TEST_F(SkiaVerticalParagraph, TC21_GrowEllipsisAdjacentGroupsAndFontSizeUpdate) {
     auto style = PrimaryStyle(40);
-    auto reference = BuildCoreParagraph("ABC", style,
-            {.writingMode = skia_text::WritingMode::kHorizontalTb});
+    auto reference = BuildCoreParagraph("ABC", style, {.writingMode = skia_text::WritingMode::kHorizontalTb});
     reference->layout(10000);
     const SkScalar natural = reference->getMaxIntrinsicWidth();
 
-    auto adjacent = BuildVerticalTateChuYokoModes("ABC12",
-            {{{0, 3}, skia_text::TateChuYokoSizing::kGrow},
-             {{3, 5}, skia_text::TateChuYokoSizing::kSqueeze}}, style);
+    auto adjacent = BuildVerticalTateChuYokoModes(
+            "ABC12",
+            {{{0, 3}, skia_text::TateChuYokoSizing::kGrow}, {{3, 5}, skia_text::TateChuYokoSizing::kSqueeze}},
+            style);
     adjacent->layoutWithInlineExtent(400);
     const auto adjacentRuns = TateChuYokoRuns(SnapshotRuns(adjacent.get()));
     ASSERT_EQ(adjacentRuns.size(), 2u);
@@ -7521,18 +7517,20 @@ TEST_F(SkiaVerticalParagraph, TC21_GrowEllipsisAdjacentGroupsAndFontSizeUpdate) 
     EXPECT_NEAR(growBoxes[0].rect.width(), natural, kTolerance);
     EXPECT_NEAR(squeezeBoxes[0].rect.width(), 40, kTolerance);
 
-    auto removed = BuildEllipsisParagraph("天地ABC", style, 1, "\xE2\x80\xA6",
-            skia_text::TextAlign::kStart,
-            [](auto* builder) {
-                builder->addTateChuYoko({6, 9}, skia_text::TateChuYokoSizing::kGrow);
-            });
+    auto removed = BuildEllipsisParagraph("天地ABC",
+                                          style,
+                                          1,
+                                          "\xE2\x80\xA6",
+                                          skia_text::TextAlign::kStart,
+                                          [](auto* builder) {
+                                              builder->addTateChuYoko({6, 9}, skia_text::TateChuYokoSizing::kGrow);
+                                          });
     removed->layoutWithInlineExtent(90);
     EXPECT_TRUE(removed->didExceedMaxLines());
     EXPECT_TRUE(TightBoxes(removed.get(), 2, 5).empty());
     EXPECT_TRUE(TateChuYokoRuns(SnapshotRuns(removed.get())).empty());
 
-    auto resized = BuildVerticalTateChuYokoModes("天ABC",
-            {{{3, 6}, skia_text::TateChuYokoSizing::kGrow}}, style);
+    auto resized = BuildVerticalTateChuYokoModes("天ABC", {{{3, 6}, skia_text::TateChuYokoSizing::kGrow}}, style);
     resized->layoutWithInlineExtent(400);
     const auto before = TightBoxes(resized.get(), 1, 4);
     ASSERT_EQ(before.size(), 1u);
@@ -7548,14 +7546,13 @@ TEST_F(SkiaVerticalParagraph, TC21_GrowEllipsisAdjacentGroupsAndFontSizeUpdate) 
 }
 
 std::unique_ptr<skia_text::Paragraph>
-BuildVerticalOrientation(
-        const std::string& text,
-        std::vector<skia_text::OrientationOverride> overrides,
-        const skia_text::TextStyle& textStyle = PrimaryStyle(40),
-        const BuildOptions& options = {},
-        const std::function<void(skia_text::ParagraphBuilder*)>& extra = {}) {
+BuildVerticalOrientation(const std::string& text,
+                         std::vector<skia_text::OrientationOverride> overrides,
+                         const skia_text::TextStyle& textStyle = PrimaryStyle(40),
+                         const BuildOptions& options = {},
+                         const std::function<void(skia_text::ParagraphBuilder*)>& extra = {}) {
     return BuildCoreParagraph(text, textStyle, options, [&](auto* builder) {
-        for (const auto& override : overrides) {
+        for (const auto& override: overrides) {
             builder->addOrientationOverride(override.range, override.orientation);
         }
         if (extra) {
@@ -7567,10 +7564,8 @@ BuildVerticalOrientation(
 TEST_F(SkiaVerticalParagraph, OR01_OR02_ParagraphUprightAndSidewaysOverrideEveryGrapheme) {
     const std::string text = "ABC漢12";
     const skia_text::TextRange all{0, text.size()};
-    auto upright = BuildVerticalOrientation(
-            text, {{all, skia_text::VerticalTextOrientation::kUpright}});
-    auto sideways = BuildVerticalOrientation(
-            text, {{all, skia_text::VerticalTextOrientation::kSideways}});
+    auto upright = BuildVerticalOrientation(text, {{all, skia_text::VerticalTextOrientation::kUpright}});
+    auto sideways = BuildVerticalOrientation(text, {{all, skia_text::VerticalTextOrientation::kSideways}});
     auto mixed = BuildCoreParagraph(text, PrimaryStyle(40));
     upright->layoutWithInlineExtent(1000);
     sideways->layoutWithInlineExtent(1000);
@@ -7580,18 +7575,18 @@ TEST_F(SkiaVerticalParagraph, OR01_OR02_ParagraphUprightAndSidewaysOverrideEvery
     const auto sidewaysRuns = SnapshotRuns(sideways.get());
     ASSERT_EQ(SourceGlyphCount(uprightRuns), Utf16Length(text));
     ASSERT_EQ(SourceGlyphCount(sidewaysRuns), Utf16Length(text));
-    for (const auto& run : uprightRuns) {
+    for (const auto& run: uprightRuns) {
         EXPECT_FALSE(run.sideways);
         EXPECT_TRUE(IsIdentity(run.transform));
     }
-    for (const auto& run : sidewaysRuns) {
+    for (const auto& run: sidewaysRuns) {
         EXPECT_TRUE(run.sideways);
         EXPECT_TRUE(IsClockwise(run.transform));
     }
 
     bool mixedHasUpright = false;
     bool mixedHasSideways = false;
-    for (const auto& run : SnapshotRuns(mixed.get())) {
+    for (const auto& run: SnapshotRuns(mixed.get())) {
         mixedHasUpright |= !run.sideways;
         mixedHasSideways |= run.sideways;
     }
@@ -7601,9 +7596,9 @@ TEST_F(SkiaVerticalParagraph, OR01_OR02_ParagraphUprightAndSidewaysOverrideEvery
 
 TEST_F(SkiaVerticalParagraph, OR03_OR04_SpanBoundariesAndMixedRestoreIcuClassification) {
     auto span = BuildVerticalOrientation("A漢B",
-            {{{0, 1}, skia_text::VerticalTextOrientation::kUpright},
-             {{1, 4}, skia_text::VerticalTextOrientation::kMixed},
-             {{4, 5}, skia_text::VerticalTextOrientation::kSideways}});
+                                         {{{0, 1}, skia_text::VerticalTextOrientation::kUpright},
+                                          {{1, 4}, skia_text::VerticalTextOrientation::kMixed},
+                                          {{4, 5}, skia_text::VerticalTextOrientation::kSideways}});
     span->layoutWithInlineExtent(1000);
     const auto runs = SnapshotRuns(span.get());
     const auto* latinA = FindVisitorRun(runs, 0, 0);
@@ -7616,8 +7611,7 @@ TEST_F(SkiaVerticalParagraph, OR03_OR04_SpanBoundariesAndMixedRestoreIcuClassifi
     EXPECT_FALSE(han->sideways);
     EXPECT_TRUE(latinB->sideways);
 
-    auto sidewaysHan = BuildVerticalOrientation(
-            "漢", {{{0, 3}, skia_text::VerticalTextOrientation::kSideways}});
+    auto sidewaysHan = BuildVerticalOrientation("漢", {{{0, 3}, skia_text::VerticalTextOrientation::kSideways}});
     sidewaysHan->layoutWithInlineExtent(400);
     const auto sidewaysHanRuns = SnapshotRuns(sidewaysHan.get());
     const auto* forced = FindVisitorRun(sidewaysHanRuns, 0, 0);
@@ -7625,8 +7619,8 @@ TEST_F(SkiaVerticalParagraph, OR03_OR04_SpanBoundariesAndMixedRestoreIcuClassifi
     EXPECT_TRUE(forced->sideways);
 
     auto restored = BuildVerticalOrientation("A漢",
-            {{{0, 1}, skia_text::VerticalTextOrientation::kSideways},
-             {{1, 4}, skia_text::VerticalTextOrientation::kMixed}});
+                                             {{{0, 1}, skia_text::VerticalTextOrientation::kSideways},
+                                              {{1, 4}, skia_text::VerticalTextOrientation::kMixed}});
     restored->layoutWithInlineExtent(400);
     const auto restoredRuns = SnapshotRuns(restored.get());
     const auto* restoredA = FindVisitorRun(restoredRuns, 0, 0);
@@ -7643,30 +7637,32 @@ TEST_F(SkiaVerticalParagraph, OR05_OR06_GeometryJustifyAndEllipsisKeepMixedRules
     style.setHeight(1.5f);
     const std::string text = "天地";
     const skia_text::TextRange all{0, text.size()};
-    for (auto orientation : {skia_text::VerticalTextOrientation::kMixed,
-                             skia_text::VerticalTextOrientation::kUpright,
-                             skia_text::VerticalTextOrientation::kSideways}) {
-        auto paragraph = BuildVerticalOrientation(
-                text,
-                orientation == skia_text::VerticalTextOrientation::kMixed
-                        ? std::vector<skia_text::OrientationOverride>{}
-                        : std::vector<skia_text::OrientationOverride>{{all, orientation}},
-                style, {.align = skia_text::TextAlign::kCenter, .indent = 10});
+    for (auto orientation: {skia_text::VerticalTextOrientation::kMixed,
+                            skia_text::VerticalTextOrientation::kUpright,
+                            skia_text::VerticalTextOrientation::kSideways}) {
+        auto paragraph =
+                BuildVerticalOrientation(text,
+                                         orientation == skia_text::VerticalTextOrientation::kMixed
+                                                 ? std::vector<skia_text::OrientationOverride>{}
+                                                 : std::vector<skia_text::OrientationOverride>{{all, orientation}},
+                                         style,
+                                         {.align = skia_text::TextAlign::kCenter, .indent = 10});
         paragraph->layoutWithInlineExtent(50);
         const auto& metrics = paragraph->getLayoutMetrics();
         ASSERT_EQ(metrics.columns.size(), 2u);
-        for (const auto& column : metrics.columns) {
+        for (const auto& column: metrics.columns) {
             EXPECT_NEAR(column.blockThickness, 60, kTolerance);
         }
         EXPECT_NEAR(metrics.physicalSize.height(), 50, kTolerance);
     }
 
     const std::string justifiedText = "天地玄黃宇宙";
-    for (auto orientation : {skia_text::VerticalTextOrientation::kUpright,
-                             skia_text::VerticalTextOrientation::kSideways}) {
+    for (auto orientation:
+         {skia_text::VerticalTextOrientation::kUpright, skia_text::VerticalTextOrientation::kSideways}) {
         auto paragraph = BuildVerticalOrientation(justifiedText,
-                {{{0, justifiedText.size()}, orientation}},
-                PrimaryStyle(40), {.align = skia_text::TextAlign::kJustify});
+                                                  {{{0, justifiedText.size()}, orientation}},
+                                                  PrimaryStyle(40),
+                                                  {.align = skia_text::TextAlign::kJustify});
         paragraph->layoutWithInlineExtent(172);
         const auto columns = ImplOf(paragraph.get())->verticalColumns();
         ASSERT_EQ(columns.size(), 2u);
@@ -7677,11 +7673,14 @@ TEST_F(SkiaVerticalParagraph, OR05_OR06_GeometryJustifyAndEllipsisKeepMixedRules
     auto measure = BuildParagraph("天", PrimaryStyle(40), {});
     measure->layoutWithInlineExtent(std::numeric_limits<SkScalar>::infinity());
     const SkScalar advance = measure->getLayoutMetrics().longestInlineExtent;
-    auto ellipsized = BuildEllipsisParagraph("天地玄黃", PrimaryStyle(40), 1, "\xE2\x80\xA6",
+    auto ellipsized = BuildEllipsisParagraph(
+            "天地玄黃",
+            PrimaryStyle(40),
+            1,
+            "\xE2\x80\xA6",
             skia_text::TextAlign::kStart,
             [](auto* builder) {
-                builder->addOrientationOverride(
-                        {0, 12}, skia_text::VerticalTextOrientation::kSideways);
+                builder->addOrientationOverride({0, 12}, skia_text::VerticalTextOrientation::kSideways);
             });
     ellipsized->layoutWithInlineExtent(advance * 2 + 4);
     EXPECT_TRUE(ellipsized->didExceedMaxLines());
@@ -7699,10 +7698,9 @@ TEST_F(SkiaVerticalParagraph, OR07_EffectsAndBaselineShiftComposeWithBothOrienta
     style.setDecoration(skia_text::TextDecoration::kUnderline);
     style.addShadow(skia_text::TextShadow(SK_ColorBLUE, {4, 6}, 2));
     style.setBaselineShift(12);
-    for (auto orientation : {skia_text::VerticalTextOrientation::kUpright,
-                             skia_text::VerticalTextOrientation::kSideways}) {
-        auto paragraph = BuildVerticalOrientation("天A",
-                {{{0, 4}, orientation}}, style);
+    for (auto orientation:
+         {skia_text::VerticalTextOrientation::kUpright, skia_text::VerticalTextOrientation::kSideways}) {
+        auto paragraph = BuildVerticalOrientation("天A", {{{0, 4}, orientation}}, style);
         paragraph->layoutWithInlineExtent(400);
         RecordingPainter painter;
         paragraph->paint(&painter, 0, 0);
@@ -7720,13 +7718,13 @@ TEST_F(SkiaVerticalParagraph, OR07_EffectsAndBaselineShiftComposeWithBothOrienta
 TEST_F(SkiaVerticalParagraph, OR08_RubyAnnotationStaysMixedWhileBaseFollowsOverride) {
     const std::string text = "漢ABC";
     auto ruby = BuildVerticalOrientation(text,
-            {{{0, 3}, skia_text::VerticalTextOrientation::kMixed},
-             {{3, 6}, skia_text::VerticalTextOrientation::kSideways}},
-            PrimaryStyle(40),
-            {},
-            [&](auto* builder) {
-                builder->addRuby(skia_text::RubyAnnotation({0, text.size()}, "か"));
-            });
+                                         {{{0, 3}, skia_text::VerticalTextOrientation::kMixed},
+                                          {{3, 6}, skia_text::VerticalTextOrientation::kSideways}},
+                                         PrimaryStyle(40),
+                                         {},
+                                         [&](auto* builder) {
+                                             builder->addRuby(skia_text::RubyAnnotation({0, text.size()}, "か"));
+                                         });
     ruby->layoutWithInlineExtent(1000);
     const auto runs = SnapshotRuns(ruby.get());
     const auto* baseHan = FindVisitorRun(runs, 0, 0);
@@ -7737,7 +7735,7 @@ TEST_F(SkiaVerticalParagraph, OR08_RubyAnnotationStaysMixedWhileBaseFollowsOverr
     EXPECT_TRUE(baseLatin->sideways);
 
     bool hasRuby = false;
-    for (const auto& run : runs) {
+    for (const auto& run: runs) {
         if ((run.flags & skia_text::Paragraph::kRubyAnnotation_VisitorFlag) == 0) {
             continue;
         }
@@ -7750,23 +7748,29 @@ TEST_F(SkiaVerticalParagraph, OR08_RubyAnnotationStaysMixedWhileBaseFollowsOverr
 
 TEST_F(SkiaVerticalParagraph, OR09_SidewaysDisablesTateChuYokoWhileMixedAndUprightKeepIt) {
     auto sideways = BuildVerticalOrientation("ABC",
-            {{{0, 3}, skia_text::VerticalTextOrientation::kSideways}},
-            PrimaryStyle(40), {},
-            [](auto* builder) { builder->addTateChuYoko({0, 3}); });
+                                             {{{0, 3}, skia_text::VerticalTextOrientation::kSideways}},
+                                             PrimaryStyle(40),
+                                             {},
+                                             [](auto* builder) {
+                                                 builder->addTateChuYoko({0, 3});
+                                             });
     sideways->layoutWithInlineExtent(400);
     EXPECT_TRUE(TateChuYokoRuns(SnapshotRuns(sideways.get())).empty());
-    for (const auto& run : SnapshotRuns(sideways.get())) {
+    for (const auto& run: SnapshotRuns(sideways.get())) {
         EXPECT_TRUE(run.sideways);
     }
 
-    for (auto orientation : {skia_text::VerticalTextOrientation::kMixed,
-                             skia_text::VerticalTextOrientation::kUpright}) {
-        auto paragraph = BuildVerticalOrientation("ABC",
-                orientation == skia_text::VerticalTextOrientation::kMixed
-                        ? std::vector<skia_text::OrientationOverride>{}
-                        : std::vector<skia_text::OrientationOverride>{{{0, 3}, orientation}},
-                PrimaryStyle(40), {},
-                [](auto* builder) { builder->addTateChuYoko({0, 3}); });
+    for (auto orientation: {skia_text::VerticalTextOrientation::kMixed, skia_text::VerticalTextOrientation::kUpright}) {
+        auto paragraph =
+                BuildVerticalOrientation("ABC",
+                                         orientation == skia_text::VerticalTextOrientation::kMixed
+                                                 ? std::vector<skia_text::OrientationOverride>{}
+                                                 : std::vector<skia_text::OrientationOverride>{{{0, 3}, orientation}},
+                                         PrimaryStyle(40),
+                                         {},
+                                         [](auto* builder) {
+                                             builder->addTateChuYoko({0, 3});
+                                         });
         paragraph->layoutWithInlineExtent(400);
         const auto tcy = TateChuYokoRuns(SnapshotRuns(paragraph.get()));
         ASSERT_EQ(tcy.size(), 1u);
@@ -7776,29 +7780,27 @@ TEST_F(SkiaVerticalParagraph, OR09_SidewaysDisablesTateChuYokoWhileMixedAndUprig
 }
 
 TEST_F(SkiaVerticalParagraph, OR10_OR11_QueriesValidationPlaceholderControlsAndHorizontalNoOp) {
-    for (auto orientation : {skia_text::VerticalTextOrientation::kUpright,
-                             skia_text::VerticalTextOrientation::kSideways}) {
-        auto paragraph = BuildVerticalOrientation("A漢",
-                {{{0, 4}, orientation}});
+    for (auto orientation:
+         {skia_text::VerticalTextOrientation::kUpright, skia_text::VerticalTextOrientation::kSideways}) {
+        auto paragraph = BuildVerticalOrientation("A漢", {{{0, 4}, orientation}});
         paragraph->layoutWithInlineExtent(400);
         const auto boxes = TightBoxes(paragraph.get(), 0, 4);
         ASSERT_FALSE(boxes.empty());
         SkPath path;
         EXPECT_EQ(paragraph->getPath(0, &path), 0);
         EXPECT_FALSE(path.isEmpty());
-        const auto position = paragraph->getGlyphPositionAtCoordinate(
-                boxes.front().rect.centerX(), boxes.front().rect.centerY());
+        const auto position =
+                paragraph->getGlyphPositionAtCoordinate(boxes.front().rect.centerX(), boxes.front().rect.centerY());
         EXPECT_GE(position.position, 0u);
         EXPECT_LE(position.position, Utf16Length("A漢"));
-        for (const auto& run : SnapshotRuns(paragraph.get())) {
+        for (const auto& run: SnapshotRuns(paragraph.get())) {
             EXPECT_EQ(run.flags & (skia_text::Paragraph::kRubyAnnotation_VisitorFlag |
                                    skia_text::Paragraph::kTateChuYoko_VisitorFlag),
                       0u);
         }
     }
 
-    auto expectInvalid = [](const std::string& text,
-                            std::vector<skia_text::OrientationOverride> overrides) {
+    auto expectInvalid = [](const std::string& text, std::vector<skia_text::OrientationOverride> overrides) {
         auto paragraph = BuildVerticalOrientation(text, std::move(overrides));
         EXPECT_THROW(paragraph->layoutWithInlineExtent(400), std::invalid_argument);
         EXPECT_THROW(paragraph->getLayoutMetrics(), std::logic_error);
@@ -7807,8 +7809,8 @@ TEST_F(SkiaVerticalParagraph, OR10_OR11_QueriesValidationPlaceholderControlsAndH
     expectInvalid("A", {{{0, 2}, skia_text::VerticalTextOrientation::kUpright}});
     expectInvalid("e\xCC\x81", {{{0, 1}, skia_text::VerticalTextOrientation::kUpright}});
     expectInvalid("ABC",
-            {{{0, 2}, skia_text::VerticalTextOrientation::kUpright},
-             {{1, 3}, skia_text::VerticalTextOrientation::kSideways}});
+                  {{{0, 2}, skia_text::VerticalTextOrientation::kUpright},
+                   {{1, 3}, skia_text::VerticalTextOrientation::kSideways}});
     expectInvalid("A", {{{0, 1}, static_cast<skia_text::VerticalTextOrientation>(3)}});
 
     auto placeholder = BuildCustomParagraph({}, [](auto* builder) {
@@ -7822,17 +7824,18 @@ TEST_F(SkiaVerticalParagraph, OR10_OR11_QueriesValidationPlaceholderControlsAndH
     EXPECT_NO_THROW(placeholder->layoutWithInlineExtent(400));
     EXPECT_NEAR(placeholder->getLayoutMetrics().physicalSize.width(), 40, kTolerance);
 
-    auto controls = BuildVerticalOrientation("\xE2\x80\x8E" "A",
-            {{{0, 4}, skia_text::VerticalTextOrientation::kSideways}});
+    auto controls = BuildVerticalOrientation("\xE2\x80\x8E"
+                                             "A",
+                                             {{{0, 4}, skia_text::VerticalTextOrientation::kSideways}});
     EXPECT_NO_THROW(controls->layoutWithInlineExtent(400));
 
-    auto plain = BuildCoreParagraph("12", PrimaryStyle(40),
-            {.writingMode = skia_text::WritingMode::kHorizontalTb});
-    auto ignored = BuildCoreParagraph("12", PrimaryStyle(40),
+    auto plain = BuildCoreParagraph("12", PrimaryStyle(40), {.writingMode = skia_text::WritingMode::kHorizontalTb});
+    auto ignored = BuildCoreParagraph(
+            "12",
+            PrimaryStyle(40),
             {.writingMode = skia_text::WritingMode::kHorizontalTb},
             [](auto* builder) {
-                builder->addOrientationOverride(
-                        {0, 99}, skia_text::VerticalTextOrientation::kSideways);
+                builder->addOrientationOverride({0, 99}, skia_text::VerticalTextOrientation::kSideways);
             });
     plain->layout(400);
     ignored->layout(400);
@@ -7845,26 +7848,24 @@ TEST_F(SkiaVerticalParagraph, OR13_OrientationCacheIsolationAndFailureRecovery) 
     cache->reset();
     cache->turnOn(true);
 
-    auto upright = BuildVerticalOrientation("ABC",
-            {{{0, 3}, skia_text::VerticalTextOrientation::kUpright}});
-    auto sideways = BuildVerticalOrientation("ABC",
-            {{{0, 3}, skia_text::VerticalTextOrientation::kSideways}});
+    auto upright = BuildVerticalOrientation("ABC", {{{0, 3}, skia_text::VerticalTextOrientation::kUpright}});
+    auto sideways = BuildVerticalOrientation("ABC", {{{0, 3}, skia_text::VerticalTextOrientation::kSideways}});
     auto mixed = BuildCoreParagraph("ABC", PrimaryStyle(40));
     upright->layoutWithInlineExtent(400);
     sideways->layoutWithInlineExtent(400);
     mixed->layoutWithInlineExtent(400);
-    for (const auto& run : SnapshotRuns(upright.get())) EXPECT_FALSE(run.sideways);
-    for (const auto& run : SnapshotRuns(sideways.get())) EXPECT_TRUE(run.sideways);
+    for (const auto& run: SnapshotRuns(upright.get())) EXPECT_FALSE(run.sideways);
+    for (const auto& run: SnapshotRuns(sideways.get())) EXPECT_TRUE(run.sideways);
     bool mixedHasSideways = false;
-    for (const auto& run : SnapshotRuns(mixed.get())) mixedHasSideways |= run.sideways;
+    for (const auto& run: SnapshotRuns(mixed.get())) mixedHasSideways |= run.sideways;
     EXPECT_TRUE(mixedHasSideways);
 
     EXPECT_THROW(upright->layoutWithInlineExtent(-1), std::invalid_argument);
     upright->layoutWithInlineExtent(400);
-    for (const auto& run : SnapshotRuns(upright.get())) EXPECT_FALSE(run.sideways);
+    for (const auto& run: SnapshotRuns(upright.get())) EXPECT_FALSE(run.sideways);
     upright->updateFontSize(0, 3, 60);
     upright->layoutWithInlineExtent(600);
-    for (const auto& run : SnapshotRuns(upright.get())) {
+    for (const auto& run: SnapshotRuns(upright.get())) {
         EXPECT_FALSE(run.sideways);
         EXPECT_FLOAT_EQ(run.font.getSize(), 60);
     }
@@ -7887,24 +7888,26 @@ TEST_F(SkiaVerticalParagraph, HorizontalJustifiedSoftHyphenFitsLine) {
     auto measure = make("xy abcd-", skia_text::TextDirection::kLtr);
     measure->layout(10000);
     const auto width = measure->getMaxIntrinsicWidth() + 5;
-    for (auto direction : {skia_text::TextDirection::kLtr, skia_text::TextDirection::kRtl}) {
+    for (auto direction: {skia_text::TextDirection::kLtr, skia_text::TextDirection::kRtl}) {
         auto paragraph = make("xy abcd\u00ADefgh", direction);
         paragraph->layout(width);
         auto lines = static_cast<skia_text::ParagraphImpl*>(paragraph.get())->lines();
         ASSERT_EQ(lines.size(), 2u);
         ASSERT_NE(lines[0].hyphen(), nullptr);
-        auto boxes = paragraph->getRectsForRange(0, 8, skia_text::RectHeightStyle::kTight,
+        auto boxes = paragraph->getRectsForRange(0,
+                                                 8,
+                                                 skia_text::RectHeightStyle::kTight,
                                                  skia_text::RectWidthStyle::kTight);
         ASSERT_FALSE(boxes.empty());
         SkRect extent = SkRect::MakeEmpty();
-        for (const auto& box : boxes) extent.join(box.rect);
+        for (const auto& box: boxes) extent.join(box.rect);
         EXPECT_NEAR(extent.left(), 0, 0.01f);
         EXPECT_NEAR(extent.right(), width, 0.01f);
     }
 }
 
 TEST_F(SkiaVerticalParagraph, HorizontalSoftHyphenAndEllipsisHitsStayUpstream) {
-    for (bool ellipsis : {false, true}) {
+    for (bool ellipsis: {false, true}) {
         auto make = [&](const std::string& text) {
             return BuildConfiguredParagraph(text, PrimaryStyle(20), [&](auto& style) {
                 style.setWritingMode(skia_text::WritingMode::kHorizontalTb);
@@ -7936,8 +7939,7 @@ TEST_F(SkiaVerticalParagraph, HorizontalSoftHyphenAndEllipsisHitsStayUpstream) {
         EXPECT_EQ(hit.affinity, skia_text::Affinity::kUpstream);
         skia_text::Paragraph::GlyphInfo glyph;
         ASSERT_TRUE(paragraph->getClosestUTF16GlyphInfoAt(x, y, &glyph));
-        EXPECT_EQ(glyph.fGraphemeClusterTextRange,
-                  skia_text::TextRange(ellipsis ? 2 : 5, ellipsis ? 3 : 6));
+        EXPECT_EQ(glyph.fGraphemeClusterTextRange, skia_text::TextRange(ellipsis ? 2 : 5, ellipsis ? 3 : 6));
     }
 }
 
@@ -8007,8 +8009,7 @@ TEST_F(SkiaVerticalParagraph, V87_VerticalPunctuationUsesVchwWhenAvailable) {
 
     const auto enabledExtent = enabled->getLayoutMetrics().longestInlineExtent;
     const auto disabledExtent = disabled->getLayoutMetrics().longestInlineExtent;
-    EXPECT_GT(disabledExtent - enabledExtent, 10) << "enabled=" << enabledExtent
-                                                  << " disabled=" << disabledExtent;
+    EXPECT_GT(disabledExtent - enabledExtent, 10) << "enabled=" << enabledExtent << " disabled=" << disabledExtent;
 
     const auto runs = SnapshotRuns(enabled.get());
     std::vector<SkPoint> origins;
@@ -8040,8 +8041,7 @@ TEST_F(SkiaVerticalParagraph, V88_TateChuYokoIgnoresInheritedLineHeightBaseline)
     EXPECT_NEAR(expandedRuns[0].origin.y(), naturalRuns[0].origin.y(), kTolerance);
     ASSERT_EQ(expandedRuns[0].positions.size(), naturalRuns[0].positions.size());
     for (size_t index = 0; index < expandedRuns[0].positions.size(); ++index) {
-        EXPECT_NEAR(expandedRuns[0].positions[index].y(),
-                    naturalRuns[0].positions[index].y(), kTolerance);
+        EXPECT_NEAR(expandedRuns[0].positions[index].y(), naturalRuns[0].positions[index].y(), kTolerance);
     }
     ASSERT_EQ(natural->getLayoutMetrics().columns.size(), 1u);
     ASSERT_EQ(expanded->getLayoutMetrics().columns.size(), 1u);

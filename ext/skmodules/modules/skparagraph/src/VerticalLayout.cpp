@@ -18,6 +18,7 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <numeric>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -43,6 +44,7 @@ bool IsInfinitePositive(SkScalar value) {
 
 constexpr int kSupportedVerticalDecorationMask =
         static_cast<int>(TextDecoration::kUnderline) |
+        static_cast<int>(TextDecoration::kOverline) |
         static_cast<int>(TextDecoration::kLineThrough);
 
 bool IsSupportedVerticalDecoration(TextDecoration decoration) {
@@ -250,7 +252,7 @@ SkScalar ResolveVerticalDecorationThickness(const Run& run,
     run.font().getMetrics(&metrics);
     const SkScalar fontSize = run.font().getSize();
     SkScalar thickness = fontSize / 14.0f;
-    if (decoration == TextDecoration::kUnderline) {
+    if (decoration == TextDecoration::kUnderline || decoration == TextDecoration::kOverline) {
         if ((metrics.fFlags & SkFontMetrics::kUnderlineThicknessIsValid_Flag) != 0 &&
             SkIsFinite(metrics.fUnderlineThickness) && metrics.fUnderlineThickness > 0) {
             thickness = metrics.fUnderlineThickness;
@@ -276,6 +278,139 @@ SkScalar ResolveVerticalUnderlineCenter(const Run& run,
         position = metrics.fUnderlinePosition;
     }
     return blockCenter - run.font().getSize() * 0.5f - position;
+}
+
+SkScalar ResolveVerticalOverlineCenter(const Run& run,
+                                       SkScalar blockCenter,
+                                       SkScalar thickness) {
+    SkFontMetrics metrics;
+    run.font().getMetrics(&metrics);
+    SkScalar position = thickness;
+    if ((metrics.fFlags & SkFontMetrics::kUnderlinePositionIsValid_Flag) != 0 &&
+        SkIsFinite(metrics.fUnderlinePosition) && metrics.fUnderlinePosition > 0) {
+        position = metrics.fUnderlinePosition;
+    }
+    return blockCenter + run.font().getSize() * 0.5f + position;
+}
+
+bool IsSupportedVerticalDecorationStyle(TextDecorationStyle style) {
+    switch (style) {
+        case TextDecorationStyle::kSolid:
+        case TextDecorationStyle::kDouble:
+        case TextDecorationStyle::kDotted:
+        case TextDecorationStyle::kDashed:
+        case TextDecorationStyle::kWavy:
+            return true;
+    }
+    return false;
+}
+
+constexpr SkScalar kVerticalDoubleDecorationSpacing = 3.0f;
+
+SkRect ResolveVerticalDecorationInkBounds(const VerticalDecorationSegment& segment) {
+    SkRect bounds = segment.rect;
+    switch (segment.decorationStyle) {
+        case TextDecorationStyle::kDouble: {
+            const SkScalar shift = segment.decoration == TextDecoration::kUnderline
+                    ? -kVerticalDoubleDecorationSpacing
+                    : kVerticalDoubleDecorationSpacing;
+            bounds.join(segment.rect.makeOffset(shift, 0));
+            break;
+        }
+        case TextDecorationStyle::kWavy: {
+            const SkScalar centerX = segment.rect.centerX();
+            const SkScalar halfExtent = segment.thickness * 1.5f;
+            bounds.join(SkRect::MakeLTRB(centerX - halfExtent,
+                                         segment.rect.top(),
+                                         centerX + halfExtent,
+                                         segment.rect.bottom()));
+            break;
+        }
+        default:
+            break;
+    }
+    return bounds;
+}
+
+void PaintVerticalDecorationSegment(ParagraphPainter* painter,
+                                    const VerticalDecorationSegment& segment,
+                                    SkScalar offsetX,
+                                    SkScalar offsetY) {
+    if (painter == nullptr || segment.thickness <= 0) {
+        return;
+    }
+    SkRect rect = segment.rect;
+    rect.offset(offsetX, offsetY);
+    const SkScalar height = rect.height();
+    if (!SkIsFinite(height) || height <= 0) {
+        return;
+    }
+    const SkScalar centerX = rect.centerX();
+
+    switch (segment.decorationStyle) {
+        case TextDecorationStyle::kSolid: {
+            const ParagraphPainter::DecorationStyle style(
+                    segment.color, segment.thickness, std::nullopt);
+            painter->drawFilledRect(rect, style);
+            break;
+        }
+        case TextDecorationStyle::kDouble: {
+            const SkScalar shift = segment.decoration == TextDecoration::kUnderline
+                    ? -kVerticalDoubleDecorationSpacing
+                    : kVerticalDoubleDecorationSpacing;
+            const ParagraphPainter::DecorationStyle style(
+                    segment.color, segment.thickness, std::nullopt);
+            painter->drawFilledRect(rect, style);
+            painter->drawFilledRect(rect.makeOffset(shift, 0), style);
+            break;
+        }
+        case TextDecorationStyle::kDotted:
+        case TextDecorationStyle::kDashed: {
+            const SkScalar baseFontSize =
+                    (SkIsFinite(segment.fontSize) && segment.fontSize > 0) ? segment.fontSize
+                                                                           : 14.0f;
+            const SkScalar scaleFactor = baseFontSize / 14.0f;
+            const ParagraphPainter::DashPathEffect dash(
+                    segment.decorationStyle == TextDecorationStyle::kDotted
+                            ? 1.0f * scaleFactor
+                            : 4.0f * scaleFactor,
+                    segment.decorationStyle == TextDecorationStyle::kDotted
+                            ? 1.5f * scaleFactor
+                            : 2.0f * scaleFactor);
+            const ParagraphPainter::DecorationStyle style(segment.color, segment.thickness, dash);
+            painter->drawLine(centerX, rect.top(), centerX, rect.bottom(), style);
+            break;
+        }
+        case TextDecorationStyle::kWavy: {
+            SkPathBuilder builder;
+            int waveCount = 0;
+            SkScalar yStart = 0;
+            const SkScalar quarterWave = segment.thickness;
+            builder.moveTo(centerX, rect.top());
+            while (yStart + quarterWave * 2.0f < height) {
+                builder.rQuadTo(waveCount % 2 != 0 ? quarterWave : -quarterWave,
+                                quarterWave,
+                                0,
+                                quarterWave * 2.0f);
+                yStart += quarterWave * 2.0f;
+                ++waveCount;
+            }
+            const SkScalar remaining = height - yStart;
+            if (remaining > 0) {
+                const SkScalar sign = (waveCount % 2 == 0) ? -1.0f : 1.0f;
+                const SkScalar dy1 = remaining * 0.5f;
+                const SkScalar dx1 = dy1 * sign;
+                const SkScalar dy2 = remaining;
+                const SkScalar dx2 =
+                        (remaining - (remaining * remaining) / (quarterWave * 2.0f)) * sign;
+                builder.rQuadTo(dx1, dy1, dx2, dy2);
+            }
+            const ParagraphPainter::DecorationStyle style(
+                    segment.color, segment.thickness, std::nullopt);
+            painter->drawPath(builder.detach(), style);
+            break;
+        }
+    }
 }
 
 struct VerticalBlockMetrics {
@@ -337,9 +472,24 @@ ParagraphPainter::SkPaintOrID PaintForStyle(const TextStyle& style) {
     return paint;
 }
 
+bool IsClusterElidedInVerticalColumn(const VerticalColumnGeometry& column,
+                                     ClusterIndex clusterIndex) {
+    return column.hasMiddleGap &&
+           clusterIndex >= column.elidedClusters.start &&
+           clusterIndex < column.elidedClusters.end;
+}
+
 bool GlyphInColumn(const Run& run, size_t glyphIndex, const VerticalColumnGeometry& column) {
     const TextIndex glyphText = run.textRange().start + run.clusterIndex(glyphIndex);
-    return glyphText >= column.text.start && glyphText < column.text.end;
+    if (glyphText < column.text.start || glyphText >= column.text.end) {
+        return false;
+    }
+    if (column.hasMiddleGap &&
+        glyphText >= column.elidedText.start &&
+        glyphText < column.elidedText.end) {
+        return false;
+    }
+    return true;
 }
 
 SkScalar ResolveVerticalTextIndent(const ParagraphStyle& style, SkScalar inlineExtent) {
@@ -618,9 +768,6 @@ bool ParagraphImpl::validateVerticalConfiguration(SkScalar inlineExtent) {
     if (style.getMaxLines() == 0) {
         throw std::invalid_argument("vertical-rl maxLines must be unlimited or a positive column count");
     }
-    if (style.getTextHeightBehavior() != TextHeightBehavior::kAll) {
-        throw std::invalid_argument("vertical-rl does not support TextHeightBehavior");
-    }
     // ParagraphBuilder always appends one zero-width sentinel placeholder. Only
     // placeholders with source text represent caller-visible placeholders.
     for (const auto& placeholder : fPlaceholders) {
@@ -642,8 +789,9 @@ bool ParagraphImpl::validateVerticalConfiguration(SkScalar inlineExtent) {
         }
     }
     for (const auto& ruby : fRubyAnnotations) {
-        if (ruby.style.position != RubyPosition::Above) {
-            throw std::invalid_argument("vertical-rl ruby requires Above position");
+        if (ruby.style.position != RubyPosition::Above &&
+            ruby.style.position != RubyPosition::Below) {
+            throw std::invalid_argument("vertical ruby requires Above or Below position");
         }
     }
     auto validateStyle = [](const TextStyle& textStyle) {
@@ -667,15 +815,15 @@ bool ParagraphImpl::validateVerticalConfiguration(SkScalar inlineExtent) {
         if (decorationType != TextDecoration::kNoDecoration) {
             if (!IsSupportedVerticalDecoration(decorationType)) {
                 throw std::invalid_argument(
-                        "vertical-rl supports only underline and line-through text decorations");
+                        "vertical writing mode supports only underline, overline, and line-through text decorations");
             }
             if (textStyle.getDecorationMode() != TextDecorationMode::kThrough) {
                 throw std::invalid_argument(
                         "vertical-rl supports only through text decoration mode");
             }
-            if (textStyle.getDecorationStyle() != TextDecorationStyle::kSolid) {
+            if (!IsSupportedVerticalDecorationStyle(textStyle.getDecorationStyle())) {
                 throw std::invalid_argument(
-                        "vertical-rl supports only solid text decoration styles");
+                        "vertical writing mode received an unsupported text decoration style");
             }
             const SkScalar multiplier = textStyle.getDecorationThicknessMultiplier();
             if (!SkIsFinite(multiplier) || multiplier <= 0) {
@@ -1029,12 +1177,34 @@ void ParagraphImpl::prepareVerticalRuby() {
     if (!fUnicode->computeCodeUnitFlags(original.data(), original.size(), false, &rawFlags)) {
         throw std::runtime_error("vertical ruby Unicode analysis failed");
     }
-    std::vector<SkScalar> leading(fClusters.size(), 0);
-    std::vector<SkScalar> trailing(fClusters.size(), 0);
     auto before = [](RubyAlignment alignment, SkScalar extra) {
         return alignment == RubyAlignment::Start ? 0 :
                alignment == RubyAlignment::End ? extra : extra * 0.5f;
     };
+
+    struct PreparedVerticalRuby {
+        RubyAnnotation input;
+        ClusterRange clusters;
+        std::unique_ptr<Paragraph> annotation;
+        SkRect bounds;
+        SkScalar baseExtent = 0;
+        SkScalar baseRight = 0;
+        SkScalar baseLeft = 0;
+        SkScalar baseFontSize = 0;
+        SkScalar safetyBefore = 0;
+        SkScalar safetyAfter = 0;
+        SkScalar wantedBefore = 0;
+        SkScalar wantedAfter = 0;
+        SkScalar clampedBefore = 0;
+        SkScalar clampedAfter = 0;
+        SkScalar extraBefore = 0;
+        SkScalar extraAfter = 0;
+        SkScalar desiredExtent = 0;
+    };
+
+    std::vector<PreparedVerticalRuby> prepared;
+    prepared.reserve(fRubyAnnotations.size());
+
     for (const auto& input : fRubyAnnotations) {
         const auto range = input.baseRange;
         if (!SkUnicode::hasGraphemeStartFlag(rawFlags[range.start]) ||
@@ -1048,6 +1218,9 @@ void ParagraphImpl::prepareVerticalRuby() {
             throw std::invalid_argument("ruby shaped-cluster boundary rejected");
         }
         SkScalar baseAdvance = 0;
+        SkScalar baseRight = 0;
+        SkScalar baseLeft = 0;
+        SkScalar baseFontSize = 0;
         SkRect baseInk = SkRect::MakeEmpty();
         const auto& firstCluster = fClusters[first];
         const SkScalar sourceStart = firstCluster.run(this).offset().y() +
@@ -1058,16 +1231,24 @@ void ParagraphImpl::prepareVerticalRuby() {
             }
             const auto& cluster = fClusters[index];
             const auto& run = cluster.run(this);
+            baseRight = std::max(baseRight, run.blockAscent() - std::min(run.baselineShift(), SkScalar(0)));
+            baseLeft = std::max(baseLeft, run.blockDescent() + std::max(run.baselineShift(), SkScalar(0)));
+            baseFontSize = std::max(baseFontSize, run.font().getSize());
+            const SkScalar blockX = VerticalRunBlockOffset(run);
             for (size_t glyph = cluster.startPos(); glyph < cluster.endPos(); ++glyph) {
                 SkRect bounds = run.font().getBounds(run.fGlyphData->glyphs()[glyph], nullptr);
                 if (run.isSideways()) {
                     bounds = RotateClockwiseBounds(bounds);
                 }
                 bounds.offset(run.fGlyphData->positions()[glyph] + run.fGlyphData->offsets()[glyph] +
-                              SkPoint::Make(0, run.offset().y() - sourceStart));
+                              SkPoint::Make(blockX, run.offset().y() - sourceStart));
                 baseInk.join(bounds);
             }
             baseAdvance += cluster.width();
+        }
+        if (!baseInk.isEmpty()) {
+            baseRight = std::max(baseRight, baseInk.right());
+            baseLeft = std::max(baseLeft, -baseInk.left());
         }
         const SkScalar safetyBefore = -std::min(SkScalar(0), baseInk.top());
         const SkScalar safetyAfter = std::max(baseAdvance, baseInk.bottom()) - baseAdvance;
@@ -1102,8 +1283,37 @@ void ParagraphImpl::prepareVerticalRuby() {
             style.setMaxLines(std::numeric_limits<size_t>::max());
             style.setEllipsis(SkString());
             style.setEllipsis(std::u16string());
+            style.setTextBoxTrim(TextBoxTrim::kNone);
+            style.setTextWrapMode(TextWrapMode::kWrap);
+            style.setHangingPunctuation(HangingPunctuationFlags::kHangingNone);
             ParagraphBuilderImpl builder(style, fFontCollection, fUnicode);
-            builder.addText(input.text.data(), input.text.size());
+            if (input.runs.empty()) {
+                builder.addText(input.text.data(), input.text.size());
+            } else {
+                for (const auto& rtRun : input.runs) {
+                    if (rtRun.text.empty()) {
+                        continue;
+                    }
+                    TextStyle runStyle = annotationStyle;
+                    if (rtRun.hasColor) {
+                        runStyle.clearForegroundColor();
+                        runStyle.setColor(rtRun.color);
+                    }
+                    if (rtRun.fontWeight > 0 || rtRun.fontSlant >= 0) {
+                        const SkFontStyle baseFs = runStyle.getFontStyle();
+                        const int weight = rtRun.fontWeight > 0 ? rtRun.fontWeight : baseFs.weight();
+                        const SkFontStyle::Slant slant =
+                                (rtRun.fontSlant >= 0 &&
+                                 rtRun.fontSlant <= static_cast<int>(SkFontStyle::kOblique_Slant))
+                                        ? static_cast<SkFontStyle::Slant>(rtRun.fontSlant)
+                                        : baseFs.slant();
+                        runStyle.setFontStyle(SkFontStyle(weight, baseFs.width(), slant));
+                    }
+                    builder.pushStyle(runStyle);
+                    builder.addText(rtRun.text.data(), rtRun.text.size());
+                    builder.pop();
+                }
+            }
             auto paragraph = builder.Build();
             paragraph->layoutWithInlineExtent(std::numeric_limits<SkScalar>::infinity());
             const auto& metrics = paragraph->getLayoutMetrics();
@@ -1129,29 +1339,275 @@ void ParagraphImpl::prepareVerticalRuby() {
                 std::tie(annotation, bounds) = build(textStyle);
             }
         }
-        const SkScalar extent = input.style.overhang == RubyOverhang::Allow ? baseExtent :
-                std::max(baseExtent, bounds.height());
-        const SkScalar extra = extent - baseExtent;
-        if (input.style.alignment == RubyAlignment::SpaceAround) {
-            const SkScalar spacing = extra / static_cast<SkScalar>(last - first);
-            for (size_t index = first; index < last; ++index) {
-                leading[index] = spacing * 0.5f;
-                trailing[index] = spacing * 0.5f;
+
+        SkScalar wantedBefore = 0;
+        SkScalar wantedAfter = 0;
+        if (input.style.overhang == RubyOverhang::Allow && bounds.height() > baseExtent) {
+            const SkScalar totalOver = bounds.height() - baseExtent;
+            wantedBefore = before(input.style.alignment, totalOver);
+            wantedAfter = totalOver - wantedBefore;
+        }
+
+        PreparedVerticalRuby item;
+        item.input = input;
+        item.clusters = {first, last};
+        item.annotation = std::move(annotation);
+        item.bounds = bounds;
+        item.baseExtent = baseExtent;
+        item.baseRight = baseRight;
+        item.baseLeft = baseLeft;
+        item.baseFontSize = baseFontSize;
+        item.safetyBefore = safetyBefore;
+        item.safetyAfter = safetyAfter;
+        item.wantedBefore = wantedBefore;
+        item.wantedAfter = wantedAfter;
+        prepared.push_back(std::move(item));
+    }
+
+    auto clusterIntrudesVerticalRubyBand = [&](ClusterIndex c, const PreparedVerticalRuby& sp) -> bool {
+        const auto& cl = fClusters[c];
+        if (cl.isHardBreak()) {
+            return false;
+        }
+        const Run* r = cl.runOrNull(this);
+        if (r == nullptr) {
+            return false;
+        }
+        if (r->isPlaceholder()) {
+            return true;
+        }
+        if (sp.baseFontSize > 0 && r->font().getSize() > 1.05f * sp.baseFontSize) {
+            return true;
+        }
+        const SkScalar blockX = VerticalRunBlockOffset(*r);
+        SkRect ink = SkRect::MakeEmpty();
+        for (size_t glyph = cl.startPos(); glyph < cl.endPos(); ++glyph) {
+            SkRect gBounds = r->font().getBounds(r->fGlyphData->glyphs()[glyph], nullptr);
+            if (r->isSideways()) {
+                gBounds = RotateClockwiseBounds(gBounds);
             }
-        } else if (input.style.alignment == RubyAlignment::SpaceBetween && last - first > 1) {
-            for (size_t index = first; index + 1 < last; ++index) {
-                trailing[index] = extra / static_cast<SkScalar>(last - first - 1);
+            const SkPoint pos = r->fGlyphData->positions()[glyph] + r->fGlyphData->offsets()[glyph];
+            gBounds.offset(blockX + pos.x(), 0);
+            ink.join(gBounds);
+        }
+        if (!ink.isEmpty()) {
+            if (sp.input.style.position == RubyPosition::Above) {
+                if (ink.right() > sp.baseRight + sp.input.style.gap + 0.5f) {
+                    return true;
+                }
+            } else {
+                if (ink.left() < -sp.baseLeft - sp.input.style.gap - 0.5f) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    };
+
+    const size_t realClusterCount = fClusters.empty() ? 0 : (fClusters.size() - 1);
+    auto findSameSideSpanAt = [&](ClusterIndex c, RubyPosition side, size_t excludeIdx) -> int {
+        for (size_t k = 0; k < prepared.size(); ++k) {
+            if (k != excludeIdx && prepared[k].input.style.position == side &&
+                c >= prepared[k].clusters.start && c < prepared[k].clusters.end) {
+                return static_cast<int>(k);
+            }
+        }
+        return -1;
+    };
+
+    for (size_t idx = 0; idx < prepared.size(); ++idx) {
+        auto& sp = prepared[idx];
+        if (sp.input.style.overhang != RubyOverhang::Allow ||
+            sp.bounds.height() <= sp.baseExtent) {
+            sp.clampedBefore = 0;
+            sp.clampedAfter = 0;
+            const SkScalar h = std::max(sp.baseExtent, sp.bounds.height());
+            const SkScalar extra = h - sp.baseExtent;
+            sp.extraBefore = before(sp.input.style.alignment, extra);
+            sp.extraAfter = extra - sp.extraBefore;
+            sp.desiredExtent = h;
+            continue;
+        }
+
+        SkScalar availBefore = sp.wantedBefore;
+        if (sp.wantedBefore > 0 && sp.clusters.start > 0) {
+            SkScalar safe = 0;
+            for (ClusterIndex c = sp.clusters.start; c > 0; --c) {
+                const ClusterIndex prevC = c - 1;
+                const int neighborSpanIdx =
+                        findSameSideSpanAt(prevC, sp.input.style.position, idx);
+                if (neighborSpanIdx >= 0) {
+                    const auto& nb = prepared[static_cast<size_t>(neighborSpanIdx)];
+                    if (nb.input.style.overhang == RubyOverhang::Allow && nb.wantedAfter > 0) {
+                        if (nb.wantedAfter + sp.wantedBefore > safe) {
+                            const SkScalar half = safe * 0.5f;
+                            if (nb.wantedAfter < half) {
+                                availBefore = safe - nb.wantedAfter;
+                            } else if (sp.wantedBefore < half) {
+                                availBefore = sp.wantedBefore;
+                            } else {
+                                availBefore = half;
+                            }
+                        }
+                    } else {
+                        const SkScalar nbFree =
+                                std::max(0.0f, nb.baseExtent - nb.bounds.height()) * 0.5f;
+                        availBefore = std::min(sp.wantedBefore, safe + nbFree);
+                    }
+                    break;
+                }
+                if (fClusters[prevC].isHardBreak()) {
+                    break;
+                }
+                if (clusterIntrudesVerticalRubyBand(prevC, sp)) {
+                    availBefore = safe;
+                    break;
+                }
+                safe += fClusters[prevC].width();
+                if (safe >= sp.wantedBefore) {
+                    break;
+                }
+            }
+        }
+
+        SkScalar availAfter = sp.wantedAfter;
+        if (sp.wantedAfter > 0 && sp.clusters.end < realClusterCount) {
+            SkScalar safe = 0;
+            for (ClusterIndex c = sp.clusters.end; c < realClusterCount; ++c) {
+                const int neighborSpanIdx =
+                        findSameSideSpanAt(c, sp.input.style.position, idx);
+                if (neighborSpanIdx >= 0) {
+                    const auto& nb = prepared[static_cast<size_t>(neighborSpanIdx)];
+                    if (nb.input.style.overhang == RubyOverhang::Allow && nb.wantedBefore > 0) {
+                        if (nb.wantedBefore + sp.wantedAfter > safe) {
+                            const SkScalar half = safe * 0.5f;
+                            if (nb.wantedBefore < half) {
+                                availAfter = safe - nb.wantedBefore;
+                            } else if (sp.wantedAfter < half) {
+                                availAfter = sp.wantedAfter;
+                            } else {
+                                availAfter = half;
+                            }
+                        }
+                    } else {
+                        const SkScalar nbFree =
+                                std::max(0.0f, nb.baseExtent - nb.bounds.height()) * 0.5f;
+                        availAfter = std::min(sp.wantedAfter, safe + nbFree);
+                    }
+                    break;
+                }
+                if (fClusters[c].isHardBreak()) {
+                    break;
+                }
+                if (clusterIntrudesVerticalRubyBand(c, sp)) {
+                    availAfter = safe;
+                    break;
+                }
+                safe += fClusters[c].width();
+                if (safe >= sp.wantedAfter) {
+                    break;
+                }
+            }
+        }
+
+        sp.clampedBefore = std::clamp(availBefore, 0.0f, sp.wantedBefore);
+        sp.clampedAfter = std::clamp(availAfter, 0.0f, sp.wantedAfter);
+        sp.extraBefore = sp.wantedBefore - sp.clampedBefore;
+        sp.extraAfter = sp.wantedAfter - sp.clampedAfter;
+        sp.desiredExtent = sp.baseExtent + sp.extraBefore + sp.extraAfter;
+    }
+
+    std::vector<SkScalar> leading(fClusters.size(), 0);
+    std::vector<SkScalar> trailing(fClusters.size(), 0);
+    std::vector<bool> safetyAppliedBefore(fClusters.size(), false);
+    std::vector<bool> safetyAppliedAfter(fClusters.size(), false);
+
+    std::vector<size_t> order(prepared.size());
+    std::iota(order.begin(), order.end(), 0);
+    std::sort(order.begin(), order.end(), [&](size_t a, size_t b) {
+        if (prepared[a].clusters.width() != prepared[b].clusters.width()) {
+            return prepared[a].clusters.width() < prepared[b].clusters.width();
+        }
+        return a < b;
+    });
+
+    for (size_t idx : order) {
+        const auto& sp = prepared[idx];
+        const size_t first = sp.clusters.start;
+        const size_t last = sp.clusters.end;
+        if (!safetyAppliedBefore[first]) {
+            leading[first] += sp.safetyBefore;
+            safetyAppliedBefore[first] = true;
+        }
+        if (!safetyAppliedAfter[last - 1]) {
+            trailing[last - 1] += sp.safetyAfter;
+            safetyAppliedAfter[last - 1] = true;
+        }
+
+        SkScalar currentExtent = 0;
+        for (size_t c = first; c < last; ++c) {
+            currentExtent += fClusters[c].width() + leading[c] + trailing[c];
+        }
+        if (sp.desiredExtent <= currentExtent) {
+            continue;
+        }
+        const SkScalar neededExtra = sp.desiredExtent - currentExtent;
+        if (sp.input.style.alignment == RubyAlignment::SpaceAround &&
+            sp.input.style.overhang == RubyOverhang::None) {
+            const SkScalar spacing = neededExtra / static_cast<SkScalar>(last - first);
+            for (size_t c = first; c < last; ++c) {
+                leading[c] += spacing * 0.5f;
+                trailing[c] += spacing * 0.5f;
+            }
+        } else if (sp.input.style.alignment == RubyAlignment::SpaceBetween && last - first > 1 &&
+                   sp.input.style.overhang == RubyOverhang::None) {
+            const SkScalar spacing = neededExtra / static_cast<SkScalar>(last - first - 1);
+            for (size_t c = first; c + 1 < last; ++c) {
+                trailing[c] += spacing;
             }
         } else {
-            leading[first] = before(input.style.alignment, extra);
-            trailing[last - 1] = extra - leading[first];
+            const SkScalar totalPlannedExtra = sp.extraBefore + sp.extraAfter;
+            SkScalar addBefore = neededExtra * 0.5f;
+            if (totalPlannedExtra > 0) {
+                addBefore = neededExtra * (sp.extraBefore / totalPlannedExtra);
+            }
+            const SkScalar addAfter = neededExtra - addBefore;
+            leading[first] += addBefore;
+            trailing[last - 1] += addAfter;
         }
-        leading[first] += safetyBefore;
-        trailing[last - 1] += safetyAfter;
-        fVerticalRuby.push_back({input, {first, last}, std::move(annotation), bounds, 0, extent,
-                before(input.style.alignment, extent - bounds.height()) - bounds.top(),
-                leading[first], baseExtent});
     }
+
+    for (auto& sp : prepared) {
+        const size_t first = sp.clusters.start;
+        const size_t last = sp.clusters.end;
+        SkScalar finalExtent = 0;
+        for (size_t c = first; c < last; ++c) {
+            finalExtent += fClusters[c].width() + leading[c] + trailing[c];
+        }
+        const SkScalar padBefore = leading[first] - sp.safetyBefore;
+        SkScalar annotationOffset = 0;
+        if ((sp.input.style.alignment == RubyAlignment::SpaceAround ||
+             sp.input.style.alignment == RubyAlignment::SpaceBetween) &&
+            finalExtent > sp.baseExtent) {
+            annotationOffset =
+                    before(sp.input.style.alignment, finalExtent - sp.bounds.height()) -
+                    sp.bounds.top();
+        } else {
+            const SkScalar totalOver = sp.bounds.height() - sp.baseExtent;
+            annotationOffset = padBefore - before(sp.input.style.alignment, totalOver) -
+                               sp.bounds.top();
+        }
+        fVerticalRuby.push_back({sp.input,
+                                 sp.clusters,
+                                 std::move(sp.annotation),
+                                 sp.bounds,
+                                 0,
+                                 finalExtent,
+                                 annotationOffset,
+                                 leading[first],
+                                 sp.baseExtent});
+    }
+
     skia_private::TArray<Run> detached;
     for (const auto& run : fRuns) {
         detached.emplace_back(run, true);
@@ -1459,6 +1915,11 @@ ParagraphImpl::verticalTateChuYokoPlacements(size_t columnIndex) const {
         if (span.clusters.start < column.clusters.start || span.clusters.end > column.clusters.end) {
             continue;
         }
+        if (column.hasMiddleGap &&
+            span.clusters.start < column.elidedClusters.end &&
+            column.elidedClusters.start < span.clusters.end) {
+            continue;
+        }
         const SkScalar centerX = line.offset().x() + column.blockDescent + span.blockOffset;
         const SkScalar originX = centerX - span.cellWidth * 0.5f;
         const SkScalar originY = line.offset().y() - column.inlineSourceStart + span.inlineStart +
@@ -1474,21 +1935,35 @@ ParagraphImpl::verticalRubyPlacements(size_t columnIndex) const {
     std::vector<std::pair<const VerticalRubySpan*, SkPoint>> result;
     const auto& column = fVerticalColumns[columnIndex];
     const auto& line = fLines[columnIndex];
+    const SkScalar baselineX = line.offset().x() + column.blockDescent;
     for (const auto& span : fVerticalRuby) {
         if (span.clusters.start < column.clusters.start || span.clusters.end > column.clusters.end) {
             continue;
         }
-        result.emplace_back(&span, SkPoint::Make(line.offset().x() + column.blockDescent + column.rubyBaseAscent +
-                span.input.style.gap - span.bounds.left(), line.offset().y() - column.inlineSourceStart +
-                span.inlineStart + span.annotationOffset + span.overflowShift +
-                VerticalClusterShift(column, span.clusters.start)));
+        if (column.hasMiddleGap &&
+            span.clusters.start < column.elidedClusters.end &&
+            column.elidedClusters.start < span.clusters.end) {
+            continue;
+        }
+        const SkScalar originX =
+                span.input.style.position == RubyPosition::Above
+                        ? (baselineX + column.rubyBaseAscent + span.input.style.gap -
+                           span.bounds.left())
+                        : (baselineX - column.rubyBaseDescent - span.input.style.gap -
+                           span.bounds.right());
+        const SkScalar originY =
+                line.offset().y() - column.inlineSourceStart + span.inlineStart +
+                span.annotationOffset + span.overflowShift +
+                VerticalClusterShift(column, span.clusters.start);
+        result.emplace_back(&span, SkPoint::Make(originX, originY));
     }
     return result;
 }
 
 SkScalar ParagraphImpl::verticalRubyShift(ClusterIndex cluster) const {
     for (const auto& span : fVerticalRuby) {
-        if (cluster >= span.clusters.start && cluster < span.clusters.end) {
+        if (cluster >= span.clusters.start && cluster < span.clusters.end &&
+            span.overflowShift != 0) {
             return span.overflowShift;
         }
     }
@@ -1516,7 +1991,8 @@ const ParagraphLayoutMetrics& ParagraphImpl::getLayoutMetrics() const {
 }
 
 void ParagraphImpl::ensureVerticalLayoutReady() const {
-    if (!this->isVertical() || fState < kFormatted || fLayoutMetrics.writingMode != WritingMode::kVerticalRl) {
+    if (!this->isVertical() || fState < kFormatted ||
+        fLayoutMetrics.writingMode != this->getWritingMode()) {
         throw std::logic_error("vertical-rl paragraph has no valid layout; call layoutWithInlineExtent()");
     }
 }
@@ -1632,6 +2108,7 @@ void ParagraphImpl::breakShapedTextIntoVerticalColumns(SkScalar maxInlineExtent)
         SkScalar inlineEnd;
         bool hardBreak;
         bool softBreak;
+        bool emergencyBreak;
         bool whitespace;
     };
     struct TempColumn {
@@ -1654,8 +2131,13 @@ void ParagraphImpl::breakShapedTextIntoVerticalColumns(SkScalar maxInlineExtent)
         std::vector<SkScalar> justificationShifts;
         bool ellipsized = false;
         VerticalAffix affix;
+        bool hasMiddleGap = false;
+        ClusterRange elidedClusters = EMPTY_CLUSTERS;
+        TextRange elidedText = EMPTY_TEXT;
         SkScalar rubyGrowth = 0;
         SkScalar rubyBaseAscent = 0;
+        SkScalar rubyGrowthLeft = 0;
+        SkScalar rubyBaseDescent = 0;
     };
 
     std::vector<Unit> units;
@@ -1680,26 +2162,48 @@ void ParagraphImpl::breakShapedTextIntoVerticalColumns(SkScalar maxInlineExtent)
                                  inlineStart + tateChuYoko->inlineExtent,
                                  false,
                                  true,
+                                 false,
                                  false});
                 index = tateChuYoko->clusters.end - 1;
                 continue;
             }
+            bool inRuby = false;
             for (const auto& span : fVerticalRuby) {
                 if (span.clusters.start == index) {
-                    endCluster = span.clusters.end;
-                    inlineEnd = inlineStart + span.inlineExtent;
-                    break;
+                    endCluster = std::max(endCluster, span.clusters.end);
+                    inRuby = true;
+                }
+            }
+            if (inRuby) {
+                bool expanded = true;
+                while (expanded) {
+                    expanded = false;
+                    for (const auto& span : fVerticalRuby) {
+                        if (span.clusters.start < endCluster && span.clusters.end > endCluster) {
+                            endCluster = span.clusters.end;
+                            expanded = true;
+                        }
+                    }
+                }
+                inlineEnd = inlineStart;
+                for (size_t c = index; c < endCluster; ++c) {
+                    inlineEnd += fClusters[c].width();
                 }
             }
             if (run->isPlaceholder() && cluster.canBreakBefore(this) && !units.empty()) {
                 units.back().softBreak = true;
             }
+            const bool softBreakAfter = fClusters[endCluster - 1].isSoftBreak(this);
+            const bool emergencyAfter =
+                    !softBreakAfter &&
+                    hasEmergencyBreakBefore(fClusters[endCluster - 1].textRange().end);
             units.push_back({index,
                              endCluster,
                              inlineStart,
                              inlineEnd,
                              cluster.isHardBreak(),
-                             fClusters[endCluster - 1].isSoftBreak(this),
+                             softBreakAfter,
+                             emergencyAfter,
                              cluster.isWhitespaceBreak()});
             index = endCluster - 1;
         }
@@ -1731,6 +2235,102 @@ void ParagraphImpl::breakShapedTextIntoVerticalColumns(SkScalar maxInlineExtent)
         const SkScalar fallback = std::max(fEmptyMetrics.height(), SkScalar(1));
         return VerticalBlockMetrics{fallback * 0.5f, fallback * 0.5f, fallback};
     };
+    auto recomputeTempColumnBlockAndRuby = [&](TempColumn& col, bool preserveExisting = false) {
+        VerticalBlockMetrics blockMetrics{
+                preserveExisting ? static_cast<double>(col.blockAscent) : 0.0,
+                preserveExisting ? static_cast<double>(col.blockDescent) : 0.0,
+                preserveExisting ? static_cast<double>(col.blockThickness) : 0.0};
+        bool hasBlockMetrics = preserveExisting && col.blockThickness > 0;
+        bool mergedBlockMetrics = false;
+        double largestRunThickness = blockMetrics.thickness;
+        const Run* previousRun = nullptr;
+        for (size_t index = col.clusters.start; index < col.clusters.end; ++index) {
+            if (col.hasMiddleGap &&
+                index >= col.elidedClusters.start &&
+                index < col.elidedClusters.end) {
+                continue;
+            }
+            if (fClusters[index].isHardBreak()) {
+                continue;
+            }
+            Run* run = fClusters[index].runOrNull(this);
+            if (run == nullptr || run->isPlaceholder() || run->size() == 0) {
+                continue;
+            }
+            if (run == previousRun) {
+                continue;
+            }
+            previousRun = run;
+            const VerticalBlockMetrics runMetrics = VerticalBlockMetricsForRun(*run);
+            largestRunThickness = std::max(largestRunThickness, runMetrics.thickness);
+            if (!hasBlockMetrics) {
+                blockMetrics = runMetrics;
+                hasBlockMetrics = true;
+            } else {
+                blockMetrics.ascent = std::max(blockMetrics.ascent, runMetrics.ascent);
+                blockMetrics.descent = std::max(blockMetrics.descent, runMetrics.descent);
+                mergedBlockMetrics = true;
+            }
+        }
+        if (!hasBlockMetrics) {
+            SkScalar width = 0;
+            for (size_t index = col.clusters.start; index < col.clusters.end; ++index) {
+                if (col.hasMiddleGap &&
+                    index >= col.elidedClusters.start &&
+                    index < col.elidedClusters.end) {
+                    continue;
+                }
+                const Run* run = fClusters[index].runOrNull(this);
+                if (run != nullptr && run->isPlaceholder()) {
+                    width = std::max(width, run->placeholderStyle()->fWidth);
+                }
+            }
+            blockMetrics = width > 0 ? VerticalBlockMetrics{width * 0.5, width * 0.5, width}
+                                     : emptyColumnMetrics();
+        } else if (mergedBlockMetrics) {
+            double thickness = blockMetrics.ascent + blockMetrics.descent;
+            if (!std::isfinite(thickness) ||
+                thickness > std::numeric_limits<SkScalar>::max() ||
+                thickness < -std::numeric_limits<SkScalar>::max()) {
+                throw std::invalid_argument("vertical-rl merged column block thickness overflowed");
+            }
+            if (thickness < largestRunThickness) {
+                thickness = largestRunThickness;
+            }
+            blockMetrics.thickness = thickness;
+        }
+        col.blockAscent = SkDoubleToScalar(blockMetrics.ascent);
+        col.blockDescent = SkDoubleToScalar(blockMetrics.descent);
+        col.blockThickness = SkDoubleToScalar(blockMetrics.thickness);
+        if (!SkIsFinite(col.blockAscent) || !SkIsFinite(col.blockDescent) ||
+            !SkIsFinite(col.blockThickness) || col.blockThickness <= 0) {
+            throw std::invalid_argument("vertical-rl column has invalid block metrics");
+        }
+        if (!preserveExisting) {
+            col.rubyGrowth = 0;
+            col.rubyGrowthLeft = 0;
+        }
+        for (const auto& span : fVerticalRuby) {
+            if (span.clusters.start < col.clusters.start || span.clusters.end > col.clusters.end) {
+                continue;
+            }
+            if (col.hasMiddleGap &&
+                span.clusters.start < col.elidedClusters.end &&
+                col.elidedClusters.start < span.clusters.end) {
+                continue;
+            }
+            const SkScalar growth = span.input.style.gap + span.bounds.width();
+            if (span.input.style.position == RubyPosition::Above) {
+                col.rubyGrowth = std::max(col.rubyGrowth, growth);
+            } else {
+                col.rubyGrowthLeft = std::max(col.rubyGrowthLeft, growth);
+            }
+        }
+    };
+
+    const bool allowEmergencyIntraPhraseBreak =
+            fParagraphStyle.getWordBreakMode() == WordBreakMode::kAutoPhrase ||
+            fParagraphStyle.getWordBreakMode() == WordBreakMode::kKeepAll;
     size_t unitIndex = 0;
     while (unitIndex < units.size()) {
         const size_t start = unitIndex;
@@ -1738,6 +2338,7 @@ void ParagraphImpl::breakShapedTextIntoVerticalColumns(SkScalar maxInlineExtent)
         const SkScalar inlineStart = units[start].inlineStart;
         size_t end = start;
         size_t lastSoft = kNoBreak;
+        size_t lastEmergency = kNoBreak;
         bool hardBreak = false;
 
         while (end < units.size()) {
@@ -1754,11 +2355,9 @@ void ParagraphImpl::breakShapedTextIntoVerticalColumns(SkScalar maxInlineExtent)
             if (finiteInline && end > start && extent > columnLimit) {
                 if (lastSoft != kNoBreak) {
                     end = lastSoft + 1;
+                } else if (allowEmergencyIntraPhraseBreak && lastEmergency != kNoBreak) {
+                    end = lastEmergency + 1;
                 } else {
-                    // No legal break precedes this overflow. Keep the whole
-                    // unbreakable segment in one column and let it overflow
-                    // inline instead of splitting a normal word at an
-                    // arbitrary grapheme/cluster boundary.
                     do {
                         hardBreak = units[end].hardBreak;
                         ++end;
@@ -1768,6 +2367,8 @@ void ParagraphImpl::breakShapedTextIntoVerticalColumns(SkScalar maxInlineExtent)
             }
             if (units[end].softBreak) {
                 lastSoft = end;
+            } else if (units[end].emergencyBreak) {
+                lastEmergency = end;
             }
             ++end;
             if (placeholder && finiteInline && extent > columnLimit) {
@@ -1794,71 +2395,6 @@ void ParagraphImpl::breakShapedTextIntoVerticalColumns(SkScalar maxInlineExtent)
                                     ? TextRange(text.start, text.start)
                                     : TextRange(text.start, fClusters[trimmedEnd - 1].textRange().end);
 
-        VerticalBlockMetrics blockMetrics{0, 0, 0};
-        bool hasBlockMetrics = false;
-        bool mergedBlockMetrics = false;
-        double largestRunThickness = 0;
-        const Run* previousRun = nullptr;
-        for (size_t index = clusterRange.start; index < clusterRange.end; ++index) {
-            if (fClusters[index].isHardBreak()) {
-                continue;
-            }
-            Run* run = fClusters[index].runOrNull(this);
-            if (run == nullptr || run->isPlaceholder() || run->size() == 0) {
-                continue;
-            }
-            // Multiple clusters from one run share the same metrics. Do not
-            // recompute the thickness from the rounded sides for those repeats:
-            // at very small HalfLeading targets the two float sides can cancel
-            // back to zero even though the run has an explicit positive target.
-            if (run == previousRun) {
-                continue;
-            }
-            previousRun = run;
-            const VerticalBlockMetrics runMetrics = VerticalBlockMetricsForRun(*run);
-            largestRunThickness = std::max(largestRunThickness, runMetrics.thickness);
-            if (!hasBlockMetrics) {
-                blockMetrics = runMetrics;
-                hasBlockMetrics = true;
-            } else {
-                blockMetrics.ascent = std::max(blockMetrics.ascent, runMetrics.ascent);
-                blockMetrics.descent = std::max(blockMetrics.descent, runMetrics.descent);
-                mergedBlockMetrics = true;
-            }
-        }
-        if (!hasBlockMetrics) {
-            SkScalar width = 0;
-            for (size_t index = clusterRange.start; index < clusterRange.end; ++index) {
-                const Run* run = fClusters[index].runOrNull(this);
-                if (run != nullptr && run->isPlaceholder()) {
-                    width = std::max(width, run->placeholderStyle()->fWidth);
-                }
-            }
-            blockMetrics = width > 0 ? VerticalBlockMetrics{width * 0.5, width * 0.5, width}
-                                     : emptyColumnMetrics();
-        } else if (mergedBlockMetrics) {
-            double thickness = blockMetrics.ascent + blockMetrics.descent;
-            if (!std::isfinite(thickness) ||
-                thickness > std::numeric_limits<SkScalar>::max() ||
-                thickness < -std::numeric_limits<SkScalar>::max()) {
-                throw std::invalid_argument("vertical-rl merged column block thickness overflowed");
-            }
-            if (thickness < largestRunThickness) {
-                // max(R) + max(L) is mathematically at least every run's own
-                // R + L. A smaller finite result is double-rounding loss, so
-                // retain the positive target instead of shrinking the column.
-                thickness = largestRunThickness;
-            }
-            blockMetrics.thickness = thickness;
-        }
-        const SkScalar blockAscent = SkDoubleToScalar(blockMetrics.ascent);
-        const SkScalar blockDescent = SkDoubleToScalar(blockMetrics.descent);
-        const SkScalar blockThickness = SkDoubleToScalar(blockMetrics.thickness);
-        if (!SkIsFinite(blockAscent) || !SkIsFinite(blockDescent) ||
-            !SkIsFinite(blockThickness) || blockThickness <= 0) {
-            throw std::invalid_argument("vertical-rl column has invalid block metrics");
-        }
-
         const SkScalar inlineExtent = units[end - 1].inlineEnd - inlineStart;
         const bool softWrapped = !hardBreak && end < units.size();
         columns.push_back({start,
@@ -1870,15 +2406,10 @@ void ParagraphImpl::breakShapedTextIntoVerticalColumns(SkScalar maxInlineExtent)
                            softWrapped,
                            inlineStart,
                            inlineExtent,
-                           blockAscent,
-                           blockDescent,
-                           blockThickness});
-        for (const auto& span : fVerticalRuby) {
-            if (span.clusters.start >= clusterRange.start && span.clusters.end <= clusterRange.end) {
-                columns.back().rubyGrowth = std::max(columns.back().rubyGrowth,
-                        span.input.style.gap + span.bounds.width());
-            }
-        }
+                           0,
+                           0,
+                           0});
+        recomputeTempColumnBlockAndRuby(columns.back());
         unitIndex = end;
     }
 
@@ -1927,44 +2458,16 @@ void ParagraphImpl::breakShapedTextIntoVerticalColumns(SkScalar maxInlineExtent)
         const SkScalar columnLimit = columns.size() == 1 ? firstColumnLimit : maxInlineExtent;
         const bool inlineOverflow = VerticalExtentExceeds(column.inlineExtent, columnLimit);
         if (hiddenByMaxLines || inlineOverflow) {
-            const ClusterIndex originalClusterEnd = column.clusters.end;
-            ClusterIndex insertionCluster = column.clusters.end;
-            while (insertionCluster > column.clusters.start &&
-                   (fClusters[insertionCluster - 1].isWhitespaceBreak() ||
-                    fClusters[insertionCluster - 1].isHardBreak())) {
-                --insertionCluster;
-            }
-            for (const auto& span : fVerticalRuby) {
-                if (span.clusters.start < insertionCluster && insertionCluster < span.clusters.end) {
-                    insertionCluster = span.clusters.start;
-                    break;
-                }
-            }
-            for (const auto& span : fVerticalTateChuYoko) {
-                if (span.clusters.start < insertionCluster && insertionCluster < span.clusters.end) {
-                    insertionCluster = span.clusters.start;
-                    break;
-                }
-            }
-            auto boundaryAdvance = [&](ClusterIndex firstExcluded) {
-                if (firstExcluded >= column.clusters.end) {
-                    return column.inlineExtent;
-                }
-                const Cluster& cluster = fClusters[firstExcluded];
-                const Run* run = cluster.runOrNull(this);
-                if (run == nullptr) {
-                    return column.inlineExtent;
-                }
-                return run->offset().y() + run->inlinePosition(cluster.startPos()) -
-                       column.inlineStart;
-            };
-            SkScalar retainedAdvance = boundaryAdvance(insertionCluster);
-            auto resolveAffixStyle = [&](ClusterIndex styleCluster) {
+            const EllipsisPosition ellipsisPos = fParagraphStyle.getEllipsisPosition();
+            const ClusterIndex totalRealClusters =
+                    fClusters.empty() ? 0 : (fClusters.size() - 1);
+            auto resolveStyleAtCluster = [&](ClusterIndex styleCluster, ClusterIndex fallbackEnd) {
                 const TextStyle* style = nullptr;
-                if (column.firstUnit != column.endUnit) {
-                    const TextIndex styleIndex = styleCluster < column.clusters.end
+                if (totalRealClusters > 0) {
+                    const TextIndex styleIndex = styleCluster < totalRealClusters
                             ? fClusters[styleCluster].textRange().start
-                            : column.text.end;
+                            : (fallbackEnd > 0 ? fClusters[fallbackEnd - 1].textRange().end
+                                               : column.text.end);
                     style = StyleAt(fTextStyles, styleIndex);
                 }
                 if (style == nullptr) {
@@ -1972,12 +2475,12 @@ void ParagraphImpl::breakShapedTextIntoVerticalColumns(SkScalar maxInlineExtent)
                 }
                 return style;
             };
-            auto resolveAffixTypeface = [&](ClusterIndex styleCluster) {
+            auto resolveTypefaceAtCluster = [&](ClusterIndex styleCluster, ClusterIndex fallbackEnd) {
                 sk_sp<SkTypeface> typeface;
-                if (column.firstUnit != column.endUnit) {
-                    const ClusterIndex styledCluster = styleCluster < column.clusters.end
+                if (totalRealClusters > 0) {
+                    const ClusterIndex styledCluster = styleCluster < totalRealClusters
                             ? styleCluster
-                            : column.clusters.end - 1;
+                            : (fallbackEnd > 0 ? fallbackEnd - 1 : 0);
                     const Run* styledRun = fClusters[styledCluster].runOrNull(this);
                     if (styledRun != nullptr) {
                         typeface = styledRun->font().refTypeface();
@@ -1985,59 +2488,389 @@ void ParagraphImpl::breakShapedTextIntoVerticalColumns(SkScalar maxInlineExtent)
                 }
                 return typeface;
             };
-            VerticalAffix affix;
-            for (;;) {
-                const ClusterIndex styledCluster = insertionCluster;
-                affix = ShapeVerticalAffix(fFontCollection.get(),
-                                           fUnicode.get(),
-                                           *resolveAffixStyle(styledCluster),
-                                           ellipsisText,
-                                           styledCluster < column.clusters.end
-                                                   ? fClusters[styledCluster].textRange().start
-                                                   : column.text.end,
-                                           resolveAffixTypeface(styledCluster));
+
+            if (ellipsisPos == EllipsisPosition::kStart ||
+                ellipsisPos == EllipsisPosition::kMiddle) {
+                const size_t candStartUnit = column.firstUnit;
+                size_t candEndUnit = candStartUnit;
+                while (candEndUnit < units.size() && !units[candEndUnit].hardBreak) {
+                    ++candEndUnit;
+                }
+                while (candEndUnit > candStartUnit) {
+                    const ClusterIndex uCl = units[candEndUnit - 1].cluster;
+                    if (verticalTateChuYokoAtCluster(uCl) != nullptr) {
+                        break;
+                    }
+                    const TextIndex tStart = fClusters[uCl].textRange().start;
+                    if (units[candEndUnit - 1].whitespace ||
+                        (tStart < fText.size() && fText[tStart] == '\r')) {
+                        --candEndUnit;
+                    } else {
+                        break;
+                    }
+                }
+
+                auto applyStandaloneOrEmptyEllipsis = [&](ClusterIndex anchorCluster) {
+                    VerticalAffix affix;
+                    if (anchorCluster < totalRealClusters) {
+                        affix = ShapeVerticalAffix(fFontCollection.get(),
+                                                   fUnicode.get(),
+                                                   *resolveStyleAtCluster(anchorCluster, totalRealClusters),
+                                                   ellipsisText,
+                                                   fClusters[anchorCluster].textRange().start,
+                                                   resolveTypefaceAtCluster(anchorCluster, totalRealClusters));
+                    }
+                    if (VerticalExtentExceeds(affix.advance, columnLimit)) {
+                        affix.advance = 0;
+                        affix.runs.clear();
+                    }
+                    const TextIndex tPos = anchorCluster < totalRealClusters
+                            ? fClusters[anchorCluster].textRange().start
+                            : column.text.start;
+                    affix.inlineStart = column.inlineStart;
+                    affix.insertion = tPos;
+                    column.clusters = ClusterRange(column.clusters.start, column.clusters.start);
+                    column.text = TextRange(column.text.start, column.text.start);
+                    column.trimmed = column.text;
+                    column.inlineExtent = 0;
+                    column.inlineLineExtent = affix.advance;
+                    column.hasMiddleGap = false;
+                    column.elidedClusters = EMPTY_CLUSTERS;
+                    column.elidedText = EMPTY_TEXT;
+                    column.justificationShifts.clear();
+                    column.ellipsized = true;
+                    column.affix = std::move(affix);
+                    fExceededMaxLines = true;
+                    recomputeTempColumnBlockAndRuby(column, true);
+                };
+
+                if (candStartUnit >= candEndUnit) {
+                    applyStandaloneOrEmptyEllipsis(column.clusters.start);
+                } else if (ellipsisPos == EllipsisPosition::kStart) {
+                    const SkScalar candEndInline = units[candEndUnit - 1].inlineEnd;
+                    size_t bestStartUnit = candEndUnit;
+                    SkScalar bestSuffixAdv = 0;
+                    VerticalAffix bestAffix;
+                    for (size_t u = candEndUnit; u > candStartUnit; --u) {
+                        const size_t candUnit = u - 1;
+                        const SkScalar suffixAdv = candEndInline - units[candUnit].inlineStart;
+                        const ClusterIndex clIdx = units[candUnit].cluster;
+                        VerticalAffix candAffix = ShapeVerticalAffix(
+                                fFontCollection.get(),
+                                fUnicode.get(),
+                                *resolveStyleAtCluster(clIdx, units[candEndUnit - 1].endCluster),
+                                ellipsisText,
+                                fClusters[clIdx].textRange().start,
+                                resolveTypefaceAtCluster(clIdx, units[candEndUnit - 1].endCluster));
+                        if (VerticalExtentExceeds(candAffix.advance + suffixAdv, columnLimit)) {
+                            break;
+                        }
+                        bestStartUnit = candUnit;
+                        bestSuffixAdv = suffixAdv;
+                        bestAffix = std::move(candAffix);
+                    }
+                    if (bestStartUnit < candEndUnit) {
+                        const ClusterIndex suffixClStart = units[bestStartUnit].cluster;
+                        const ClusterIndex suffixClEnd = units[candEndUnit - 1].endCluster;
+                        const SkScalar suffixInlineStart = units[bestStartUnit].inlineStart;
+                        bestAffix.inlineStart = suffixInlineStart;
+                        bestAffix.insertion = fClusters[suffixClStart].textRange().start;
+                        column.firstUnit = bestStartUnit;
+                        column.endUnit = candEndUnit;
+                        column.clusters = ClusterRange(suffixClStart, suffixClEnd);
+                        column.text = TextRange(fClusters[suffixClStart].textRange().start,
+                                                fClusters[suffixClEnd - 1].textRange().end);
+                        column.trimmed = column.text;
+                        column.inlineStart = suffixInlineStart;
+                        column.inlineExtent = bestSuffixAdv;
+                        column.inlineLineExtent = bestAffix.advance + bestSuffixAdv;
+                        column.hasMiddleGap = false;
+                        column.elidedClusters = EMPTY_CLUSTERS;
+                        column.elidedText = EMPTY_TEXT;
+                        column.justificationShifts.assign(column.clusters.width() + 1,
+                                                          bestAffix.advance);
+                        column.ellipsized = true;
+                        column.affix = std::move(bestAffix);
+                        fExceededMaxLines = true;
+                        recomputeTempColumnBlockAndRuby(column, true);
+                    } else {
+                        applyStandaloneOrEmptyEllipsis(units[candEndUnit - 1].cluster);
+                    }
+                } else {
+                    // EllipsisPosition::kMiddle
+                    const ClusterIndex startCl = units[candStartUnit].cluster;
+                    const ClusterIndex candLastClEnd = units[candEndUnit - 1].endCluster;
+                    VerticalAffix midAffix = ShapeVerticalAffix(
+                            fFontCollection.get(),
+                            fUnicode.get(),
+                            *resolveStyleAtCluster(startCl, candLastClEnd),
+                            ellipsisText,
+                            fClusters[startCl].textRange().start,
+                            resolveTypefaceAtCluster(startCl, candLastClEnd));
+                    if (VerticalExtentExceeds(midAffix.advance, columnLimit)) {
+                        applyStandaloneOrEmptyEllipsis(startCl);
+                    } else {
+                        const SkScalar ratio =
+                                std::clamp(fParagraphStyle.getEllipsisMiddleRatio(), 0.0f, 1.0f);
+                        SkScalar available = std::max(0.0f, columnLimit - midAffix.advance);
+                        SkScalar prefixBudget = available * ratio;
+                        const SkScalar prefixInlineStart = units[candStartUnit].inlineStart;
+
+                        size_t bestPrefixEndUnit = candStartUnit;
+                        SkScalar bestPrefixAdv = 0;
+                        for (size_t u = candStartUnit; u < candEndUnit; ++u) {
+                            const SkScalar candAdv = units[u].inlineEnd - prefixInlineStart;
+                            if (VerticalExtentExceeds(candAdv, prefixBudget)) {
+                                break;
+                            }
+                            bestPrefixEndUnit = u + 1;
+                            bestPrefixAdv = candAdv;
+                        }
+                        if (bestPrefixEndUnit > candStartUnit) {
+                            const ClusterIndex anchor =
+                                    units[bestPrefixEndUnit - 1].endCluster - 1;
+                            VerticalAffix reshaped = ShapeVerticalAffix(
+                                    fFontCollection.get(),
+                                    fUnicode.get(),
+                                    *resolveStyleAtCluster(anchor, candLastClEnd),
+                                    ellipsisText,
+                                    fClusters[anchor].textRange().end,
+                                    resolveTypefaceAtCluster(anchor, candLastClEnd));
+                            if (!VerticalExtentExceeds(bestPrefixAdv + reshaped.advance,
+                                                       columnLimit)) {
+                                midAffix = std::move(reshaped);
+                                available = std::max(0.0f, columnLimit - midAffix.advance);
+                                prefixBudget = available * ratio;
+                            }
+                        }
+                        const SkScalar suffixBudget = std::max(
+                                0.0f, available - std::max(prefixBudget, bestPrefixAdv));
+                        const SkScalar candEndInline = units[candEndUnit - 1].inlineEnd;
+                        size_t bestSuffixStartUnit = candEndUnit;
+                        SkScalar bestSuffixAdv = 0;
+                        for (size_t u = candEndUnit; u > bestPrefixEndUnit; --u) {
+                            const SkScalar candAdv = candEndInline - units[u - 1].inlineStart;
+                            if (VerticalExtentExceeds(candAdv, suffixBudget)) {
+                                break;
+                            }
+                            bestSuffixStartUnit = u - 1;
+                            bestSuffixAdv = candAdv;
+                        }
+
+                        if (bestPrefixEndUnit == candStartUnit &&
+                            bestSuffixStartUnit == candEndUnit) {
+                            applyStandaloneOrEmptyEllipsis(startCl);
+                        } else if (bestPrefixEndUnit == candStartUnit) {
+                            const ClusterIndex suffixClStart = units[bestSuffixStartUnit].cluster;
+                            const ClusterIndex suffixClEnd = units[candEndUnit - 1].endCluster;
+                            const SkScalar suffixInlineStart =
+                                    units[bestSuffixStartUnit].inlineStart;
+                            midAffix.inlineStart = suffixInlineStart;
+                            midAffix.insertion = fClusters[suffixClStart].textRange().start;
+                            column.firstUnit = bestSuffixStartUnit;
+                            column.endUnit = candEndUnit;
+                            column.clusters = ClusterRange(suffixClStart, suffixClEnd);
+                            column.text = TextRange(fClusters[suffixClStart].textRange().start,
+                                                    fClusters[suffixClEnd - 1].textRange().end);
+                            column.trimmed = column.text;
+                            column.inlineStart = suffixInlineStart;
+                            column.inlineExtent = bestSuffixAdv;
+                            column.inlineLineExtent = midAffix.advance + bestSuffixAdv;
+                            column.hasMiddleGap = false;
+                            column.elidedClusters = EMPTY_CLUSTERS;
+                            column.elidedText = EMPTY_TEXT;
+                            column.justificationShifts.assign(column.clusters.width() + 1,
+                                                              midAffix.advance);
+                            column.ellipsized = true;
+                            column.affix = std::move(midAffix);
+                            fExceededMaxLines = true;
+                            recomputeTempColumnBlockAndRuby(column, true);
+                        } else if (bestSuffixStartUnit == candEndUnit ||
+                                   bestPrefixEndUnit >= bestSuffixStartUnit) {
+                            if (bestPrefixEndUnit >= bestSuffixStartUnit) {
+                                const SkScalar fullAdv = candEndInline - prefixInlineStart;
+                                if (!VerticalExtentExceeds(fullAdv + midAffix.advance,
+                                                           columnLimit)) {
+                                    bestPrefixEndUnit = candEndUnit;
+                                    bestPrefixAdv = fullAdv;
+                                }
+                            }
+                            const ClusterIndex prefixClEnd =
+                                    units[bestPrefixEndUnit - 1].endCluster;
+                            const TextIndex insertion = fClusters[prefixClEnd - 1].textRange().end;
+                            midAffix.inlineStart = prefixInlineStart + bestPrefixAdv;
+                            midAffix.insertion = insertion;
+                            column.endUnit = bestPrefixEndUnit;
+                            column.clusters = ClusterRange(startCl, prefixClEnd);
+                            column.text = TextRange(fClusters[startCl].textRange().start, insertion);
+                            column.trimmed = column.text;
+                            column.inlineStart = prefixInlineStart;
+                            column.inlineExtent = bestPrefixAdv;
+                            column.inlineLineExtent = bestPrefixAdv + midAffix.advance;
+                            column.hasMiddleGap = false;
+                            column.elidedClusters = EMPTY_CLUSTERS;
+                            column.elidedText = EMPTY_TEXT;
+                            column.justificationShifts.clear();
+                            column.ellipsized = true;
+                            column.affix = std::move(midAffix);
+                            fExceededMaxLines = true;
+                            recomputeTempColumnBlockAndRuby(column, true);
+                        } else {
+                            // True middle ellipsis
+                            const ClusterIndex prefixClEnd =
+                                    units[bestPrefixEndUnit - 1].endCluster;
+                            const ClusterIndex suffixClStart =
+                                    units[bestSuffixStartUnit].cluster;
+                            const ClusterIndex suffixClEnd =
+                                    units[candEndUnit - 1].endCluster;
+                            const SkScalar suffixInlineStart =
+                                    units[bestSuffixStartUnit].inlineStart;
+                            const SkScalar suffixShift =
+                                    (prefixInlineStart + bestPrefixAdv + midAffix.advance) -
+                                    suffixInlineStart;
+                            midAffix.inlineStart = prefixInlineStart + bestPrefixAdv;
+                            midAffix.insertion = fClusters[prefixClEnd].textRange().start;
+                            column.endUnit = candEndUnit;
+                            column.clusters = ClusterRange(startCl, suffixClEnd);
+                            column.text = TextRange(fClusters[startCl].textRange().start,
+                                                    fClusters[suffixClEnd - 1].textRange().end);
+                            column.trimmed = column.text;
+                            column.inlineStart = prefixInlineStart;
+                            column.inlineExtent = bestPrefixAdv + bestSuffixAdv;
+                            column.inlineLineExtent =
+                                    bestPrefixAdv + midAffix.advance + bestSuffixAdv;
+                            column.hasMiddleGap = true;
+                            column.elidedClusters = ClusterRange(prefixClEnd, suffixClStart);
+                            column.elidedText =
+                                    TextRange(fClusters[prefixClEnd].textRange().start,
+                                              fClusters[suffixClStart].textRange().start);
+                            std::vector<SkScalar> shifts(column.clusters.width() + 1, 0);
+                            for (size_t o = suffixClStart - startCl;
+                                 o <= suffixClEnd - startCl;
+                                 ++o) {
+                                shifts[o] = suffixShift;
+                            }
+                            column.justificationShifts = std::move(shifts);
+                            column.ellipsized = true;
+                            column.affix = std::move(midAffix);
+                            fExceededMaxLines = true;
+                            recomputeTempColumnBlockAndRuby(column, true);
+                        }
+                    }
+                }
+            } else {
+                const ClusterIndex originalClusterEnd = column.clusters.end;
+                ClusterIndex insertionCluster = column.clusters.end;
                 while (insertionCluster > column.clusters.start &&
-                       VerticalExtentExceeds(retainedAdvance + affix.advance, columnLimit)) {
+                       (fClusters[insertionCluster - 1].isWhitespaceBreak() ||
+                        fClusters[insertionCluster - 1].isHardBreak())) {
                     --insertionCluster;
-                    for (const auto& span : fVerticalRuby) {
-                        if (span.clusters.start < insertionCluster && insertionCluster < span.clusters.end) {
-                            insertionCluster = span.clusters.start;
-                            break;
+                }
+                for (const auto& span : fVerticalRuby) {
+                    if (span.clusters.start < insertionCluster && insertionCluster < span.clusters.end) {
+                        insertionCluster = span.clusters.start;
+                        break;
+                    }
+                }
+                for (const auto& span : fVerticalTateChuYoko) {
+                    if (span.clusters.start < insertionCluster && insertionCluster < span.clusters.end) {
+                        insertionCluster = span.clusters.start;
+                        break;
+                    }
+                }
+                auto boundaryAdvance = [&](ClusterIndex firstExcluded) {
+                    if (firstExcluded >= column.clusters.end) {
+                        return column.inlineExtent;
+                    }
+                    const Cluster& cluster = fClusters[firstExcluded];
+                    const Run* run = cluster.runOrNull(this);
+                    if (run == nullptr) {
+                        return column.inlineExtent;
+                    }
+                    return run->offset().y() + run->inlinePosition(cluster.startPos()) -
+                           column.inlineStart;
+                };
+                SkScalar retainedAdvance = boundaryAdvance(insertionCluster);
+                auto resolveAffixStyle = [&](ClusterIndex styleCluster) {
+                    const TextStyle* style = nullptr;
+                    if (column.firstUnit != column.endUnit) {
+                        const TextIndex styleIndex = styleCluster < column.clusters.end
+                                ? fClusters[styleCluster].textRange().start
+                                : column.text.end;
+                        style = StyleAt(fTextStyles, styleIndex);
+                    }
+                    if (style == nullptr) {
+                        style = &fParagraphStyle.getTextStyle();
+                    }
+                    return style;
+                };
+                auto resolveAffixTypeface = [&](ClusterIndex styleCluster) {
+                    sk_sp<SkTypeface> typeface;
+                    if (column.firstUnit != column.endUnit) {
+                        const ClusterIndex styledCluster = styleCluster < column.clusters.end
+                                ? styleCluster
+                                : column.clusters.end - 1;
+                        const Run* styledRun = fClusters[styledCluster].runOrNull(this);
+                        if (styledRun != nullptr) {
+                            typeface = styledRun->font().refTypeface();
                         }
                     }
-                    for (const auto& span : fVerticalTateChuYoko) {
-                        if (span.clusters.start < insertionCluster && insertionCluster < span.clusters.end) {
-                            insertionCluster = span.clusters.start;
-                            break;
+                    return typeface;
+                };
+                VerticalAffix affix;
+                for (;;) {
+                    const ClusterIndex styledCluster = insertionCluster;
+                    affix = ShapeVerticalAffix(fFontCollection.get(),
+                                               fUnicode.get(),
+                                               *resolveAffixStyle(styledCluster),
+                                               ellipsisText,
+                                               styledCluster < column.clusters.end
+                                                       ? fClusters[styledCluster].textRange().start
+                                                       : column.text.end,
+                                               resolveAffixTypeface(styledCluster));
+                    while (insertionCluster > column.clusters.start &&
+                           VerticalExtentExceeds(retainedAdvance + affix.advance, columnLimit)) {
+                        --insertionCluster;
+                        for (const auto& span : fVerticalRuby) {
+                            if (span.clusters.start < insertionCluster && insertionCluster < span.clusters.end) {
+                                insertionCluster = span.clusters.start;
+                                break;
+                            }
                         }
+                        for (const auto& span : fVerticalTateChuYoko) {
+                            if (span.clusters.start < insertionCluster && insertionCluster < span.clusters.end) {
+                                insertionCluster = span.clusters.start;
+                                break;
+                            }
+                        }
+                        retainedAdvance = boundaryAdvance(insertionCluster);
                     }
-                    retainedAdvance = boundaryAdvance(insertionCluster);
+                    if (insertionCluster == styledCluster) {
+                        break;
+                    }
                 }
-                if (insertionCluster == styledCluster) {
-                    break;
+                const bool affixFits = !VerticalExtentExceeds(affix.advance, columnLimit);
+                if (!affixFits) {
+                    insertionCluster = column.clusters.start;
+                    retainedAdvance = 0;
+                    affix.advance = 0;
+                    affix.runs.clear();
                 }
-            }
-            const bool affixFits = !VerticalExtentExceeds(affix.advance, columnLimit);
-            if (!affixFits) {
-                insertionCluster = column.clusters.start;
-                retainedAdvance = 0;
-                affix.advance = 0;
-                affix.runs.clear();
-            }
-            const TextIndex insertion = insertionCluster < column.clusters.end
-                    ? fClusters[insertionCluster].textRange().start
-                    : column.text.end;
-            affix.inlineStart = column.inlineStart + retainedAdvance;
-            affix.insertion = insertion;
-            column.clusters = ClusterRange(column.clusters.start, insertionCluster);
-            column.text = TextRange(column.text.start, insertion);
-            column.trimmed = column.text;
-            column.inlineExtent = retainedAdvance;
-            column.inlineLineExtent = retainedAdvance + affix.advance;
-            column.ellipsized = true;
-            column.affix = std::move(affix);
-            if (insertionCluster < originalClusterEnd || hiddenByMaxLines) {
-                fExceededMaxLines = true;
+                const TextIndex insertion = insertionCluster < column.clusters.end
+                        ? fClusters[insertionCluster].textRange().start
+                        : column.text.end;
+                affix.inlineStart = column.inlineStart + retainedAdvance;
+                affix.insertion = insertion;
+                column.clusters = ClusterRange(column.clusters.start, insertionCluster);
+                column.text = TextRange(column.text.start, insertion);
+                column.trimmed = column.text;
+                column.inlineExtent = retainedAdvance;
+                column.inlineLineExtent = retainedAdvance + affix.advance;
+                column.ellipsized = true;
+                column.affix = std::move(affix);
+                if (insertionCluster < originalClusterEnd || hiddenByMaxLines) {
+                    fExceededMaxLines = true;
+                }
             }
         }
     }
@@ -2123,12 +2956,28 @@ void ParagraphImpl::breakShapedTextIntoVerticalColumns(SkScalar maxInlineExtent)
             }
             previous = kind;
             hasPrevious = true;
-            const auto ruby = std::find_if(fVerticalRuby.begin(), fVerticalRuby.end(),
-                    [&](const auto& span) { return span.clusters.start == clusterIndex; });
+            ClusterIndex nextRubyEnd = clusterIndex;
+            for (const auto& span : fVerticalRuby) {
+                if (span.clusters.start <= clusterIndex && clusterIndex < span.clusters.end) {
+                    nextRubyEnd = std::max(nextRubyEnd, span.clusters.end);
+                }
+            }
+            if (nextRubyEnd > clusterIndex) {
+                bool expanded = true;
+                while (expanded) {
+                    expanded = false;
+                    for (const auto& span : fVerticalRuby) {
+                        if (span.clusters.start < nextRubyEnd && span.clusters.end > nextRubyEnd) {
+                            nextRubyEnd = span.clusters.end;
+                            expanded = true;
+                        }
+                    }
+                }
+            }
             const auto tateChuYoko = verticalTateChuYokoStartingAt(clusterIndex);
             clusterIndex = tateChuYoko != nullptr
                     ? tateChuYoko->clusters.end
-                    : (ruby == fVerticalRuby.end() ? clusterIndex + 1 : ruby->clusters.end);
+                    : (nextRubyEnd > clusterIndex ? nextRubyEnd : clusterIndex + 1);
         }
 
         if (opportunities.empty()) {
@@ -2194,6 +3043,11 @@ void ParagraphImpl::breakShapedTextIntoVerticalColumns(SkScalar maxInlineExtent)
         };
         const Run* previousRun = nullptr;
         for (ClusterIndex index = column.clusters.start; index < column.clusters.end; ++index) {
+            if (column.hasMiddleGap &&
+                index >= column.elidedClusters.start &&
+                index < column.elidedClusters.end) {
+                continue;
+            }
             const Cluster& cluster = fClusters[index];
             const Run* run = cluster.runOrNull(this);
             if (cluster.isHardBreak() || cluster.textRange().empty() ||
@@ -2204,7 +3058,9 @@ void ParagraphImpl::breakShapedTextIntoVerticalColumns(SkScalar maxInlineExtent)
             mergeNatural(run->blockAscent(), run->blockDescent(), run->baselineShift());
             merge(VerticalBlockMetricsForRun(*run), run->baselineShift());
         }
-        if (column.affix.style.getBaselineShift() != 0 || column.rubyGrowth > 0) {
+        if (column.affix.style.getBaselineShift() != 0 ||
+            column.rubyGrowth > 0 ||
+            column.rubyGrowthLeft > 0) {
             for (const auto& run: column.affix.runs) {
                 double runAscent = run.font.getSize() * 0.5;
                 double runDescent = runAscent;
@@ -2220,9 +3076,14 @@ void ParagraphImpl::breakShapedTextIntoVerticalColumns(SkScalar maxInlineExtent)
                 }
                 const auto& style = column.affix.style;
                 mergeNatural(runAscent, runDescent, style.getBaselineShift());
-                merge(ResolveVerticalBlockMetrics(runAscent, runDescent, run.font.getSize(),
-                                                  style.getHeightOverride() ? style.getHeight() : 0,
-                                                  style.getHalfLeading()),
+                merge(ResolveVerticalBlockMetrics(
+                              runAscent,
+                              runDescent,
+                              run.font.getSize(),
+                              style.getHeightOverride() ? style.getHeight() : 0,
+                              style.getHalfLeading() ||
+                                      fParagraphStyle.getLeadingDistribution() ==
+                                              LeadingDistribution::kEven),
                       style.getBaselineShift());
             }
         }
@@ -2238,6 +3099,11 @@ void ParagraphImpl::breakShapedTextIntoVerticalColumns(SkScalar maxInlineExtent)
         }
         SkScalar placeholderWidth = 0;
         for (ClusterIndex index = column.clusters.start; index < column.clusters.end; ++index) {
+            if (column.hasMiddleGap &&
+                index >= column.elidedClusters.start &&
+                index < column.elidedClusters.end) {
+                continue;
+            }
             const Run* run = fClusters[index].runOrNull(this);
             if (run != nullptr && run->isPlaceholder()) {
                 placeholderWidth = std::max(placeholderWidth, run->placeholderStyle()->fWidth);
@@ -2256,6 +3122,11 @@ void ParagraphImpl::breakShapedTextIntoVerticalColumns(SkScalar maxInlineExtent)
         SkScalar tateChuYokoWidth = 0;
         for (const auto& span : fVerticalTateChuYoko) {
             if (span.clusters.start >= column.clusters.start && span.clusters.end <= column.clusters.end) {
+                if (column.hasMiddleGap &&
+                    span.clusters.start < column.elidedClusters.end &&
+                    column.elidedClusters.start < span.clusters.end) {
+                    continue;
+                }
                 tateChuYokoWidth = std::max(tateChuYokoWidth, span.cellWidth);
             }
         }
@@ -2265,15 +3136,24 @@ void ParagraphImpl::breakShapedTextIntoVerticalColumns(SkScalar maxInlineExtent)
             column.blockDescent += growth;
             column.blockThickness = tateChuYokoWidth;
         }
+        if (placeholderWidth > naturalAscent + naturalDescent) {
+            const double halfExtra = (placeholderWidth - naturalAscent - naturalDescent) * 0.5;
+            naturalAscent += halfExtra;
+            naturalDescent += halfExtra;
+        }
         if (column.rubyGrowth > 0) {
-            if (placeholderWidth > naturalAscent + naturalDescent) {
-                naturalAscent += (placeholderWidth - naturalAscent - naturalDescent) * 0.5;
-            }
             column.rubyBaseAscent = SkDoubleToScalar(naturalAscent);
             column.rubyGrowth = std::max(SkScalar(0),
                     column.rubyBaseAscent + column.rubyGrowth - column.blockAscent);
             column.blockAscent += column.rubyGrowth;
             column.blockThickness += column.rubyGrowth;
+        }
+        if (column.rubyGrowthLeft > 0) {
+            column.rubyBaseDescent = SkDoubleToScalar(naturalDescent);
+            column.rubyGrowthLeft = std::max(SkScalar(0),
+                    column.rubyBaseDescent + column.rubyGrowthLeft - column.blockDescent);
+            column.blockDescent += column.rubyGrowthLeft;
+            column.blockThickness += column.rubyGrowthLeft;
         }
     }
 
@@ -2299,10 +3179,11 @@ void ParagraphImpl::breakShapedTextIntoVerticalColumns(SkScalar maxInlineExtent)
         longestInline = std::max(longestInline, std::max(SkScalar(0), inlineContribution));
     }
 
-    SkScalar left = totalThickness;
+    const bool leftToRightColumns = (this->getWritingMode() == WritingMode::kVerticalLr);
+    SkScalar cursorX = leftToRightColumns ? 0 : totalThickness;
     this->ensureUTF16Mapping();
     fLayoutMetrics = ParagraphLayoutMetrics{};
-    fLayoutMetrics.writingMode = WritingMode::kVerticalRl;
+    fLayoutMetrics.writingMode = this->getWritingMode();
     fLayoutMetrics.longestInlineExtent = longestInline;
     fLayoutMetrics.physicalSize = SkSize::Make(totalThickness, finiteInline ? maxInlineExtent : longestInline);
 
@@ -2311,7 +3192,8 @@ void ParagraphImpl::breakShapedTextIntoVerticalColumns(SkScalar maxInlineExtent)
     for (size_t index = 0; index < columns.size(); ++index) {
         const TempColumn& column = columns[index];
         const SkScalar thickness = column.blockThickness;
-        left -= thickness;
+        const SkScalar left = leftToRightColumns ? cursorX : (cursorX - thickness);
+        cursorX = leftToRightColumns ? (cursorX + thickness) : left;
         SkScalar alignmentShift = 0;
         const SkScalar columnIndent = index == 0 ? firstColumnIndent : 0;
         const SkScalar columnLimit = index == 0 ? firstColumnLimit : maxInlineExtent;
@@ -2364,8 +3246,13 @@ void ParagraphImpl::breakShapedTextIntoVerticalColumns(SkScalar maxInlineExtent)
         geometry.justificationShifts = column.justificationShifts;
         geometry.ellipsized = column.ellipsized;
         geometry.affix = column.affix;
+        geometry.hasMiddleGap = column.hasMiddleGap;
+        geometry.elidedClusters = column.elidedClusters;
+        geometry.elidedText = column.elidedText;
         geometry.rubyGrowth = column.rubyGrowth;
         geometry.rubyBaseAscent = column.rubyBaseAscent;
+        geometry.rubyGrowthLeft = column.rubyGrowthLeft;
+        geometry.rubyBaseDescent = column.rubyBaseDescent;
 
         ParagraphColumnMetrics metrics;
         metrics.lineNumber = index;
@@ -2446,6 +3333,14 @@ void ParagraphImpl::breakShapedTextIntoVerticalColumns(SkScalar maxInlineExtent)
             span.overflowShift = std::max(cellStart, (limit - span.baseExtent) * 0.5f) -
                                  cellStart - span.baseOffset;
         }
+        for (auto& span : fVerticalRuby) {
+            if (span.overflowShift == 0) {
+                const SkScalar baseShift = verticalRubyShift(span.clusters.start);
+                if (baseShift != 0) {
+                    span.overflowShift = baseShift;
+                }
+            }
+        }
     }
     this->resolveVerticalMetrics();
 }
@@ -2467,14 +3362,18 @@ void ParagraphImpl::resolveVerticalDecorations() {
     auto append = [&flush](PendingSegment* pending,
                            size_t columnIndex,
                            TextDecoration decoration,
+                           TextDecorationStyle decorationStyle,
                            const SkRect& rect,
                            SkColor color,
-                           SkScalar thickness) {
+                           SkScalar thickness,
+                           SkScalar fontSize) {
         const bool samePaint = pending->active &&
                 pending->segment.column == columnIndex &&
                 pending->segment.decoration == decoration &&
+                pending->segment.decorationStyle == decorationStyle &&
                 pending->segment.color == color &&
                 pending->segment.thickness == thickness &&
+                pending->segment.fontSize == fontSize &&
                 pending->segment.rect.left() == rect.left() &&
                 pending->segment.rect.right() == rect.right();
         if (pending->active && !samePaint) {
@@ -2487,9 +3386,11 @@ void ParagraphImpl::resolveVerticalDecorations() {
             pending->active = true;
             pending->segment.column = columnIndex;
             pending->segment.decoration = decoration;
+            pending->segment.decorationStyle = decorationStyle;
             pending->segment.rect = rect;
             pending->segment.color = color;
             pending->segment.thickness = thickness;
+            pending->segment.fontSize = fontSize;
             return;
         }
         if (rect.top() <= pending->segment.rect.bottom() + 0.0001f) {
@@ -2503,9 +3404,11 @@ void ParagraphImpl::resolveVerticalDecorations() {
         pending->active = true;
         pending->segment.column = columnIndex;
         pending->segment.decoration = decoration;
+        pending->segment.decorationStyle = decorationStyle;
         pending->segment.rect = rect;
         pending->segment.color = color;
         pending->segment.thickness = thickness;
+        pending->segment.fontSize = fontSize;
     };
 
     for (size_t columnIndex = 0;
@@ -2517,16 +3420,26 @@ void ParagraphImpl::resolveVerticalDecorations() {
         const SkScalar inlineOrigin = line.offset().y() - column.inlineSourceStart;
         const TextIndex trimmedEnd = line.trimmedText().end;
         PendingSegment underline;
+        PendingSegment overline;
         PendingSegment lineThrough;
         SkScalar underlineCenter = 0;
         bool hasUnderlineCenter = false;
+        SkScalar overlineCenter = 0;
+        bool hasOverlineCenter = false;
 
         for (ClusterIndex index = column.clusters.start; index < column.clusters.end; ++index) {
+            if (IsClusterElidedInVerticalColumn(column, index)) {
+                flush(&underline);
+                flush(&overline);
+                flush(&lineThrough);
+                continue;
+            }
             const Cluster& cluster = fClusters[index];
             const Run* run = cluster.runOrNull(this);
             if (cluster.isHardBreak() || (run != nullptr && run->isPlaceholder()) ||
                 cluster.textRange().start >= trimmedEnd) {
                 flush(&underline);
+                flush(&overline);
                 flush(&lineThrough);
                 continue;
             }
@@ -2547,6 +3460,7 @@ void ParagraphImpl::resolveVerticalDecorations() {
             const TextDecoration type = style->getDecorationType();
             if (type == TextDecoration::kNoDecoration) {
                 flush(&underline);
+                flush(&overline);
                 flush(&lineThrough);
                 continue;
             }
@@ -2562,6 +3476,7 @@ void ParagraphImpl::resolveVerticalDecorations() {
                     : top + std::max(SkScalar(0), cluster.width() + shiftAfter - shift);
             if (!SkIsFinite(top) || !SkIsFinite(bottom)) {
                 flush(&underline);
+                flush(&overline);
                 flush(&lineThrough);
                 continue;
             }
@@ -2569,13 +3484,16 @@ void ParagraphImpl::resolveVerticalDecorations() {
             const SkColor color = style->getDecorationColor() == SK_ColorTRANSPARENT
                     ? style->getColor()
                     : style->getDecorationColor();
+            const TextDecorationStyle decorationStyle = style->getDecorationStyle();
             const SkScalar multiplier = style->getDecorationThicknessMultiplier();
+            const SkScalar runFontSize = run->font().getSize();
             // SidewaysBlockOffset only moves a rotated run's baseline origin
             // onto the column's central baseline. Decorations belong to the
             // column, not to that adjusted glyph origin; only baselineShift
             // moves them along the block axis.
             const SkScalar runBlockCenter = blockCenter - run->baselineShift();
             const bool hasUnderline = HasDecoration(type, TextDecoration::kUnderline);
+            const bool hasOverline = HasDecoration(type, TextDecoration::kOverline);
             const bool hasLineThrough = HasDecoration(type, TextDecoration::kLineThrough);
 
             if (hasUnderline) {
@@ -2590,17 +3508,46 @@ void ParagraphImpl::resolveVerticalDecorations() {
                     append(&underline,
                            columnIndex,
                            TextDecoration::kUnderline,
+                           decorationStyle,
                            SkRect::MakeLTRB(centerX - thickness * 0.5f,
                                             top,
                                             centerX + thickness * 0.5f,
                                             bottom),
                            color,
-                           thickness);
+                           thickness,
+                           runFontSize);
                 } else {
                     flush(&underline);
                 }
             } else {
                 flush(&underline);
+            }
+
+            if (hasOverline) {
+                const SkScalar thickness = ResolveVerticalDecorationThickness(
+                        *run, TextDecoration::kOverline, multiplier);
+                if (thickness > 0) {
+                    if (!hasOverlineCenter) {
+                        overlineCenter = ResolveVerticalOverlineCenter(*run, blockCenter, thickness);
+                        hasOverlineCenter = true;
+                    }
+                    const SkScalar centerX = overlineCenter - run->baselineShift();
+                    append(&overline,
+                           columnIndex,
+                           TextDecoration::kOverline,
+                           decorationStyle,
+                           SkRect::MakeLTRB(centerX - thickness * 0.5f,
+                                            top,
+                                            centerX + thickness * 0.5f,
+                                            bottom),
+                           color,
+                           thickness,
+                           runFontSize);
+                } else {
+                    flush(&overline);
+                }
+            } else {
+                flush(&overline);
             }
 
             if (hasLineThrough) {
@@ -2610,12 +3557,14 @@ void ParagraphImpl::resolveVerticalDecorations() {
                     append(&lineThrough,
                            columnIndex,
                            TextDecoration::kLineThrough,
+                           decorationStyle,
                            SkRect::MakeLTRB(runBlockCenter - thickness * 0.5f,
                                             top,
                                             runBlockCenter + thickness * 0.5f,
                                             bottom),
                            color,
-                           thickness);
+                           thickness,
+                           runFontSize);
                 } else {
                     flush(&lineThrough);
                 }
@@ -2624,6 +3573,7 @@ void ParagraphImpl::resolveVerticalDecorations() {
             }
         }
         flush(&underline);
+        flush(&overline);
         flush(&lineThrough);
     }
 }
@@ -2638,6 +3588,10 @@ void ParagraphImpl::resolveVerticalBackgrounds() {
         const SkScalar inlineOrigin = line.offset().y() - column.inlineSourceStart;
         bool adjacent = false;
         for (ClusterIndex index = column.clusters.start; index < column.clusters.end; ++index) {
+            if (IsClusterElidedInVerticalColumn(column, index)) {
+                adjacent = false;
+                continue;
+            }
             const Cluster& cluster = fClusters[index];
             if (cluster.isHardBreak() || cluster.textRange().start >= line.trimmedText().end) {
                 adjacent = false;
@@ -2784,11 +3738,12 @@ void ParagraphImpl::resolveVerticalMetrics() {
         }
     }
     for (const auto& decoration: fVerticalDecorations) {
+        const SkRect decorInk = ResolveVerticalDecorationInkBounds(decoration);
         if (!hasInk) {
-            ink = decoration.rect;
+            ink = decorInk;
             hasInk = true;
         } else {
-            ink.join(decoration.rect);
+            ink.join(decorInk);
         }
     }
     for (const auto& background: fVerticalBackgrounds) {
@@ -2813,7 +3768,8 @@ void ParagraphImpl::resolveVerticalMetrics() {
 int ParagraphImpl::getVerticalColumnForCluster(ClusterIndex clusterIndex) const {
     for (size_t index = 0; index < fVerticalColumns.size(); ++index) {
         const auto& column = fVerticalColumns[index];
-        if (column.clusters.start <= clusterIndex && clusterIndex < column.clusters.end) {
+        if (column.clusters.start <= clusterIndex && clusterIndex < column.clusters.end &&
+            !IsClusterElidedInVerticalColumn(column, clusterIndex)) {
             return SkToInt(index);
         }
     }
@@ -3098,14 +4054,609 @@ void ParagraphImpl::paintVertical(ParagraphPainter* painter, SkScalar x, SkScala
             if (segment.decoration != decoration) {
                 continue;
             }
-            SkRect rect = segment.rect;
-            rect.offset(x, y);
-            const ParagraphPainter::DecorationStyle style(
-                    segment.color, segment.thickness, std::nullopt);
-            painter->drawFilledRect(rect, style);
+            PaintVerticalDecorationSegment(painter, segment, x, y);
         }
     };
     paintDecorationType(TextDecoration::kUnderline);
+    paintDecorationType(TextDecoration::kOverline);
+    paintDecorationType(TextDecoration::kLineThrough);
+}
+
+void ParagraphImpl::paintVerticalRevealed(ParagraphPainter* painter,
+                                          SkScalar x,
+                                          SkScalar y,
+                                          float revealedGraphemes,
+                                          float fadeGraphemes,
+                                          SkScalar fadeOffsetY) {
+    ensureVerticalLayoutReady();
+    if (painter == nullptr) {
+        throw std::invalid_argument("vertical paint requires a painter");
+    }
+
+    class VerticalAlphaPainter final : public ParagraphPainter {
+    public:
+        VerticalAlphaPainter(ParagraphPainter* inner, float alphaFactor)
+                : fInner(inner), fAlpha(std::clamp(alphaFactor, 0.0f, 1.0f)) {}
+
+        static SkColor ScaleColor(SkColor c, float a) {
+            const int scaled = SkScalarRoundToInt(static_cast<float>(SkColorGetA(c)) * a);
+            return SkColorSetA(c, static_cast<U8CPU>(std::clamp(scaled, 0, 255)));
+        }
+
+        SkPaintOrID scalePaint(const SkPaintOrID& p) const {
+            if (const auto* skp = std::get_if<SkPaint>(&p)) {
+                SkPaint copy = *skp;
+                copy.setAlphaf(std::clamp(copy.getAlphaf() * fAlpha, 0.0f, 1.0f));
+                return copy;
+            }
+            return p;
+        }
+
+        void drawTextBlob(const sk_sp<SkTextBlob>& blob,
+                          SkScalar bx,
+                          SkScalar by,
+                          const SkPaintOrID& paint) override {
+            fInner->drawTextBlob(blob, bx, by, scalePaint(paint));
+        }
+
+        void drawTextShadow(const sk_sp<SkTextBlob>& blob,
+                            SkScalar bx,
+                            SkScalar by,
+                            SkColor color,
+                            SkScalar blurSigma) override {
+            const SkColor sc = ScaleColor(color, fAlpha);
+            if (SkColorGetA(sc) > 0) {
+                fInner->drawTextShadow(blob, bx, by, sc, blurSigma);
+            }
+        }
+
+        void drawRect(const SkRect& rect, const SkPaintOrID& paint) override {
+            fInner->drawRect(rect, scalePaint(paint));
+        }
+
+        void drawFilledRect(const SkRect& rect, const DecorationStyle& decorStyle) override {
+            const SkColor sc = ScaleColor(decorStyle.getColor(), fAlpha);
+            if (SkColorGetA(sc) > 0) {
+                DecorationStyle copy(sc, decorStyle.getStrokeWidth(), decorStyle.getDashPathEffect());
+                fInner->drawFilledRect(rect, copy);
+            }
+        }
+
+        void drawPath(const SkPath& path, const DecorationStyle& decorStyle) override {
+            const SkColor sc = ScaleColor(decorStyle.getColor(), fAlpha);
+            if (SkColorGetA(sc) > 0) {
+                DecorationStyle copy(sc, decorStyle.getStrokeWidth(), decorStyle.getDashPathEffect());
+                fInner->drawPath(path, copy);
+            }
+        }
+
+        void drawLine(SkScalar x0,
+                      SkScalar y0,
+                      SkScalar x1,
+                      SkScalar y1,
+                      const DecorationStyle& decorStyle) override {
+            const SkColor sc = ScaleColor(decorStyle.getColor(), fAlpha);
+            if (SkColorGetA(sc) > 0) {
+                DecorationStyle copy(sc, decorStyle.getStrokeWidth(), decorStyle.getDashPathEffect());
+                fInner->drawLine(x0, y0, x1, y1, copy);
+            }
+        }
+
+        void clipRect(const SkRect& rect) override { fInner->clipRect(rect); }
+        void translate(SkScalar dx, SkScalar dy) override { fInner->translate(dx, dy); }
+        void scale(SkScalar sx, SkScalar sy) override { fInner->scale(sx, sy); }
+        void rotate(SkScalar degrees) override { fInner->rotate(degrees); }
+        void save() override { fInner->save(); }
+        void restore() override { fInner->restore(); }
+
+    private:
+        ParagraphPainter* fInner;
+        float fAlpha;
+    };
+
+    const SkScalar effOffsetY = SkIsFinite(fadeOffsetY) ? fadeOffsetY : 0.0f;
+    this->ensureGraphemeMapping();
+
+    // 1. Per-cluster backgrounds modulated by grapheme reveal weight
+    for (size_t columnIndex = 0;
+         columnIndex < fLines.size() && columnIndex < fVerticalColumns.size();
+         ++columnIndex) {
+        const TextLine& line = fLines[columnIndex];
+        const VerticalColumnGeometry& column = fVerticalColumns[columnIndex];
+        const SkScalar inlineOrigin = line.offset().y() - column.inlineSourceStart;
+        for (ClusterIndex index = column.clusters.start; index < column.clusters.end; ++index) {
+            if (IsClusterElidedInVerticalColumn(column, index)) {
+                continue;
+            }
+            const Cluster& cluster = fClusters[index];
+            if (cluster.isHardBreak() || cluster.textRange().start >= line.trimmedText().end) {
+                continue;
+            }
+            const Run* run = cluster.runOrNull(this);
+            if (run == nullptr || run->isPlaceholder() ||
+                verticalTateChuYokoAtCluster(index) != nullptr ||
+                cluster.textRange().empty() || cluster.width() <= 0) {
+                continue;
+            }
+            const size_t g = getGraphemeIndexAtUtf8(cluster.textRange().start);
+            const float w = graphemeRevealWeight(g, revealedGraphemes, fadeGraphemes);
+            if (w <= 0.0f) {
+                continue;
+            }
+            const TextStyle* style = StyleAt(fTextStyles, cluster.textRange().start);
+            if (style == nullptr) {
+                style = &fParagraphStyle.getTextStyle();
+            }
+            if (!style->hasBackground()) {
+                continue;
+            }
+            const auto metrics = VerticalBlockMetricsForRun(*run);
+            const SkScalar baseline = line.offset().x() + column.blockDescent +
+                                      VerticalRunBlockOffset(*run);
+            const SkScalar shift = VerticalClusterShift(column, index);
+            const SkScalar top = inlineOrigin + run->offset().y() +
+                                 run->inlinePosition(cluster.startPos()) + shift +
+                                 verticalRubyShift(index);
+            const SkScalar bottom = top + std::max(SkScalar(0),
+                                                   cluster.width() +
+                                                           VerticalClusterShiftAfter(column, index) -
+                                                           shift);
+            SkRect rect = SkRect::MakeLTRB(baseline - metrics.descent,
+                                           top,
+                                           baseline + metrics.ascent,
+                                           bottom);
+            if (!rect.isFinite() || rect.isEmpty()) {
+                continue;
+            }
+            rect.offset(x, y + (1.0f - w) * effOffsetY);
+            if (w >= 1.0f) {
+                painter->drawRect(rect, style->getBackgroundPaintOrID());
+            } else {
+                VerticalAlphaPainter alphaPainter(painter, w);
+                alphaPainter.drawRect(rect, style->getBackgroundPaintOrID());
+            }
+        }
+    }
+
+    struct RevealedGlyphPaint {
+        sk_sp<SkTextBlob> blob;
+        const TextStyle* style;
+        SkPoint origin;
+        bool sideways;
+        float weight;
+    };
+    std::vector<RevealedGlyphPaint> glyphPaints;
+    std::vector<VerticalDecorationSegment> decorations;
+
+    // 2. Column base glyphs and ellipsis affixes
+    for (size_t columnIndex = 0;
+         columnIndex < fLines.size() && columnIndex < fVerticalColumns.size();
+         ++columnIndex) {
+        const TextLine& line = fLines[columnIndex];
+        const VerticalColumnGeometry& column = fVerticalColumns[columnIndex];
+        const SkScalar baselineX = line.offset().x() + column.blockDescent;
+        const SkScalar inlineOrigin = line.offset().y() - column.inlineSourceStart;
+
+        for (auto& run : fRuns) {
+            const bool sideways = run.isSideways();
+            std::vector<SkGlyphID> glyphs;
+            std::vector<SkPoint> points;
+            glyphs.reserve(run.size());
+            points.reserve(run.size());
+            const TextStyle* style = nullptr;
+            float currentWeight = -1.0f;
+            auto flushGlyphs = [&]() {
+                if (glyphs.empty() || currentWeight <= 0.0f) {
+                    glyphs.clear();
+                    points.clear();
+                    return;
+                }
+                SkTextBlobBuilder builder;
+                auto buffer = builder.allocRunPos(run.font(), SkToInt(glyphs.size()));
+                std::copy(glyphs.begin(), glyphs.end(), buffer.glyphs);
+                std::copy(points.begin(), points.end(), buffer.points());
+                sk_sp<SkTextBlob> blob = builder.make();
+                if (blob != nullptr) {
+                    const SkScalar originX = x + baselineX + VerticalRunBlockOffset(run);
+                    const SkScalar originY = y + inlineOrigin + run.offset().y() +
+                                             (1.0f - currentWeight) * effOffsetY;
+                    glyphPaints.push_back(
+                            {std::move(blob), style, {originX, originY}, sideways, currentWeight});
+                }
+                glyphs.clear();
+                points.clear();
+            };
+            for (size_t glyphIndex = 0; glyphIndex < run.size(); ++glyphIndex) {
+                if (!GlyphInColumn(run, glyphIndex, column)) {
+                    continue;
+                }
+                const TextIndex glyphText = run.textRange().start + run.clusterIndex(glyphIndex);
+                const ClusterIndex clusterIndex = fClustersIndexFromCodeUnit[glyphText];
+                if (verticalTateChuYokoAtCluster(clusterIndex) != nullptr) {
+                    continue;
+                }
+                const size_t g = getGraphemeIndexAtUtf8(glyphText);
+                const float w = graphemeRevealWeight(g, revealedGraphemes, fadeGraphemes);
+                if (w <= 0.0f) {
+                    flushGlyphs();
+                    currentWeight = -1.0f;
+                    continue;
+                }
+                const TextStyle* glyphStyle = StyleAt(fTextStyles, glyphText);
+                if (glyphStyle == nullptr) {
+                    throw std::runtime_error(
+                            "vertical paint could not resolve the text style for painting");
+                }
+                if (glyphStyle != style || w != currentWeight) {
+                    flushGlyphs();
+                    style = glyphStyle;
+                    currentWeight = w;
+                }
+                const SkPoint position =
+                        run.fGlyphData->positions()[glyphIndex] +
+                        run.fGlyphData->offsets()[glyphIndex];
+                const SkScalar shift = VerticalClusterShift(column, clusterIndex) +
+                                       verticalRubyShift(clusterIndex);
+                glyphs.push_back(run.fGlyphData->glyphs()[glyphIndex]);
+                SkPoint point = sideways ? ReverseClockwise(position) : position;
+                if (sideways) {
+                    point.fX += shift;
+                } else {
+                    point.fY += shift;
+                }
+                points.push_back(point);
+            }
+            flushGlyphs();
+        }
+
+        if (column.ellipsized) {
+            const TextIndex clampedIns = fText.isEmpty()
+                    ? 0
+                    : std::min(column.affix.insertion, fText.size() - 1);
+            const size_t gEll = getGraphemeIndexAtUtf8(clampedIns);
+            const float wEll = graphemeRevealWeight(gEll, revealedGraphemes, fadeGraphemes);
+            if (wEll > 0.0f) {
+                for (const auto& run : column.affix.runs) {
+                    if (run.glyphs.empty()) {
+                        continue;
+                    }
+                    std::vector<SkPoint> points;
+                    points.reserve(run.glyphs.size());
+                    for (size_t index = 0; index < run.glyphs.size(); ++index) {
+                        const SkPoint position = run.positions[index] + run.offsets[index];
+                        points.push_back(run.sideways ? ReverseClockwise(position) : position);
+                    }
+                    SkTextBlobBuilder builder;
+                    auto buffer = builder.allocRunPos(run.font, SkToInt(run.glyphs.size()));
+                    std::copy(run.glyphs.begin(), run.glyphs.end(), buffer.glyphs);
+                    std::copy(points.begin(), points.end(), buffer.points());
+                    sk_sp<SkTextBlob> blob = builder.make();
+                    if (blob == nullptr) {
+                        continue;
+                    }
+                    const SkScalar originX = x + baselineX + AffixRunBlockOffset(run) -
+                                             column.affix.style.getBaselineShift();
+                    const SkScalar originY = y + inlineOrigin + column.affix.inlineStart +
+                                             run.inlineOffset + (1.0f - wEll) * effOffsetY;
+                    glyphPaints.push_back({std::move(blob),
+                                           &column.affix.style,
+                                           {originX, originY},
+                                           run.sideways,
+                                           wEll});
+                }
+            }
+        }
+    }
+
+    // 3. Vertical ruby annotations gated by base start grapheme
+    for (size_t column = 0; column < fVerticalColumns.size(); ++column) {
+        for (const auto& [span, origin] : verticalRubyPlacements(column)) {
+            const size_t gBase = getGraphemeIndexAtUtf8(span->input.baseRange.start);
+            const float w = graphemeRevealWeight(gBase, revealedGraphemes, fadeGraphemes);
+            if (w <= 0.0f) {
+                continue;
+            }
+            const SkScalar dy = (1.0f - w) * effOffsetY;
+            auto* annotation = static_cast<ParagraphImpl*>(span->annotation.get());
+            for (const auto& background : annotation->fVerticalBackgrounds) {
+                SkRect rect = background.rect;
+                rect.offset(x + origin.x(), y + origin.y() + dy);
+                if (w >= 1.0f) {
+                    painter->drawRect(rect, background.paint);
+                } else {
+                    VerticalAlphaPainter alphaPainter(painter, w);
+                    alphaPainter.drawRect(rect, background.paint);
+                }
+            }
+            for (const auto& segment : annotation->fVerticalDecorations) {
+                auto translated = segment;
+                translated.rect.offset(origin.x(), origin.y() + dy);
+                translated.color = VerticalAlphaPainter::ScaleColor(translated.color, w);
+                if (SkColorGetA(translated.color) > 0) {
+                    decorations.push_back(translated);
+                }
+            }
+            annotation->extendedVisit([&](int, const ExtendedVisitorInfo* info) {
+                if (info == nullptr || info->count == 0) {
+                    return;
+                }
+                const bool sideways = info->glyphTransform.getSkewX() != 0;
+                SkTextBlobBuilder builder;
+                auto buffer = builder.allocRunPos(info->font, info->count);
+                std::copy(info->glyphs, info->glyphs + info->count, buffer.glyphs);
+                for (int index = 0; index < info->count; ++index) {
+                    buffer.points()[index] = sideways
+                            ? ReverseClockwise(info->positions[index])
+                            : info->positions[index];
+                }
+                auto blob = builder.make();
+                if (blob != nullptr) {
+                    glyphPaints.push_back({std::move(blob),
+                                           StyleAt(annotation->fTextStyles, info->utf8Starts[0]),
+                                           info->origin + origin + SkPoint::Make(x, y + dy),
+                                           sideways,
+                                           w});
+                }
+            });
+        }
+    }
+
+    auto drawGlyph = [](ParagraphPainter* target,
+                        const RevealedGlyphPaint& glyph,
+                        SkPoint offset,
+                        const auto& draw) {
+        const SkPoint origin = glyph.origin + offset;
+        if (glyph.sideways) {
+            target->save();
+            target->translate(origin.x(), origin.y());
+            target->rotate(90);
+            draw(0, 0);
+            target->restore();
+        } else {
+            draw(origin.x(), origin.y());
+        }
+    };
+
+    for (const auto& glyph : glyphPaints) {
+        if (glyph.style == nullptr) {
+            continue;
+        }
+        for (const TextShadow& shadow : glyph.style->getShadows()) {
+            if (!shadow.hasShadow()) {
+                continue;
+            }
+            const SkColor sc = VerticalAlphaPainter::ScaleColor(shadow.fColor, glyph.weight);
+            if (SkColorGetA(sc) == 0) {
+                continue;
+            }
+            drawGlyph(painter, glyph, shadow.fOffset, [&](SkScalar originX, SkScalar originY) {
+                painter->drawTextShadow(
+                        glyph.blob, originX, originY, sc, SkDoubleToScalar(shadow.fBlurSigma));
+            });
+        }
+    }
+
+    for (const auto& glyph : glyphPaints) {
+        if (glyph.style == nullptr || !glyph.style->hasOutline()) {
+            continue;
+        }
+        SkPaint outline;
+        outline.setAntiAlias(true);
+        outline.setStyle(SkPaint::kStroke_Style);
+        outline.setStrokeJoin(SkPaint::kRound_Join);
+        outline.setStrokeCap(SkPaint::kRound_Cap);
+        outline.setStrokeWidth(glyph.style->getOutlineWidth() * 2);
+        outline.setColor(glyph.style->getOutlineColor());
+        outline.setAlphaf(std::clamp(outline.getAlphaf() * glyph.weight, 0.0f, 1.0f));
+        drawGlyph(painter, glyph, SkPoint::Make(0, 0), [&](SkScalar originX, SkScalar originY) {
+            painter->drawTextBlob(glyph.blob, originX, originY, outline);
+        });
+    }
+
+    for (const auto& glyph : glyphPaints) {
+        if (glyph.style == nullptr) {
+            continue;
+        }
+        if (glyph.weight >= 1.0f) {
+            drawGlyph(painter, glyph, SkPoint::Make(0, 0), [&](SkScalar originX, SkScalar originY) {
+                painter->drawTextBlob(glyph.blob, originX, originY, PaintForStyle(*glyph.style));
+            });
+        } else {
+            VerticalAlphaPainter alphaPainter(painter, glyph.weight);
+            drawGlyph(&alphaPainter,
+                      glyph,
+                      SkPoint::Make(0, 0),
+                      [&](SkScalar originX, SkScalar originY) {
+                          alphaPainter.drawTextBlob(
+                                  glyph.blob, originX, originY, PaintForStyle(*glyph.style));
+                      });
+        }
+    }
+
+    // 4. Tate-chu-yoko spans revealed progressively by grapheme index
+    for (size_t column = 0; column < fVerticalColumns.size(); ++column) {
+        for (const auto& [span, origin] : verticalTateChuYokoPlacements(column)) {
+            const size_t gStart = getGraphemeIndexAtUtf8(span->range.start);
+            const float wFirst = graphemeRevealWeight(gStart, revealedGraphemes, fadeGraphemes);
+            if (wFirst <= 0.0f) {
+                continue;
+            }
+            painter->save();
+            painter->translate(x + origin.x(), y + origin.y());
+            if (span->squeeze != 1) {
+                painter->scale(span->squeeze, 1);
+            }
+            span->content->paintRevealed(painter,
+                                         0,
+                                         0,
+                                         revealedGraphemes - static_cast<float>(gStart),
+                                         fadeGraphemes,
+                                         effOffsetY);
+            painter->restore();
+        }
+    }
+
+    // 5. Per-cluster base decorations modulated by grapheme reveal weight
+    auto appendRevealedDecoration = [&](VerticalDecorationSegment next) {
+        if (!decorations.empty()) {
+            auto& prev = decorations.back();
+            if (prev.column == next.column &&
+                prev.decoration == next.decoration &&
+                prev.decorationStyle == next.decorationStyle &&
+                prev.color == next.color &&
+                prev.thickness == next.thickness &&
+                prev.fontSize == next.fontSize &&
+                prev.rect.left() == next.rect.left() &&
+                prev.rect.right() == next.rect.right() &&
+                next.rect.top() <= prev.rect.bottom() + 0.0001f) {
+                prev.rect.setLTRB(prev.rect.left(),
+                                  prev.rect.top(),
+                                  prev.rect.right(),
+                                  std::max(prev.rect.bottom(), next.rect.bottom()));
+                return;
+            }
+        }
+        decorations.push_back(next);
+    };
+
+    for (size_t columnIndex = 0;
+         columnIndex < fLines.size() && columnIndex < fVerticalColumns.size();
+         ++columnIndex) {
+        const TextLine& line = fLines[columnIndex];
+        const VerticalColumnGeometry& column = fVerticalColumns[columnIndex];
+        const SkScalar blockCenter = line.offset().x() + column.blockDescent;
+        const SkScalar inlineOrigin = line.offset().y() - column.inlineSourceStart;
+        const TextIndex trimmedEnd = line.trimmedText().end;
+        SkScalar underlineCenter = 0;
+        bool hasUnderlineCenter = false;
+        SkScalar overlineCenter = 0;
+        bool hasOverlineCenter = false;
+
+        for (ClusterIndex index = column.clusters.start; index < column.clusters.end; ++index) {
+            if (IsClusterElidedInVerticalColumn(column, index)) {
+                continue;
+            }
+            const Cluster& cluster = fClusters[index];
+            const Run* run = cluster.runOrNull(this);
+            if (cluster.isHardBreak() || (run != nullptr && run->isPlaceholder()) ||
+                cluster.textRange().start >= trimmedEnd) {
+                continue;
+            }
+            const auto* tateChuYoko = verticalTateChuYokoAtCluster(index);
+            if (tateChuYoko != nullptr && index != tateChuYoko->clusters.start) {
+                continue;
+            }
+            if (run == nullptr || cluster.textRange().empty() || cluster.width() <= 0) {
+                continue;
+            }
+            const size_t g = getGraphemeIndexAtUtf8(cluster.textRange().start);
+            const float w = graphemeRevealWeight(g, revealedGraphemes, fadeGraphemes);
+            if (w <= 0.0f) {
+                continue;
+            }
+            const TextStyle* style = StyleAt(fTextStyles, cluster.textRange().start);
+            if (style == nullptr) {
+                style = &fParagraphStyle.getTextStyle();
+            }
+            const TextDecoration type = style->getDecorationType();
+            if (type == TextDecoration::kNoDecoration) {
+                continue;
+            }
+            const SkScalar shift = VerticalClusterShift(column, index);
+            const SkScalar shiftAfter = VerticalClusterShiftAfter(column, index);
+            const SkScalar dy = (1.0f - w) * effOffsetY;
+            const SkScalar top = (tateChuYoko != nullptr
+                    ? inlineOrigin + tateChuYoko->inlineStart + shift + verticalRubyShift(index)
+                    : inlineOrigin + run->offset().y() + run->inlinePosition(cluster.startPos()) +
+                              shift + verticalRubyShift(index)) + dy;
+            const SkScalar bottom = tateChuYoko != nullptr
+                    ? top + tateChuYoko->inlineExtent
+                    : top + std::max(SkScalar(0), cluster.width() + shiftAfter - shift);
+            if (!SkIsFinite(top) || !SkIsFinite(bottom) || !(top < bottom)) {
+                continue;
+            }
+            const SkColor rawColor = style->getDecorationColor() == SK_ColorTRANSPARENT
+                    ? style->getColor()
+                    : style->getDecorationColor();
+            const SkColor color = VerticalAlphaPainter::ScaleColor(rawColor, w);
+            if (SkColorGetA(color) == 0) {
+                continue;
+            }
+            const TextDecorationStyle decorationStyle = style->getDecorationStyle();
+            const SkScalar multiplier = style->getDecorationThicknessMultiplier();
+            const SkScalar runFontSize = run->font().getSize();
+            const SkScalar runBlockCenter = blockCenter - run->baselineShift();
+            if (HasDecoration(type, TextDecoration::kUnderline)) {
+                const SkScalar thickness = ResolveVerticalDecorationThickness(
+                        *run, TextDecoration::kUnderline, multiplier);
+                if (thickness > 0) {
+                    if (!hasUnderlineCenter) {
+                        underlineCenter = ResolveVerticalUnderlineCenter(*run, blockCenter, thickness);
+                        hasUnderlineCenter = true;
+                    }
+                    const SkScalar centerX = underlineCenter - run->baselineShift();
+                    appendRevealedDecoration({columnIndex,
+                                              TextDecoration::kUnderline,
+                                              decorationStyle,
+                                              SkRect::MakeLTRB(centerX - thickness * 0.5f,
+                                                               top,
+                                                               centerX + thickness * 0.5f,
+                                                               bottom),
+                                              color,
+                                              thickness,
+                                              runFontSize});
+                }
+            }
+            if (HasDecoration(type, TextDecoration::kOverline)) {
+                const SkScalar thickness = ResolveVerticalDecorationThickness(
+                        *run, TextDecoration::kOverline, multiplier);
+                if (thickness > 0) {
+                    if (!hasOverlineCenter) {
+                        overlineCenter = ResolveVerticalOverlineCenter(*run, blockCenter, thickness);
+                        hasOverlineCenter = true;
+                    }
+                    const SkScalar centerX = overlineCenter - run->baselineShift();
+                    appendRevealedDecoration({columnIndex,
+                                              TextDecoration::kOverline,
+                                              decorationStyle,
+                                              SkRect::MakeLTRB(centerX - thickness * 0.5f,
+                                                               top,
+                                                               centerX + thickness * 0.5f,
+                                                               bottom),
+                                              color,
+                                              thickness,
+                                              runFontSize});
+                }
+            }
+            if (HasDecoration(type, TextDecoration::kLineThrough)) {
+                const SkScalar thickness = ResolveVerticalDecorationThickness(
+                        *run, TextDecoration::kLineThrough, multiplier);
+                if (thickness > 0) {
+                    appendRevealedDecoration({columnIndex,
+                                              TextDecoration::kLineThrough,
+                                              decorationStyle,
+                                              SkRect::MakeLTRB(runBlockCenter - thickness * 0.5f,
+                                                               top,
+                                                               runBlockCenter + thickness * 0.5f,
+                                                               bottom),
+                                              color,
+                                              thickness,
+                                              runFontSize});
+                }
+            }
+        }
+    }
+
+    auto paintDecorationType = [&](TextDecoration decoration) {
+        for (const auto& segment : decorations) {
+            if (segment.decoration != decoration) {
+                continue;
+            }
+            PaintVerticalDecorationSegment(painter, segment, x, y);
+        }
+    };
+    paintDecorationType(TextDecoration::kUnderline);
+    paintDecorationType(TextDecoration::kOverline);
     paintDecorationType(TextDecoration::kLineThrough);
 }
 
@@ -3376,6 +4927,9 @@ std::vector<TextBox> ParagraphImpl::getVerticalRectsForRange(unsigned start, uns
         SkScalar columnInlineThickness = 0;
         if (inlineBox) {
             for (ClusterIndex index = column.clusters.start; index < column.clusters.end; ++index) {
+                if (IsClusterElidedInVerticalColumn(column, index)) {
+                    continue;
+                }
                 const Cluster& cluster = fClusters[index];
                 const Run* run = cluster.runOrNull(this);
                 if (verticalTateChuYokoAtCluster(index) == nullptr && run != nullptr && !run->isPlaceholder()) {
@@ -3398,6 +4952,10 @@ std::vector<TextBox> ParagraphImpl::getVerticalRectsForRange(unsigned start, uns
             found = false;
         };
         for (ClusterIndex index = column.clusters.start; index < column.clusters.end; ++index) {
+            if (IsClusterElidedInVerticalColumn(column, index)) {
+                flush();
+                continue;
+            }
             const Cluster& cluster = fClusters[index];
             const TextRange clusterText = cluster.textRange();
             if (const auto* span = verticalTateChuYokoStartingAt(index)) {
@@ -3523,6 +5081,9 @@ PositionWithAffinity ParagraphImpl::getVerticalGlyphPositionAtCoordinate(SkScala
     }
 
     for (ClusterIndex index = column.clusters.start; index < column.clusters.end; ++index) {
+        if (IsClusterElidedInVerticalColumn(column, index)) {
+            continue;
+        }
         const Cluster& cluster = fClusters[index];
         if (const auto* span = verticalTateChuYokoStartingAt(index)) {
             const SkScalar shift = VerticalClusterShift(column, index);
@@ -3638,6 +5199,9 @@ bool ParagraphImpl::getVerticalGlyphInfoAtUTF16Offset(size_t codeUnitIndex, Glyp
     for (size_t columnIndex = 0; columnIndex < fVerticalColumns.size(); ++columnIndex) {
         const auto& column = fVerticalColumns[columnIndex];
         for (ClusterIndex index = column.clusters.start; index < column.clusters.end; ++index) {
+            if (IsClusterElidedInVerticalColumn(column, index)) {
+                continue;
+            }
             const Cluster& cluster = fClusters[index];
             const TextRange range = cluster.textRange();
             if (range.end <= startIndex || range.start >= endIndex) {

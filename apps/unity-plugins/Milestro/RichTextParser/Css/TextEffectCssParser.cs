@@ -427,7 +427,7 @@ namespace Milestro.RichTextParser.Css
         /// Parses hex/named colors through <see cref="ColorUtils"/> plus the CSS <c>rgb()</c> and
         /// <c>rgba()</c> functional notations that <see cref="ColorUtils"/> does not understand.
         /// </summary>
-        private static bool TryParseCssColor(string text, out Color color)
+        internal static bool TryParseCssColor(string text, out Color color)
         {
             color = default;
             var value = text.Trim();

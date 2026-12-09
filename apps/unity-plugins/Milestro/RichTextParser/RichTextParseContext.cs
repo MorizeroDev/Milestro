@@ -1,3 +1,4 @@
+#nullable enable
 using System.Collections.Generic;
 
 namespace Milestro.RichTextParser
@@ -13,7 +14,7 @@ namespace Milestro.RichTextParser
         {
             AllowViewportBlockMargins = allowViewportBlockMargins;
             Issues = issues;
-            Locale = locale;
+            Locale = locale ?? "en";
         }
 
         /// <summary>
@@ -29,5 +30,22 @@ namespace Milestro.RichTextParser
         public ICollection<string>? Issues { get; }
 
         public string Locale { get; }
+
+        /// <summary>
+        /// Optional stylesheet for resolving tag and <c>class="..."</c> / <c>&lt;style&gt;</c> rules.
+        /// Falls back to <see cref="Configuration.RichTextConfiguration.DefaultStyleSheet"/> when null.
+        /// </summary>
+        public MilestroStyleSheet? StyleSheet { get; set; }
+
+        /// <summary>
+        /// Optional per-parse custom XML tag handlers consulted before <see cref="RichTextTagRegistry"/>.
+        /// </summary>
+        public IReadOnlyList<IXmlTagHandler>? CustomTagHandlers { get; set; }
+
+        /// <summary>
+        /// Optional post-parse tagless range rules applied to the resulting <see cref="ParagraphPayload"/>.
+        /// Falls back to <see cref="Configuration.RichTextConfiguration.DefaultRangeRules"/> when null.
+        /// </summary>
+        public IReadOnlyList<ITextRangeRule>? RangeRules { get; set; }
     }
 }

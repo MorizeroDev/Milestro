@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 using Milestro.RichTextParser;
 using UnityEngine;
 
@@ -20,7 +21,10 @@ namespace Milestro.Model
             TextHeightMode? verticalHeightMode = null,
             MarginResolveContext? verticalMarginContext = null,
             bool sizingUsesVerticalLayout = false,
-            Milestro.ResourceManagement.InlineImageSession? images = null)
+            Milestro.ResourceManagement.InlineImageSession? images = null,
+            MilestroStyleSheet? styleSheet = null,
+            ParagraphPayload? overridePayload = null,
+            long overridePayloadVersion = 0)
         {
             Content = content ?? "";
             ParserId = parserName;
@@ -39,6 +43,10 @@ namespace Milestro.Model
             VerticalMarginContext = verticalMarginContext;
             SizingUsesVerticalLayout = sizingUsesVerticalLayout;
             Images = images;
+            StyleSheet = styleSheet;
+            StyleSheetVersion = ComputeStyleSheetVersion(styleSheet);
+            OverridePayload = overridePayload;
+            OverridePayloadVersion = overridePayloadVersion;
         }
 
         public TextSizingResult? Sizing { get; }
@@ -47,6 +55,10 @@ namespace Milestro.Model
         public MarginResolveContext? VerticalMarginContext { get; }
         public bool SizingUsesVerticalLayout { get; }
         internal Milestro.ResourceManagement.InlineImageSession? Images { get; }
+        public MilestroStyleSheet? StyleSheet { get; }
+        internal int StyleSheetVersion { get; }
+        internal ParagraphPayload? OverridePayload { get; }
+        internal long OverridePayloadVersion { get; }
 
         public TextBlockRenderTargetSettings WithSizing(TextSizingResult sizing,
             Vector2 referenceSize,
@@ -56,7 +68,8 @@ namespace Milestro.Model
         {
             return new TextBlockRenderTargetSettings(Content, Margin, ParagraphStyle, TextStyle,
                 ParserId, WrapMode, TextOverflow, AutoFontSize, MinSize, MaxSize, sizing, referenceSize,
-                verticalHeightMode, verticalMarginContext, sizingUsesVerticalLayout, Images);
+                verticalHeightMode, verticalMarginContext, sizingUsesVerticalLayout, Images,
+                StyleSheet, OverridePayload, OverridePayloadVersion);
         }
 
         public TextBlockRenderTargetSettings WithVerticalLayout(MarginResolveContext marginContext,
@@ -64,7 +77,8 @@ namespace Milestro.Model
         {
             return new TextBlockRenderTargetSettings(Content, Margin, ParagraphStyle, TextStyle,
                 ParserId, WrapMode, TextOverflow, AutoFontSize, MinSize, MaxSize, Sizing,
-                MarginReferenceSize, heightMode, marginContext, SizingUsesVerticalLayout, Images);
+                MarginReferenceSize, heightMode, marginContext, SizingUsesVerticalLayout, Images,
+                StyleSheet, OverridePayload, OverridePayloadVersion);
         }
 
         public string Content { get; }
@@ -81,6 +95,13 @@ namespace Milestro.Model
         internal ParagraphPayload ParseContent(bool allowViewportBlockMargins = false,
             ICollection<string>? issues = null)
         {
+            if (OverridePayload != null)
+            {
+                var cloned = OverridePayload.SliceUtf16(0);
+                Images?.Bind(cloned, $"__linked_override_{OverridePayloadVersion}", ParserId);
+                return cloned;
+            }
+
             if (ParserId == null || ParserId.Length == 0)
             {
                 return ParagraphPayload.MakeText(Content);
@@ -92,10 +113,52 @@ namespace Milestro.Model
                 return ParagraphPayload.MakeText(Content);
             }
 
-            var payload = parser.Parse(Content,
-                new RichTextParseContext(allowViewportBlockMargins, issues, TextStyle.locale));
+            var context = new RichTextParseContext(allowViewportBlockMargins, issues, TextStyle.locale)
+            {
+                StyleSheet = StyleSheet,
+            };
+            var payload = parser.Parse(Content, context);
             Images?.Bind(payload, Content, ParserId);
             return payload;
+        }
+
+        private static int ComputeStyleSheetVersion(MilestroStyleSheet? sheet)
+        {
+            if (sheet == null)
+            {
+                return -1;
+            }
+
+            unchecked
+            {
+                var hash = 17;
+                HashSet<MilestroStyleSheet>? visited = null;
+                var current = sheet;
+                while (current != null)
+                {
+                    if (current.ParentStyleSheet != null)
+                    {
+                        visited ??= new HashSet<MilestroStyleSheet>(ReferenceEqualityComparerInstance.Instance);
+                        if (!visited.Add(current))
+                        {
+                            break;
+                        }
+                    }
+
+                    hash = hash * 31 + RuntimeHelpers.GetHashCode(current);
+                    hash = hash * 31 + current.Version;
+                    current = current.ParentStyleSheet;
+                }
+
+                return hash;
+            }
+        }
+
+        private sealed class ReferenceEqualityComparerInstance : IEqualityComparer<MilestroStyleSheet>
+        {
+            internal static readonly ReferenceEqualityComparerInstance Instance = new ReferenceEqualityComparerInstance();
+            public bool Equals(MilestroStyleSheet? x, MilestroStyleSheet? y) => ReferenceEquals(x, y);
+            public int GetHashCode(MilestroStyleSheet obj) => RuntimeHelpers.GetHashCode(obj);
         }
     }
 }

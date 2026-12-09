@@ -3,7 +3,9 @@
 #include "modules/skparagraph/src/TextWrapper.h"
 #include <algorithm>
 #include <cmath>
+#include <numeric>
 #include <stdexcept>
+#include <unordered_set>
 #include <unicode/uchar.h>
 
 namespace skia::textlayout {
@@ -89,18 +91,35 @@ bool validRubyStyle(const RubyStyle& style) {
 }
 
 void ParagraphImpl::setRubyAnnotations(std::vector<RubyAnnotation> annotations) {
+    for (auto& annotation : annotations) {
+        if (annotation.text.empty() && !annotation.runs.empty()) {
+            for (const auto& run : annotation.runs) {
+                annotation.text += run.text;
+            }
+        }
+    }
     std::sort(annotations.begin(), annotations.end(), [](const auto& first, const auto& second) {
-        return first.baseRange.start < second.baseRange.start;
+        if (first.baseRange.start != second.baseRange.start) {
+            return first.baseRange.start < second.baseRange.start;
+        }
+        if (first.baseRange.end != second.baseRange.end) {
+            return first.baseRange.end < second.baseRange.end;
+        }
+        return static_cast<int>(first.style.position) < static_cast<int>(second.style.position);
     });
-    size_t previousEnd = 0;
+    size_t previousEndAbove = 0;
+    size_t previousEndBelow = 0;
     for (const auto& annotation : annotations) {
+        if (!validRubyStyle(annotation.style))
+            throw std::invalid_argument("invalid ruby style");
         const auto range = annotation.baseRange;
+        size_t& previousEnd = annotation.style.position == RubyPosition::Above
+                                      ? previousEndAbove
+                                      : previousEndBelow;
         if (range.start < previousEnd || range.start >= range.end || range.end > fText.size())
             throw std::invalid_argument("invalid or overlapping ruby range");
         if (annotation.text.empty() || annotation.text.find('\t') != std::string::npos)
             throw std::invalid_argument("ruby annotation must be nonempty single-line text without tabs");
-        if (!validRubyStyle(annotation.style))
-            throw std::invalid_argument("invalid ruby style");
         previousEnd = range.end;
     }
     fRubyAnnotations = std::move(annotations);
@@ -115,8 +134,34 @@ void ParagraphImpl::prepareRuby() {
         throw std::runtime_error("ruby Unicode analysis failed");
     fRubySpans.clear();
     fRubyUnits.clear();
-    std::vector<SkScalar> leading(fClusters.size(), 0);
-    std::vector<SkScalar> trailing(fClusters.size(), 0);
+
+    struct PreparedRuby {
+        RubyAnnotation input;
+        ClusterRange clusters;
+        std::unique_ptr<Paragraph> annotation;
+        SkRect annotationBounds;
+        SkScalar advance = 0;
+        SkScalar baseTop = 0;
+        SkScalar baseBottom = 0;
+        SkScalar baseLeft = 0;
+        SkScalar baseWidth = 0;
+        SkScalar baseFontSize = 0;
+        SkScalar safetyBefore = 0;
+        SkScalar safetyAfter = 0;
+        SkScalar wantedBefore = 0;
+        SkScalar wantedAfter = 0;
+        SkScalar clampedBefore = 0;
+        SkScalar clampedAfter = 0;
+        SkScalar extraBefore = 0;
+        SkScalar extraAfter = 0;
+        SkScalar desiredWidth = 0;
+        bool leftToRight = true;
+        bool ideographic = false;
+    };
+
+    std::vector<PreparedRuby> prepared;
+    prepared.reserve(fRubyAnnotations.size());
+
     for (const auto& input : fRubyAnnotations) {
         const auto range = input.baseRange;
         if (!SkUnicode::hasGraphemeStartFlag(rawFlags[range.start]) ||
@@ -165,8 +210,37 @@ void ParagraphImpl::prepareRuby() {
             annotationStyle.setEllipsis(SkString());
             annotationStyle.setEllipsis(std::u16string());
             annotationStyle.setStrutStyle(StrutStyle());
+            annotationStyle.setTextBoxTrim(TextBoxTrim::kNone);
+            annotationStyle.setTextWrapMode(TextWrapMode::kWrap);
+            annotationStyle.setHangingPunctuation(HangingPunctuationFlags::kHangingNone);
             ParagraphBuilderImpl builder(annotationStyle, fFontCollection, fUnicode);
-            builder.addText(input.text.data(), input.text.size());
+            if (input.runs.empty()) {
+                builder.addText(input.text.data(), input.text.size());
+            } else {
+                for (const auto& rtRun : input.runs) {
+                    if (rtRun.text.empty()) {
+                        continue;
+                    }
+                    TextStyle runStyle = annotationTextStyle;
+                    if (rtRun.hasColor) {
+                        runStyle.clearForegroundColor();
+                        runStyle.setColor(rtRun.color);
+                    }
+                    if (rtRun.fontWeight > 0 || rtRun.fontSlant >= 0) {
+                        const SkFontStyle baseFs = runStyle.getFontStyle();
+                        const int weight = rtRun.fontWeight > 0 ? rtRun.fontWeight : baseFs.weight();
+                        const SkFontStyle::Slant slant =
+                                (rtRun.fontSlant >= 0 &&
+                                 rtRun.fontSlant <= static_cast<int>(SkFontStyle::kOblique_Slant))
+                                        ? static_cast<SkFontStyle::Slant>(rtRun.fontSlant)
+                                        : baseFs.slant();
+                        runStyle.setFontStyle(SkFontStyle(weight, baseFs.width(), slant));
+                    }
+                    builder.pushStyle(runStyle);
+                    builder.addText(rtRun.text.data(), rtRun.text.size());
+                    builder.pop();
+                }
+            }
             auto paragraph = builder.Build();
             paragraph->layout(std::numeric_limits<SkScalar>::infinity());
             auto bounds = paragraphInk(*paragraph);
@@ -180,6 +254,7 @@ void ParagraphImpl::prepareRuby() {
         SkScalar advance = 0;
         SkScalar baseTop = 0;
         SkScalar baseBottom = 0;
+        SkScalar baseFontSize = 0;
         SkRect baseInk = SkRect::MakeEmpty();
         for (size_t visual = 0; visual < last - first; ++visual) {
             auto index = level % 2 == 0 ? first + visual : last - visual - 1;
@@ -187,6 +262,7 @@ void ParagraphImpl::prepareRuby() {
             const auto& run = cluster.run(this);
             baseTop = std::min(baseTop, run.ascent());
             baseBottom = std::max(baseBottom, run.descent());
+            baseFontSize = std::max(baseFontSize, run.font().getSize());
             std::vector<SkRect> bounds(cluster.size());
             run.font().getBounds(run.glyphs().subspan(cluster.startPos(), cluster.size()), bounds, nullptr);
             for (size_t glyph = 0; glyph < cluster.size(); ++glyph) {
@@ -221,54 +297,316 @@ void ParagraphImpl::prepareRuby() {
                 std::tie(annotation, annotationBounds) = buildAnnotation(textStyle);
             }
         }
-        auto width =
-                input.style.overhang == RubyOverhang::Allow ? baseWidth : std::max(baseWidth, annotationBounds.width());
-        auto baseExtra = width - baseWidth;
-        auto leftToRight = level % 2 == 0;
-        auto visualIndex = [&](size_t index) {
-            return leftToRight ? first + index : last - index - 1;
-        };
-        auto safetyLeft = -baseLeft;
-        auto safetyRight = baseWidth - advance - safetyLeft;
-        auto safetyBefore = leftToRight ? safetyLeft : safetyRight;
-        auto safetyAfter = leftToRight ? safetyRight : safetyLeft;
-        auto baseBefore = inlineBefore(input.style.alignment, baseExtra);
-        auto leftPad = (leftToRight ? baseBefore : baseExtra - baseBefore) + safetyLeft;
-        if (input.style.alignment == RubyAlignment::SpaceBetween && last - first > 1) {
-            leading[visualIndex(0)] += safetyBefore;
-            trailing[visualIndex(last - first - 1)] += safetyAfter;
-            auto spacing = baseExtra / static_cast<SkScalar>(last - first - 1);
-            for (size_t index = 0; index + 1 < last - first; ++index) trailing[visualIndex(index)] += spacing;
-            leftPad = safetyLeft;
-        } else if (input.style.alignment == RubyAlignment::SpaceAround) {
-            auto spacing = baseExtra / static_cast<SkScalar>(last - first);
-            leading[visualIndex(0)] += safetyBefore;
-            trailing[visualIndex(last - first - 1)] += safetyAfter;
-            for (size_t index = 0; index < last - first; ++index) {
-                leading[visualIndex(index)] += spacing / 2;
-                trailing[visualIndex(index)] += spacing / 2;
-            }
-            leftPad = safetyLeft + spacing / 2;
-        } else {
-            auto rightPad = width - advance - leftPad;
-            leading[visualIndex(0)] += leftToRight ? leftPad : rightPad;
-            trailing[visualIndex(last - first - 1)] += leftToRight ? rightPad : leftPad;
+
+        const bool leftToRight = level % 2 == 0;
+        const SkScalar safetyLeft = -baseLeft;
+        const SkScalar safetyRight = baseWidth - advance - safetyLeft;
+        const SkScalar safetyBefore = leftToRight ? safetyLeft : safetyRight;
+        const SkScalar safetyAfter = leftToRight ? safetyRight : safetyLeft;
+
+        SkScalar wantedBefore = 0;
+        SkScalar wantedAfter = 0;
+        if (input.style.overhang == RubyOverhang::Allow && annotationBounds.width() > baseWidth) {
+            const SkScalar totalOver = annotationBounds.width() - baseWidth;
+            const SkScalar visualLeftOver = inlineBefore(input.style.alignment, totalOver);
+            const SkScalar visualRightOver = totalOver - visualLeftOver;
+            wantedBefore = leftToRight ? visualLeftOver : visualRightOver;
+            wantedAfter = leftToRight ? visualRightOver : visualLeftOver;
         }
-        auto annotationExtra = width - annotationBounds.width();
-        auto annotationBefore = inlineBefore(input.style.alignment, annotationExtra);
-        auto annotationLeft = leftToRight ? annotationBefore : annotationExtra - annotationBefore;
-        fRubySpans.push_back({input,
-                              {first, last},
-                              std::move(annotation),
-                              annotationBounds,
-                              baseTop,
-                              baseBottom,
-                              baseLeft + leftPad,
-                              baseWidth,
-                              width,
-                              annotationLeft,
-                              ideographic});
+
+        PreparedRuby item;
+        item.input = input;
+        item.clusters = {first, last};
+        item.annotation = std::move(annotation);
+        item.annotationBounds = annotationBounds;
+        item.advance = advance;
+        item.baseTop = baseTop;
+        item.baseBottom = baseBottom;
+        item.baseLeft = baseLeft;
+        item.baseWidth = baseWidth;
+        item.baseFontSize = baseFontSize;
+        item.safetyBefore = safetyBefore;
+        item.safetyAfter = safetyAfter;
+        item.wantedBefore = wantedBefore;
+        item.wantedAfter = wantedAfter;
+        item.leftToRight = leftToRight;
+        item.ideographic = ideographic;
+        prepared.push_back(std::move(item));
     }
+
+    // Check whether an adjacent non-ruby cluster intrudes into `sp`'s vertical ruby band.
+    auto clusterIntrudesRubyBand = [&](ClusterIndex c, const PreparedRuby& sp) -> bool {
+        const auto& cl = fClusters[c];
+        if (cl.isHardBreak()) {
+            return false;
+        }
+        const Run* r = cl.runOrNull(this);
+        if (r == nullptr) {
+            return false;
+        }
+        if (r->isPlaceholder()) {
+            return true;
+        }
+        if (sp.baseFontSize > 0 && r->font().getSize() > 1.05f * sp.baseFontSize) {
+            return true;
+        }
+        SkRect ink = SkRect::MakeEmpty();
+        if (cl.size() > 0) {
+            std::vector<SkRect> gBounds(cl.size());
+            r->font().getBounds(r->glyphs().subspan(cl.startPos(), cl.size()), gBounds, nullptr);
+            for (size_t g = 0; g < cl.size(); ++g) {
+                auto pos = r->positions()[cl.startPos() + g] + r->glyphOffset(cl.startPos() + g);
+                pos.fY += r->baselineShift();
+                gBounds[g].offset(0, pos.fY);
+                ink.join(gBounds[g]);
+            }
+        }
+        if (!ink.isEmpty()) {
+            if (sp.input.style.position == RubyPosition::Above) {
+                if (ink.top() < sp.baseTop - sp.input.style.gap - 0.5f) {
+                    return true;
+                }
+            } else {
+                if (ink.bottom() > sp.baseBottom + sp.input.style.gap + 0.5f) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    };
+
+    const size_t realClusterCount = fClusters.empty() ? 0 : (fClusters.size() - 1);
+    auto findSameSideSpanAt = [&](ClusterIndex c, RubyPosition side, size_t excludeIdx) -> int {
+        for (size_t k = 0; k < prepared.size(); ++k) {
+            if (k != excludeIdx && prepared[k].input.style.position == side &&
+                c >= prepared[k].clusters.start && c < prepared[k].clusters.end) {
+                return static_cast<int>(k);
+            }
+        }
+        return -1;
+    };
+
+    for (size_t idx = 0; idx < prepared.size(); ++idx) {
+        auto& sp = prepared[idx];
+        if (sp.input.style.overhang != RubyOverhang::Allow ||
+            sp.annotationBounds.width() <= sp.baseWidth) {
+            sp.clampedBefore = 0;
+            sp.clampedAfter = 0;
+            const SkScalar w = std::max(sp.baseWidth, sp.annotationBounds.width());
+            const SkScalar extra = w - sp.baseWidth;
+            const SkScalar visLeft = inlineBefore(sp.input.style.alignment, extra);
+            sp.extraBefore = sp.leftToRight ? visLeft : (extra - visLeft);
+            sp.extraAfter = extra - sp.extraBefore;
+            sp.desiredWidth = w;
+            continue;
+        }
+
+        // Clamp logical-before overhang
+        SkScalar availBefore = sp.wantedBefore;
+        if (sp.wantedBefore > 0 && sp.clusters.start > 0) {
+            SkScalar safe = 0;
+            for (ClusterIndex c = sp.clusters.start; c > 0; --c) {
+                const ClusterIndex prevC = c - 1;
+                const int neighborSpanIdx =
+                        findSameSideSpanAt(prevC, sp.input.style.position, idx);
+                if (neighborSpanIdx >= 0) {
+                    const auto& nb = prepared[static_cast<size_t>(neighborSpanIdx)];
+                    if (nb.input.style.overhang == RubyOverhang::Allow && nb.wantedAfter > 0) {
+                        if (nb.wantedAfter + sp.wantedBefore > safe) {
+                            const SkScalar half = safe * 0.5f;
+                            if (nb.wantedAfter < half) {
+                                availBefore = safe - nb.wantedAfter;
+                            } else if (sp.wantedBefore < half) {
+                                availBefore = sp.wantedBefore;
+                            } else {
+                                availBefore = half;
+                            }
+                        }
+                    } else {
+                        const SkScalar nbFree =
+                                std::max(0.0f, nb.baseWidth - nb.annotationBounds.width()) * 0.5f;
+                        availBefore = std::min(sp.wantedBefore, safe + nbFree);
+                    }
+                    break;
+                }
+                if (fClusters[prevC].isHardBreak()) {
+                    break;
+                }
+                if (clusterIntrudesRubyBand(prevC, sp)) {
+                    availBefore = safe;
+                    break;
+                }
+                safe += fClusters[prevC].width();
+                if (safe >= sp.wantedBefore) {
+                    break;
+                }
+            }
+        }
+
+        // Clamp logical-after overhang
+        SkScalar availAfter = sp.wantedAfter;
+        if (sp.wantedAfter > 0 && sp.clusters.end < realClusterCount) {
+            SkScalar safe = 0;
+            for (ClusterIndex c = sp.clusters.end; c < realClusterCount; ++c) {
+                const int neighborSpanIdx = findSameSideSpanAt(c, sp.input.style.position, idx);
+                if (neighborSpanIdx >= 0) {
+                    const auto& nb = prepared[static_cast<size_t>(neighborSpanIdx)];
+                    if (nb.input.style.overhang == RubyOverhang::Allow && nb.wantedBefore > 0) {
+                        if (nb.wantedBefore + sp.wantedAfter > safe) {
+                            const SkScalar half = safe * 0.5f;
+                            if (nb.wantedBefore < half) {
+                                availAfter = safe - nb.wantedBefore;
+                            } else if (sp.wantedAfter < half) {
+                                availAfter = sp.wantedAfter;
+                            } else {
+                                availAfter = half;
+                            }
+                        }
+                    } else {
+                        const SkScalar nbFree =
+                                std::max(0.0f, nb.baseWidth - nb.annotationBounds.width()) * 0.5f;
+                        availAfter = std::min(sp.wantedAfter, safe + nbFree);
+                    }
+                    break;
+                }
+                if (fClusters[c].isHardBreak()) {
+                    break;
+                }
+                if (clusterIntrudesRubyBand(c, sp)) {
+                    availAfter = safe;
+                    break;
+                }
+                safe += fClusters[c].width();
+                if (safe >= sp.wantedAfter) {
+                    break;
+                }
+            }
+        }
+
+        sp.clampedBefore = std::clamp(availBefore, 0.0f, sp.wantedBefore);
+        sp.clampedAfter = std::clamp(availAfter, 0.0f, sp.wantedAfter);
+        sp.extraBefore = sp.wantedBefore - sp.clampedBefore;
+        sp.extraAfter = sp.wantedAfter - sp.clampedAfter;
+        sp.desiredWidth = sp.baseWidth + sp.extraBefore + sp.extraAfter;
+    }
+
+    // Apply leading/trailing padding without double-padding dual-side (Above + Below) spans.
+    std::vector<SkScalar> leading(fClusters.size(), 0);
+    std::vector<SkScalar> trailing(fClusters.size(), 0);
+    std::vector<bool> safetyAppliedBefore(fClusters.size(), false);
+    std::vector<bool> safetyAppliedAfter(fClusters.size(), false);
+
+    std::vector<size_t> order(prepared.size());
+    std::iota(order.begin(), order.end(), 0);
+    std::sort(order.begin(), order.end(), [&](size_t a, size_t b) {
+        if (prepared[a].clusters.width() != prepared[b].clusters.width()) {
+            return prepared[a].clusters.width() < prepared[b].clusters.width();
+        }
+        return a < b;
+    });
+
+    for (size_t idx : order) {
+        const auto& sp = prepared[idx];
+        const size_t first = sp.clusters.start;
+        const size_t last = sp.clusters.end;
+        if (!safetyAppliedBefore[first]) {
+            leading[first] += sp.safetyBefore;
+            safetyAppliedBefore[first] = true;
+        }
+        if (!safetyAppliedAfter[last - 1]) {
+            trailing[last - 1] += sp.safetyAfter;
+            safetyAppliedAfter[last - 1] = true;
+        }
+
+        SkScalar currentSpanWidth = 0;
+        for (size_t c = first; c < last; ++c) {
+            currentSpanWidth += fClusters[c].width() + leading[c] + trailing[c];
+        }
+        if (sp.desiredWidth <= currentSpanWidth) {
+            continue;
+        }
+        const SkScalar neededExtra = sp.desiredWidth - currentSpanWidth;
+        if (sp.input.style.alignment == RubyAlignment::SpaceBetween && last - first > 1 &&
+            sp.input.style.overhang == RubyOverhang::None) {
+            const SkScalar spacing = neededExtra / static_cast<SkScalar>(last - first - 1);
+            for (size_t c = first; c + 1 < last; ++c) {
+                trailing[c] += spacing;
+            }
+        } else if (sp.input.style.alignment == RubyAlignment::SpaceAround &&
+                   sp.input.style.overhang == RubyOverhang::None) {
+            const SkScalar spacing = neededExtra / static_cast<SkScalar>(last - first);
+            for (size_t c = first; c < last; ++c) {
+                leading[c] += spacing * 0.5f;
+                trailing[c] += spacing * 0.5f;
+            }
+        } else {
+            const SkScalar totalPlannedExtra = sp.extraBefore + sp.extraAfter;
+            SkScalar addBefore = neededExtra * 0.5f;
+            if (totalPlannedExtra > 0) {
+                addBefore = neededExtra * (sp.extraBefore / totalPlannedExtra);
+            }
+            const SkScalar addAfter = neededExtra - addBefore;
+            leading[first] += addBefore;
+            trailing[last - 1] += addAfter;
+        }
+    }
+
+    for (auto& sp : prepared) {
+        const size_t first = sp.clusters.start;
+        const size_t last = sp.clusters.end;
+        SkScalar finalWidth = 0;
+        for (size_t c = first; c < last; ++c) {
+            finalWidth += fClusters[c].width() + leading[c] + trailing[c];
+        }
+        // Compute where the base's visual left edge sits inside `[0, finalWidth]`.
+        const SkScalar padBefore = leading[first] - sp.safetyBefore;
+        const SkScalar padAfter = trailing[last - 1] - sp.safetyAfter;
+        SkScalar baseVisualLeftInCell = 0;
+        if ((sp.input.style.alignment == RubyAlignment::SpaceBetween ||
+             sp.input.style.alignment == RubyAlignment::SpaceAround) &&
+            finalWidth > sp.baseWidth) {
+            // Distributed base glyphs span across `[padBefore, finalWidth - padAfter]`,
+            // so center the annotation over the full cell width.
+            const SkScalar annExtra = finalWidth - sp.annotationBounds.width();
+            const SkScalar annBefore = inlineBefore(sp.input.style.alignment, annExtra);
+            const SkScalar annotationLeft =
+                    sp.leftToRight ? annBefore : (annExtra - annBefore);
+            const SkScalar leftPad = (sp.leftToRight ? padBefore : padAfter) + (-sp.baseLeft);
+            fRubySpans.push_back({sp.input,
+                                  sp.clusters,
+                                  std::move(sp.annotation),
+                                  sp.annotationBounds,
+                                  sp.baseTop,
+                                  sp.baseBottom,
+                                  sp.baseLeft + leftPad,
+                                  sp.baseWidth,
+                                  finalWidth,
+                                  annotationLeft,
+                                  sp.ideographic});
+            continue;
+        }
+
+        baseVisualLeftInCell = sp.leftToRight ? padBefore : padAfter;
+        const SkScalar totalOver = sp.annotationBounds.width() - sp.baseWidth;
+        const SkScalar visualLeftOver =
+                sp.leftToRight ? inlineBefore(sp.input.style.alignment, totalOver)
+                               : (totalOver - inlineBefore(sp.input.style.alignment, totalOver));
+        const SkScalar annotationLeft = baseVisualLeftInCell - visualLeftOver;
+        const SkScalar leftPad = baseVisualLeftInCell + (-sp.baseLeft);
+
+        fRubySpans.push_back({sp.input,
+                              sp.clusters,
+                              std::move(sp.annotation),
+                              sp.annotationBounds,
+                              sp.baseTop,
+                              sp.baseBottom,
+                              sp.baseLeft + leftPad,
+                              sp.baseWidth,
+                              finalWidth,
+                              annotationLeft,
+                              sp.ideographic});
+    }
+
     skia_private::TArray<Run> detached;
     for (const auto& run : fRuns) detached.emplace_back(run, true);
     fRuns = std::move(detached);
@@ -302,6 +640,10 @@ void ParagraphImpl::prepareRuby() {
         bool ruby = spanIndex < fRubySpans.size() && fRubySpans[spanIndex].clusters.start == first;
         if (ruby) {
             last = fRubySpans[spanIndex++].clusters.end;
+            while (spanIndex < fRubySpans.size() && fRubySpans[spanIndex].clusters.start < last) {
+                last = std::max(last, fRubySpans[spanIndex].clusters.end);
+                ++spanIndex;
+            }
         } else {
             while (last + 1 < static_cast<size_t>(fClusters.size()) &&
                    !SkUnicode::hasGraphemeStartFlag(rawFlags[fClusters[last - 1].textRange().end])) ++last;
@@ -314,8 +656,8 @@ void ParagraphImpl::prepareRuby() {
         }
         auto end = fClusters[last - 1].textRange().end;
         fRubyUnits.push_back({{first, last}, width, whitespace,
-                             SkUnicode::hasSoftLineBreakFlag(rawFlags[end]),
-                             SkUnicode::hasHardLineBreakFlag(rawFlags[end]),
+                             codeUnitHasProperty(end, SkUnicode::CodeUnitFlags::kSoftLineBreakBefore),
+                             codeUnitHasProperty(end, SkUnicode::CodeUnitFlags::kHardLineBreakBefore),
                              emergencyBoundary(before[end], after[end])});
         first = last;
     }
@@ -323,11 +665,12 @@ void ParagraphImpl::prepareRuby() {
 }
 
 const RubySpan* ParagraphImpl::rubySpanAt(TextIndex index) const {
-    auto span = std::upper_bound(fRubySpans.begin(), fRubySpans.end(), index,
-        [](TextIndex position, const RubySpan& value) { return position < value.input.baseRange.start; });
-    if (span == fRubySpans.begin()) return nullptr;
-    --span;
-    return index < span->input.baseRange.end ? &*span : nullptr;
+    for (const auto& span : fRubySpans) {
+        if (index >= span.input.baseRange.start && index < span.input.baseRange.end) {
+            return &span;
+        }
+    }
+    return nullptr;
 }
 
 bool ParagraphImpl::rubyBoundary(ClusterIndex index) const {
@@ -355,8 +698,7 @@ void ParagraphImpl::addRubyMetrics(ClusterRange clusters, InternalLineMetrics& m
 std::vector<RubyPlacement> ParagraphImpl::rubyPlacements(const TextLine& line) const {
     std::vector<RubyPlacement> result;
     for (const auto& span : fRubySpans) {
-        if (span.input.baseRange.start < line.trimmedText().start ||
-            span.input.baseRange.end > line.trimmedText().end) continue;
+        if (!line.containsRubyBaseRange(span.input.baseRange)) continue;
         SkRect cell = SkRect::MakeEmpty();
         line.iterateThroughVisualRuns(false, [&](const Run* run, SkScalar offset, TextRange text, SkScalar* width) {
             auto full = line.measureTextInsideOneRun(text, run, offset, 0, true, TextLine::GlyphCluster);
@@ -393,6 +735,7 @@ std::vector<RubyPlacement> ParagraphImpl::rubyPlacements(const TextLine& line) c
 void ParagraphImpl::positionRuby() {
     for (auto& span : fRubySpans) span.overflowShift = 0;
     if (!SkIsFinite(fWidth)) return;
+    std::unordered_set<size_t> shiftedBaseClusters;
     for (const auto& line : fLines) {
         for (const auto& placement : rubyPlacements(line)) {
             auto& span = fRubySpans[placement.span - fRubySpans.data()];
@@ -402,6 +745,9 @@ void ParagraphImpl::positionRuby() {
             auto anchor = std::max(cellLeft, (fWidth - span.baseWidth) / 2);
             span.overflowShift = anchor - cellLeft - span.baseLeft;
             for (size_t index = span.clusters.start; index < span.clusters.end; ++index) {
+                if (!shiftedBaseClusters.insert(index).second) {
+                    continue;
+                }
                 const auto& cluster = fClusters[index];
                 auto& run = cluster.run(this);
                 for (size_t glyph = cluster.startPos(); glyph < cluster.endPos(); ++glyph)

@@ -47,7 +47,7 @@ namespace Milestro.Components
 
                 var layout = InlineImageLayout.From(snapshot);
                 inlineImageLayout = layout;
-                PresentInlineImages(layout);
+                PresentInlineImages(layout, producer);
                 return;
             }
 
@@ -56,7 +56,7 @@ namespace Milestro.Components
                 if (!producer.TryGetContentSnapshot(out var content) ||
                     content.ContentVersion == cached.ContentVersion)
                 {
-                    PresentInlineImages(cached);
+                    PresentInlineImages(cached, producer);
                     return;
                 }
             }
@@ -67,17 +67,57 @@ namespace Milestro.Components
             }
         }
 
-        private void PresentInlineImages(InlineImageLayout layout)
+        private void PresentInlineImages(InlineImageLayout layout, TextBlockRenderTextureProducer producer)
         {
             var used = 0;
             var activatedAny = false;
             var placeholders = layout.Placeholders;
+            var defaultTextColor = producer.textStyle != null
+                ? (Color32)producer.textStyle.textColor
+                : new Color32(255, 255, 255, 255);
+            var revealGraphemes = producer.revealGraphemes;
+            var revealFade = producer.revealFadeGraphemes;
+            var revealOffsetY = producer.revealFadeOffsetY;
+            var isPaged = producer.textOverflow == Model.TextOverflow.Page ||
+                          producer.textOverflow == Model.TextOverflow.Linked;
+            TextBlockPageInfo activePage = default;
+            if (isPaged)
+            {
+                var pageList = producer.pages;
+                var pageIndex = producer.textOverflow == Model.TextOverflow.Linked
+                    ? 0
+                    : Mathf.Clamp(producer.currentPage, 0, Mathf.Max(0, pageList.Count - 1));
+                if (pageIndex < pageList.Count)
+                {
+                    activePage = pageList[pageIndex];
+                }
+            }
+
             for (var itemIndex = 0; itemIndex < placeholders.Count; ++itemIndex)
             {
                 var item = placeholders[itemIndex];
                 var style = item.Presentation;
                 var sprite = style?.Binding?.Sprite;
                 if (style == null || !sprite || !item.Visible || !style.Visible) continue;
+                if (isPaged && (item.StartUtf16 < activePage.StartUtf16 || item.EndUtf16 > activePage.EndUtf16))
+                {
+                    continue;
+                }
+
+                var revealAlpha = 1f;
+                var itemFadeOffsetY = 0f;
+                if (revealGraphemes >= 0f)
+                {
+                    var graphemeIndex = producer.GetGraphemeIndexAtUtf16(item.StartUtf16);
+                    revealAlpha = TextBlockRenderTarget.EvaluateRevealWeight(graphemeIndex, revealGraphemes, revealFade);
+                    if (revealAlpha <= 0f)
+                    {
+                        continue;
+                    }
+
+                    itemFadeOffsetY = revealOffsetY * (1f - revealAlpha) * layout.FitScale;
+                }
+
                 var created = false;
                 if (used == inlineImageViews.Count)
                 {
@@ -101,11 +141,12 @@ namespace Milestro.Components
                 graphic.gameObject.layer = gameObject.layer;
                 graphic.rectTransform.pivot = rectTransform.pivot;
                 graphic.maskable = maskable;
-                var outputRect = OffsetRect(ScaleRect(item.Rect, layout.FitScale), layout.PaintPosition);
+                var outputRect = OffsetRect(ScaleRect(item.Rect, layout.FitScale),
+                    layout.PaintPosition + new Vector2(0f, itemFadeOffsetY));
                 var box = OutputRectToLocal(outputRect, layout.VisibleOutputSize);
                 var clip = OutputRectToLocal(layout.ClipRect, layout.VisibleOutputSize);
                 var pixelsToLocal = layout.FitScale * GetPixelAdjustedRect().width / Mathf.Max(1, layout.VisibleOutputSize.x);
-                graphic.Present(sprite!, box, clip, style, pixelsToLocal);
+                graphic.Present(sprite!, box, clip, style, pixelsToLocal, defaultTextColor, revealAlpha);
                 if (!wasActive)
                 {
                     graphic.gameObject.SetActive(true);

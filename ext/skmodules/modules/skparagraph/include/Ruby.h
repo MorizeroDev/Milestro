@@ -4,6 +4,7 @@
 #include <optional>
 #include <string>
 #include <utility>
+#include <vector>
 
 namespace skia::textlayout {
 
@@ -25,10 +26,21 @@ struct RubyStyle {
     RubyOverflow overflow = RubyOverflow::PreserveBase;
 };
 
+struct RubyTextRun {
+    std::string text;
+    bool hasColor = false;
+    SkColor color = SK_ColorBLACK;
+    int fontWeight = 0;   // <= 0 inherits ruby base style
+    int fontSlant = -1;   // < 0 inherits; else SkFontStyle::Slant
+};
+
 struct RubyAnnotation {
-    TextRange baseRange;
+    TextRange baseRange = EMPTY_TEXT;
     std::string text;
     RubyStyle style;
+    std::vector<RubyTextRun> runs;
+
+    RubyAnnotation() = default;
 
     RubyAnnotation(TextRange range, std::string annotation) : baseRange(range), text(std::move(annotation)) {
     }
@@ -40,6 +52,13 @@ struct RubyAnnotation {
 
     RubyAnnotation(TextRange range, std::string annotation, RubyStyle rubyStyle)
         : baseRange(range), text(std::move(annotation)), style(std::move(rubyStyle)) {
+    }
+
+    RubyAnnotation(TextRange range, std::vector<RubyTextRun> styledRuns, RubyStyle rubyStyle = {})
+        : baseRange(range), style(std::move(rubyStyle)), runs(std::move(styledRuns)) {
+        for (const auto& run : runs) {
+            text += run.text;
+        }
     }
 };
 

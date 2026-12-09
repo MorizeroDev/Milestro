@@ -385,8 +385,8 @@ namespace Milestro.Components
         private bool IsVerticalRequested()
         {
             var producer = ProducerComponent();
-            return producer != null && producer.paragraphStyle != null &&
-                   producer.paragraphStyle.writingMode == WritingMode.VerticalRl;
+            return producer != null &&
+                   TextBlockVerticalLayoutSupport.IsVertical(producer.paragraphStyle);
         }
 
         private void UpdateFlowMode()

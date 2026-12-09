@@ -1,5 +1,8 @@
 using System;
+using System.Collections.Generic;
+using Milestro.Configuration;
 using Milestro.Model;
+using Milestro.ResourceManagement;
 using Milestro.RichTextParser;
 using Milestro.Skia;
 using Milestro.Util;
@@ -39,6 +42,12 @@ namespace Milestro.Components.Internal
         [RichTextParserId]
         [Tooltip("Id of the parser used to render content as rich text. Empty renders content as plain text.")]
         private string? m_richTextParserId;
+
+        [SerializeField]
+        private MilestroStyleSheet? m_styleSheet;
+
+        [SerializeField]
+        private TextBlockRenderTextureProducer? m_linkedOverflowTarget;
 
         [SerializeField]
         private Margin m_margin = new Margin();
@@ -94,6 +103,24 @@ namespace Milestro.Components.Internal
         [NonSerialized] private MarginResolveContext m_observedVerticalMarginContext;
         [NonSerialized] private bool m_hasObservedRectSize;
         [NonSerialized] private Vector2 m_observedRectSize;
+        [NonSerialized] private float m_revealGraphemes = -1f;
+        [NonSerialized] private float m_revealFadeGraphemes;
+        [NonSerialized] private float m_revealFadeOffsetY;
+        [NonSerialized] private int m_requestedPage;
+        [NonSerialized] private int m_lastNotifiedPage;
+        [NonSerialized] private int m_lastNotifiedPageCount = 1;
+        [NonSerialized] private bool m_subscribedRichTextEvents;
+        [NonSerialized] private TextBlockRenderTextureProducer? m_linkedUpstreamSource;
+        [NonSerialized] private TextBlockRenderTextureProducer? m_linkedInputSource;
+        [NonSerialized] private ParagraphPayload? m_linkedInputPayload;
+        [NonSerialized] private long m_linkedInputVersion;
+        [NonSerialized] private long m_lastPropagatedLayoutGeneration;
+        [NonSerialized] private TextBlockRenderTextureProducer? m_lastPropagatedTarget;
+        [NonSerialized] private bool m_preparingLayout;
+        [NonSerialized] private bool m_evaluatingEditModePresentation;
+
+        private static readonly IReadOnlyList<Milestro.Components.TextBlockPageInfo> DefaultSingleEmptyPage =
+            new[] { new Milestro.Components.TextBlockPageInfo(0, 0, 0, 0, 0, 0f, 0f) };
 
         public float effectiveFontSize => ResolveSizingAtLayoutWidth().EffectiveFontSize;
 
@@ -197,25 +224,6 @@ namespace Milestro.Components.Internal
                 settings.VerticalMarginContext ??
                 new MarginResolveContext(0f, 0f, settings.TextStyle.size,
                     hasContainerWidth: false));
-            if (heightMode != TextHeightMode.Fixed)
-            {
-                var unsized = new TextSizingRequest(TextWidthMode.Fixed,
-                    TextHeightMode.Fixed,
-                    allocatedSize.x,
-                    allocatedSize.y,
-                    float.PositiveInfinity,
-                    requested.Wrap,
-                    requested.DesignFontSize);
-                return new TextSizingResult(unsized,
-                    Mathf.Max(0f, allocatedSize.x),
-                    Mathf.Max(0f, allocatedSize.y),
-                    Mathf.Max(0.1f, requested.DesignFontSize),
-                    margin,
-                    default,
-                    0f,
-                    0f);
-            }
-
             HookStyleModels();
             if (verticalMeasurement != null && !verticalMeasurement.MatchesMarginContext(settings))
             {
@@ -247,8 +255,7 @@ namespace Milestro.Components.Internal
 
         private bool IsVerticalRequested()
         {
-            return m_paragraphStyle != null &&
-                   m_paragraphStyle.writingMode == WritingMode.VerticalRl;
+            return TextBlockVerticalLayoutSupport.IsVertical(m_paragraphStyle);
         }
 
         private TextBlockRenderTargetSettings RequestedSettings()
@@ -363,6 +370,7 @@ namespace Milestro.Components.Internal
         public float maxScrollY => renderTarget?.MaxScrollOffset.y ?? 0f;
 
         internal bool isVerticalLayout => renderTarget?.IsVertical ?? false;
+        internal bool isVerticalRlLayout => renderTarget?.IsVerticalRl ?? false;
 
         internal Exception? lastLayoutError => m_lastLayoutError;
 
@@ -425,6 +433,321 @@ namespace Milestro.Components.Internal
             }
         }
 
+        public MilestroStyleSheet? styleSheet
+        {
+            get => m_styleSheet;
+            set
+            {
+                if (ReferenceEquals(m_styleSheet, value))
+                {
+                    return;
+                }
+
+                m_styleSheet = value;
+                InlineImages.Dispose();
+                MarkContentChanged();
+            }
+        }
+
+        public float revealGraphemes
+        {
+            get => m_revealGraphemes;
+            set
+            {
+                var next = FloatUtil.IsFinite(value) && value >= 0f ? value : -1f;
+                var same = (m_revealGraphemes < 0f && next < 0f) ||
+                           (m_revealGraphemes >= 0f && next >= 0f &&
+                            BitConverter.SingleToInt32Bits(m_revealGraphemes) ==
+                            BitConverter.SingleToInt32Bits(next));
+                if (same)
+                {
+                    return;
+                }
+
+                m_revealGraphemes = next;
+                SyncRevealStateAndRepaint();
+            }
+        }
+
+        public float revealFadeGraphemes
+        {
+            get => m_revealFadeGraphemes;
+            set
+            {
+                var next = FloatUtil.IsFinite(value) ? Mathf.Max(0f, value) : 0f;
+                if (BitConverter.SingleToInt32Bits(m_revealFadeGraphemes) ==
+                    BitConverter.SingleToInt32Bits(next))
+                {
+                    return;
+                }
+
+                m_revealFadeGraphemes = next;
+                SyncRevealStateAndRepaint();
+            }
+        }
+
+        public float revealFadeOffsetY
+        {
+            get => m_revealFadeOffsetY;
+            set
+            {
+                var next = FloatUtil.IsFinite(value) ? value : 0f;
+                if (BitConverter.SingleToInt32Bits(m_revealFadeOffsetY) ==
+                    BitConverter.SingleToInt32Bits(next))
+                {
+                    return;
+                }
+
+                m_revealFadeOffsetY = next;
+                SyncRevealStateAndRepaint();
+            }
+        }
+
+        private void SyncRevealStateAndRepaint()
+        {
+            renderTarget?.SetRevealState(m_revealGraphemes, m_revealFadeGraphemes, m_revealFadeOffsetY);
+            MarkPaintChanged();
+            CanvasPresenterComponent()?.RefreshInlineImagePresentation(this);
+        }
+
+        public int TotalGraphemeCount
+        {
+            get
+            {
+                EnsureLayoutPrepared();
+                return renderTarget?.TotalGraphemeCount ?? 0;
+            }
+        }
+
+        public IReadOnlyList<NarrativeTimelineEvent> TimelineEvents
+        {
+            get
+            {
+                EnsureLayoutPrepared();
+                return renderTarget?.TimelineEvents ?? Array.Empty<NarrativeTimelineEvent>();
+            }
+        }
+
+        public int GetGraphemeIndexAtUtf16(int globalUtf16Offset)
+        {
+            EnsureLayoutPrepared();
+            return renderTarget?.GetGraphemeIndexAtUtf16(globalUtf16Offset) ?? 0;
+        }
+
+        internal bool TryGetGraphemeText(int globalGraphemeIndex, out string text)
+        {
+            EnsureLayoutPrepared();
+            if (renderTarget != null && renderTarget.TryGetGraphemeText(globalGraphemeIndex, out text))
+            {
+                return true;
+            }
+
+            text = string.Empty;
+            return false;
+        }
+
+        public event Action<int, int>? PageChanged;
+
+        public IReadOnlyList<Milestro.Components.TextBlockPageInfo> pages
+        {
+            get
+            {
+                EnsureLayoutPrepared();
+                var list = renderTarget?.Pages;
+                return list != null && list.Count > 0 ? list : DefaultSingleEmptyPage;
+            }
+        }
+
+        public int pageCount => Math.Max(1, pages.Count);
+
+        public int currentPage
+        {
+            get
+            {
+                var count = pageCount;
+                if (m_textOverflow == TextOverflow.Linked)
+                {
+                    return 0;
+                }
+
+                return Mathf.Clamp(m_requestedPage, 0, Math.Max(0, count - 1));
+            }
+            set
+            {
+                var count = pageCount;
+                var next = Mathf.Clamp(value, 0, Math.Max(0, count - 1));
+                if (m_requestedPage == next && (renderTarget == null || renderTarget.ActivePageIndex == next))
+                {
+                    return;
+                }
+
+                m_requestedPage = next;
+                renderTarget?.SetActivePageIndex(next);
+                MarkPaintChanged();
+                CanvasPresenterComponent()?.RefreshInlineImagePresentation(this);
+                NotifyPageChangedIfNeeded(count);
+            }
+        }
+
+        public bool NextPage()
+        {
+            var count = pageCount;
+            var current = currentPage;
+            if (current + 1 >= count)
+            {
+                return false;
+            }
+
+            currentPage = current + 1;
+            return true;
+        }
+
+        public bool PreviousPage()
+        {
+            var current = currentPage;
+            if (current <= 0)
+            {
+                return false;
+            }
+
+            currentPage = current - 1;
+            return true;
+        }
+
+        public string GetPagePlainText(int pageIndex)
+        {
+            EnsureLayoutPrepared();
+            var pageList = pages;
+            if (pageIndex < 0 || pageIndex >= pageList.Count || renderTarget == null ||
+                !renderTarget.TryGetContentSnapshot(out var snapshot))
+            {
+                return string.Empty;
+            }
+
+            var page = pageList[pageIndex];
+            var plain = snapshot.PlainText ?? string.Empty;
+            var start = Mathf.Clamp(page.StartUtf16, 0, plain.Length);
+            var end = Mathf.Clamp(page.EndUtf16, start, plain.Length);
+            return plain.Substring(start, end - start);
+        }
+
+        public string GetActivePagePlainText()
+        {
+            return GetPagePlainText(currentPage);
+        }
+
+        public TextBlockRenderTextureProducer? linkedOverflowTarget
+        {
+            get => m_linkedOverflowTarget;
+            set
+            {
+                var next = value != null && !WouldCreateLinkCycle(value) ? value : null;
+                if (ReferenceEquals(m_linkedOverflowTarget, next))
+                {
+                    return;
+                }
+
+                var previous = m_linkedOverflowTarget;
+                m_linkedOverflowTarget = next;
+                m_lastPropagatedTarget = null;
+                m_lastPropagatedLayoutGeneration = 0;
+
+                if (previous != null)
+                {
+                    if (ReferenceEquals(previous.m_linkedUpstreamSource, this))
+                    {
+                        previous.m_linkedUpstreamSource = null;
+                    }
+                    previous.SetLinkedInputPayload(this, null);
+                }
+
+                if (next != null)
+                {
+                    next.m_linkedUpstreamSource = this;
+                }
+
+                MarkPropertiesChanged();
+                if (isActiveAndEnabled && m_textOverflow == TextOverflow.Linked)
+                {
+                    SynchronizeLinkedFlow();
+                }
+            }
+        }
+
+        public bool WouldCreateLinkCycle(TextBlockRenderTextureProducer? candidate)
+        {
+            if (candidate == null)
+            {
+                return false;
+            }
+
+            if (ReferenceEquals(candidate, this))
+            {
+                return true;
+            }
+
+            var visited = new HashSet<TextBlockRenderTextureProducer> { this };
+            var cursor = candidate;
+            while (cursor != null)
+            {
+                if (!visited.Add(cursor))
+                {
+                    return true;
+                }
+
+                cursor = cursor.m_linkedOverflowTarget;
+            }
+
+            return false;
+        }
+
+        internal ParagraphPayload? linkedInputPayload => m_linkedInputPayload;
+        internal long linkedInputVersion => m_linkedInputVersion;
+
+        internal void SetLinkedInputPayload(TextBlockRenderTextureProducer source, ParagraphPayload? payload)
+        {
+            if (payload == null)
+            {
+                if (!ReferenceEquals(m_linkedInputSource, source))
+                {
+                    return;
+                }
+
+                m_linkedInputSource = null;
+                m_linkedInputPayload = null;
+            }
+            else
+            {
+                m_linkedInputSource = source;
+                m_linkedInputPayload = payload;
+            }
+
+            unchecked
+            {
+                ++m_linkedInputVersion;
+                if (m_linkedInputVersion == 0)
+                {
+                    ++m_linkedInputVersion;
+                }
+            }
+
+            m_lastPropagatedTarget = null;
+            m_lastPropagatedLayoutGeneration = 0;
+            InlineImages.Dispose();
+            MarkContentChanged();
+
+            if (payload == null && m_textOverflow == TextOverflow.Linked && m_linkedOverflowTarget != null &&
+                !WouldCreateLinkCycle(m_linkedOverflowTarget))
+            {
+                m_linkedOverflowTarget.SetLinkedInputPayload(this, null);
+            }
+        }
+
+        public void SynchronizeLinkedFlow()
+        {
+            EnsureLayoutPrepared();
+        }
+
         public ParagraphStyleSettings paragraphStyle
         {
             get => m_paragraphStyle;
@@ -482,7 +805,20 @@ namespace Milestro.Components.Internal
             get => m_textOverflow;
             set
             {
+                if (m_textOverflow == value)
+                {
+                    return;
+                }
+
+                var wasLinked = m_textOverflow == TextOverflow.Linked;
                 m_textOverflow = value;
+                m_lastPropagatedTarget = null;
+                m_lastPropagatedLayoutGeneration = 0;
+                if (wasLinked && value != TextOverflow.Linked && m_linkedOverflowTarget != null)
+                {
+                    m_linkedOverflowTarget.SetLinkedInputPayload(this, null);
+                }
+
                 MarkPropertiesChanged();
             }
         }
@@ -673,7 +1009,19 @@ namespace Milestro.Components.Internal
         protected override void OnEnable()
         {
             base.OnEnable();
+            SubscribeRichTextEvents();
             HookStyleModels();
+            if (m_linkedOverflowTarget != null)
+            {
+                if (WouldCreateLinkCycle(m_linkedOverflowTarget))
+                {
+                    m_linkedOverflowTarget = null;
+                }
+                else
+                {
+                    m_linkedOverflowTarget.m_linkedUpstreamSource = this;
+                }
+            }
             canvasPresenter = GetComponent<Milestro.Components.TextBlock>();
             canvasPresenterLookupAttempted = true;
             if (layoutElementCache == null)
@@ -703,6 +1051,13 @@ namespace Milestro.Components.Internal
 
         protected override void OnDisable()
         {
+            UnsubscribeRichTextEvents();
+            if (m_linkedOverflowTarget != null)
+            {
+                m_linkedOverflowTarget.SetLinkedInputPayload(this, null);
+            }
+            m_lastPropagatedTarget = null;
+            m_lastPropagatedLayoutGeneration = 0;
             InlineImages.Dispose();
             TextPreparationScheduler.Cancel(this);
             preparationForceText = false;
@@ -722,6 +1077,17 @@ namespace Milestro.Components.Internal
 
         protected override void OnDestroy()
         {
+            UnsubscribeRichTextEvents();
+            if (m_linkedOverflowTarget != null)
+            {
+                if (ReferenceEquals(m_linkedOverflowTarget.m_linkedUpstreamSource, this))
+                {
+                    m_linkedOverflowTarget.m_linkedUpstreamSource = null;
+                }
+                m_linkedOverflowTarget.SetLinkedInputPayload(this, null);
+            }
+            m_lastPropagatedTarget = null;
+            m_lastPropagatedLayoutGeneration = 0;
             InlineImages.Dispose();
             TextPreparationScheduler.Cancel(this);
             preparationForceText = false;
@@ -741,6 +1107,46 @@ namespace Milestro.Components.Internal
                 m_textStyle.Changed -= MarkPropertiesChanged;
             }
             base.OnDestroy();
+        }
+
+        private void SubscribeRichTextEvents()
+        {
+            if (m_subscribedRichTextEvents)
+            {
+                return;
+            }
+
+            MilestroStyleSheet.StyleSheetChanged += OnExternalStyleSheetChanged;
+            MilestroConfiguration.Configuration.RichText.Changed += OnExternalRichTextConfigurationChanged;
+            RichTextTagRegistry.Changed += OnExternalRichTextConfigurationChanged;
+            InputPromptService.PromptChanged += OnExternalRichTextConfigurationChanged;
+            m_subscribedRichTextEvents = true;
+        }
+
+        private void UnsubscribeRichTextEvents()
+        {
+            if (!m_subscribedRichTextEvents)
+            {
+                return;
+            }
+
+            MilestroStyleSheet.StyleSheetChanged -= OnExternalStyleSheetChanged;
+            MilestroConfiguration.Configuration.RichText.Changed -= OnExternalRichTextConfigurationChanged;
+            RichTextTagRegistry.Changed -= OnExternalRichTextConfigurationChanged;
+            InputPromptService.PromptChanged -= OnExternalRichTextConfigurationChanged;
+            m_subscribedRichTextEvents = false;
+        }
+
+        private void OnExternalStyleSheetChanged(MilestroStyleSheet changedSheet)
+        {
+            InlineImages.Dispose();
+            MarkContentChanged();
+        }
+
+        private void OnExternalRichTextConfigurationChanged()
+        {
+            InlineImages.Dispose();
+            MarkContentChanged();
         }
 
         protected override void OnTransformParentChanged()
@@ -914,6 +1320,14 @@ namespace Milestro.Components.Internal
             m_scrollX = FloatUtil.IsFinite(m_scrollX) ? Mathf.Max(0f, m_scrollX) : 0f;
             m_scrollY = FloatUtil.IsFinite(m_scrollY) ? Mathf.Max(0f, m_scrollY) : 0f;
             m_autoFontSize.Normalize();
+            if (m_linkedOverflowTarget != null && WouldCreateLinkCycle(m_linkedOverflowTarget))
+            {
+                m_linkedOverflowTarget = null;
+            }
+            else if (m_linkedOverflowTarget != null)
+            {
+                m_linkedOverflowTarget.m_linkedUpstreamSource = this;
+            }
             MarkPropertiesChanged();
             if (isActiveAndEnabled)
             {
@@ -1049,6 +1463,16 @@ namespace Milestro.Components.Internal
                     settings = CurrentSettings();
                 }
 
+                if (TextBlockVerticalLayoutSupport.IsVertical(settings))
+                {
+                    var rectTransform = RectTransformComponent();
+                    if (rectTransform != null &&
+                        (rectTransform.rect.width <= 0f || rectTransform.rect.height <= 0f))
+                    {
+                        return;
+                    }
+                }
+
                 Vector2Int currentSize;
                 using (profiling ? TextBlockPipelineProfiler.SizeMarker.Auto() : default)
                 {
@@ -1120,6 +1544,7 @@ namespace Milestro.Components.Internal
                         }
                     }
                 }
+                SyncPaginationAndLinkedOverflow();
             }
             catch (Exception error)
             {
@@ -1202,7 +1627,99 @@ namespace Milestro.Components.Internal
         internal bool TryGetInlineImageGeometrySnapshot(out TextBlockLinkGeometrySnapshot snapshot)
         {
             snapshot = default;
-            return renderTarget != null && renderTarget.TryGetInlineImageGeometrySnapshot(out snapshot);
+            if (renderTarget == null)
+            {
+                return false;
+            }
+
+            if (!Application.isPlaying &&
+                !m_evaluatingEditModePresentation &&
+                renderTarget is TextBlockRenderTarget concreteTarget &&
+                concreteTarget.NeedsImmediatePresentationEvaluation)
+            {
+                m_evaluatingEditModePresentation = true;
+                try
+                {
+                    var settings = CurrentSettings();
+                    var currentSize = CurrentSize();
+                    var viewport = CurrentViewportWithRasterization(currentSize);
+                    if (m_screenSpaceRasterization && !rasterContextValid)
+                    {
+                        viewport = CurrentViewport(currentSize);
+                    }
+
+                    if (concreteTarget.TryBuildImmediatePresentationSnapshot(viewport, settings, out snapshot))
+                    {
+                        return true;
+                    }
+                }
+                finally
+                {
+                    m_evaluatingEditModePresentation = false;
+                }
+            }
+
+            return renderTarget.TryGetInlineImageGeometrySnapshot(out snapshot);
+        }
+
+        internal void EnsureEditModePresentationPrepared()
+        {
+            if (Application.isPlaying || m_evaluatingEditModePresentation)
+            {
+                return;
+            }
+
+            m_evaluatingEditModePresentation = true;
+            try
+            {
+                var forceText = preparationForceText;
+                if (InlineImages.Changed)
+                {
+                    InlineImages.Changed = false;
+                    forceText = true;
+                }
+
+                if (renderTarget == null || forceText || renderTarget.HasPendingWork)
+                {
+                    RebuildOutput(forceText);
+                }
+
+                if (InlineImages.Changed)
+                {
+                    InlineImages.Changed = false;
+                    RebuildOutput(forceText: true);
+                }
+
+                if (renderTarget is TextBlockRenderTarget concreteTarget &&
+                    concreteTarget.NeedsImmediatePresentationEvaluation)
+                {
+                    TextBlockVerticalLayoutSupport.ValidateProducer(this);
+                    var settings = CurrentSettings();
+                    var currentSize = CurrentSize();
+                    var viewport = CurrentViewportWithRasterization(currentSize);
+                    if (m_screenSpaceRasterization && !rasterContextValid)
+                    {
+                        viewport = CurrentViewport(currentSize);
+                    }
+
+                    concreteTarget.EvaluateImmediatePresentationLayout(viewport, settings);
+                    ApplyHorizontalScrollState(concreteTarget.HorizontalScrollState);
+                    if (!m_flowMode)
+                    {
+                        var nextScrollY = concreteTarget.ScrollOffset.y;
+                        if (!Mathf.Approximately(m_scrollY, nextScrollY))
+                        {
+                            m_scrollY = nextScrollY;
+                        }
+                    }
+
+                    SyncPaginationAndLinkedOverflow();
+                }
+            }
+            finally
+            {
+                m_evaluatingEditModePresentation = false;
+            }
         }
 
         internal bool TryGetTextQuerySnapshot(out TextBlockTextQuerySnapshot snapshot)
@@ -1307,12 +1824,165 @@ namespace Milestro.Components.Internal
                     {
                         target.Freshness = retiredFreshness;
                     }
+                    renderTarget.SetRevealState(m_revealGraphemes, m_revealFadeGraphemes, m_revealFadeOffsetY);
+                    renderTarget.SetActivePageIndex(m_requestedPage);
                     UpdateGlyphMeshPresentationCapability();
                     renderTarget.RenderEventCompleted += OnRenderEventCompleted;
                 }
 
                 return renderTarget;
             }
+        }
+
+        internal void EnsureLayoutPrepared()
+        {
+            EnsureLayoutPrepared(fromUpstream: false);
+        }
+
+        private void EnsureLayoutPrepared(bool fromUpstream)
+        {
+            if (m_preparingLayout)
+            {
+                return;
+            }
+
+            if (!fromUpstream)
+            {
+                var root = FindLinkedUpstreamRoot();
+                if (!ReferenceEquals(root, this))
+                {
+                    root.EnsureLayoutPrepared(fromUpstream: true);
+                }
+            }
+
+            m_preparingLayout = true;
+            try
+            {
+                if (renderTarget == null || preparationForceText || renderTarget.NeedsLayoutPreparation)
+                {
+                    RebuildOutput(forceText: false);
+                }
+
+                if (renderTarget == null || renderTarget.NeedsLayoutPreparation)
+                {
+                    TextBlockVerticalLayoutSupport.ValidateProducer(this);
+                    var settings = CurrentSettings();
+                    var currentSize = CurrentSize();
+                    RenderTarget.Rebuild(
+                        TextBlockRenderViewport.Invisible(currentSize, m_horizontalScrollState),
+                        SurfaceColorSpace(),
+                        settings,
+                        forceText: false,
+                        this);
+                    SyncPaginationAndLinkedOverflow();
+                }
+                else if (m_textOverflow == TextOverflow.Linked && m_linkedOverflowTarget != null)
+                {
+                    SyncPaginationAndLinkedOverflow();
+                }
+            }
+            finally
+            {
+                m_preparingLayout = false;
+            }
+        }
+
+        private TextBlockRenderTextureProducer FindLinkedUpstreamRoot()
+        {
+            var root = this;
+            HashSet<TextBlockRenderTextureProducer>? visited = null;
+            while (root.m_linkedUpstreamSource != null)
+            {
+                var upstream = root.m_linkedUpstreamSource;
+                if (upstream.m_textOverflow != TextOverflow.Linked ||
+                    !ReferenceEquals(upstream.m_linkedOverflowTarget, root))
+                {
+                    break;
+                }
+
+                visited ??= new HashSet<TextBlockRenderTextureProducer> { root };
+                if (!visited.Add(upstream))
+                {
+                    break;
+                }
+
+                root = upstream;
+            }
+
+            return root;
+        }
+
+        private void SyncPaginationAndLinkedOverflow()
+        {
+            if (renderTarget == null)
+            {
+                return;
+            }
+
+            var pageList = renderTarget.Pages;
+            var count = Math.Max(1, pageList.Count);
+            if (m_textOverflow == TextOverflow.Linked)
+            {
+                if (renderTarget.ActivePageIndex != 0)
+                {
+                    renderTarget.SetActivePageIndex(0);
+                }
+            }
+            else if (m_requestedPage >= count)
+            {
+                m_requestedPage = Math.Max(0, count - 1);
+                renderTarget.SetActivePageIndex(m_requestedPage);
+            }
+
+            NotifyPageChangedIfNeeded(count);
+
+            if (m_textOverflow != TextOverflow.Linked ||
+                m_linkedOverflowTarget == null ||
+                WouldCreateLinkCycle(m_linkedOverflowTarget))
+            {
+                return;
+            }
+
+            var generation = renderTarget.LayoutGeneration;
+            if (ReferenceEquals(m_lastPropagatedTarget, m_linkedOverflowTarget) &&
+                m_lastPropagatedLayoutGeneration == generation &&
+                generation != 0)
+            {
+                return;
+            }
+
+            var payload = renderTarget.ActivePayload;
+            if (payload == null)
+            {
+                return;
+            }
+
+            m_lastPropagatedTarget = m_linkedOverflowTarget;
+            m_lastPropagatedLayoutGeneration = generation;
+
+            var nextPayload = pageList.Count > 1
+                ? payload.SliceUtf16(pageList[1].StartUtf16)
+                : ParagraphPayload.MakeText(string.Empty);
+
+            var target = m_linkedOverflowTarget;
+            target.m_linkedUpstreamSource = this;
+            target.SetLinkedInputPayload(this, nextPayload);
+            target.EnsureLayoutPrepared(fromUpstream: true);
+        }
+
+        private void NotifyPageChangedIfNeeded(int resolvedPageCount)
+        {
+            var effectivePage = m_textOverflow == TextOverflow.Linked
+                ? 0
+                : Mathf.Clamp(m_requestedPage, 0, Math.Max(0, resolvedPageCount - 1));
+            if (effectivePage == m_lastNotifiedPage && resolvedPageCount == m_lastNotifiedPageCount)
+            {
+                return;
+            }
+
+            m_lastNotifiedPage = effectivePage;
+            m_lastNotifiedPageCount = resolvedPageCount;
+            PageChanged?.Invoke(effectivePage, resolvedPageCount);
         }
 
         internal void DisposeRenderTarget()

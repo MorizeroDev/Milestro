@@ -7,9 +7,9 @@ for **Milestro Markup** (`milestro_rich_text`).
 
 | File | Writing mode | Focus |
 | --- | --- | --- |
-| [Horizontal showcase](../../examples/horizontal-example.xml) | `WritingMode.HorizontalTb` | Inline styles, bidirectional paragraphs, alignment, margins, OpenType features, variable font axes, stroke/shadow, decorations, soft hyphens, autospace, links, Ruby, inline images, and placeholders |
-| [Japanese vertical showcase](../../examples/vertical-rl-ja-example.xml) | `WritingMode.VerticalRl` | Japanese content, vertical orientation, tate-chu-yoko, column alignment, indent, stroke/shadow, decorations, variable font axes, Ruby, inline images, and placeholders |
-| [Traditional Chinese vertical showcase](../../examples/vertical-rl-zh-Hant-example.xml) | `WritingMode.VerticalRl` | Traditional Chinese content with the same feature coverage and reading annotations |
+| [Horizontal showcase](../../examples/horizontal-example.xml) | `WritingMode.HorizontalTb` | Inline styles, bidirectional paragraphs, alignment, margins, OpenType features, variable font axes, stroke/shadow, decorations, soft hyphens, autospace, BudouX phrase breaking, `balance`/`pretty` wrapping, hanging punctuation, `text-box-trim`, `<code>`, links, styled & dual-side Ruby, tinted inline images, placeholders, `<action>` prompts, typewriter hooks, and `<page/>` breaks |
+| [Japanese vertical showcase](../../examples/vertical-rl-ja-example.xml) | `WritingMode.VerticalRl` / `WritingMode.VerticalLr` | Japanese content, vertical orientation, manual & `digits` tate-chu-yoko, column alignment, indent, stroke/shadow, full vertical decorations (`overline`, `double`, `dotted`, `dashed`, `wavy`), variable font axes, right/left & dual-side Ruby, BudouX phrase breaking, `balance`/`pretty` wrapping, hanging punctuation, tinted inline images, placeholders, `<action>` prompts, and narrative/page tags |
+| [Traditional Chinese vertical showcase](../../examples/vertical-rl-zh-Hant-example.xml) | `WritingMode.VerticalRl` / `WritingMode.VerticalLr` | Traditional Chinese content with the same vertical feature coverage and reading annotations |
 
 ## Display a showcase
 
@@ -39,9 +39,10 @@ producer.paragraphStyle.textDirection = TextDirection.Ltr;
 producer.paragraphStyle.textAlign = TextAlign.Start;
 producer.paragraphStyle.paragraphSpacing = 12f;
 producer.paragraphStyle.writingMode = WritingMode.HorizontalTb;
-// For either vertical showcase, use WritingMode.VerticalRl instead.
+// For either vertical showcase, use WritingMode.VerticalRl (or WritingMode.VerticalLr).
 producer.wrapMode = TextBlockWrapMode.Wrap;
 producer.textOverflow = TextOverflow.Overflow;
+// Switch to TextOverflow.Page to step through explicit <page/> and viewport breaks.
 producer.content = showcaseAsset.text;
 ```
 
@@ -73,19 +74,33 @@ with `paragraphSpacing`; top/bottom margins inset the column's inline extent.
   the available faces. See [Fonts](../guides/text.md#fonts).
 - Links supply application data through `TextBlock` events. They do not open a
   browser automatically. See [Links](../guides/links-and-accessibility.md).
-- `<placeholder/>` leaves an empty inline box. The application draws its own visual
-  using `TryGetPlaceholderGeometrySnapshot`; an empty gap is the expected
-  result without that integration. See [Inline placeholders](../guides/text.md#inline-placeholders).
+- `<placeholder/>` leaves an empty inline box. Attach `TextBlockPrefabHost` to
+  bind and pool interactive UI prefabs by `key`, or draw custom visuals using
+  `TryGetPlaceholderGeometrySnapshot`; an empty gap is the expected result
+  without either integration. `<action name="..." fallback="..."/>` resolves
+  live control-scheme icons or text through `InputPromptService` (and
+  `InputSystemPromptBinder`), falling back to `fallback` when no prompt is
+  registered. See [Inline placeholders](../guides/text.md#inline-placeholders).
+- Zero-width narrative tags (`<wait/>`, `<speed/>`, `<event/>`) add no visible
+  spacing in static rendering and drive progressive reveal timing and callbacks
+  when `TextBlockTypewriter` is attached. `<page/>` starts a new block in
+  continuous `Overflow` mode and forces an explicit page boundary when
+  `textOverflow` is set to `TextOverflow.Page` or `TextOverflow.Linked`.
 - Horizontal paragraph margins collapse between adjacent blocks. In
-  `vertical-rl`, top/bottom margins are physical vertical insets for each
-  paragraph; collapsed right/left margins combine with `paragraphSpacing`
-  to supply the horizontal gap between blocks.
+  `vertical-rl` and `vertical-lr`, top/bottom margins are physical vertical
+  insets for each paragraph; collapsed right/left margins combine with
+  `paragraphSpacing` to supply the horizontal gap between blocks. Both Canvas
+  `TextBlock` (including `TextHeightMode.Auto`) and `WorldSpaceTextBlock`
+  support vertical modes.
 - Vertical positive baseline shifts move right; negative shifts move left.
-  `text-indent` moves the first column down or up. Ruby `over` is on the right;
-  `under` falls back to that side. Negative letter spacing, RTL paragraphs, and
-  `text-autospace` are excluded from the vertical showcases because they are
-  unsupported in vertical layout; text strokes do not apply to tate-chu-yoko or
-  Ruby runs.
+  `text-indent` moves the first column down or up. Ruby `over` is placed on the
+  right side of the column and `under` is placed on the left side; two `<rt>`
+  elements on one `<ruby>` render dual-side annotations simultaneously. Vertical
+  decorations support `underline`, `overline` (sideline), and `line-through`
+  across `solid`, `double`, `dotted`, `dashed`, and `wavy` styles. Negative
+  letter spacing, RTL paragraphs, and `text-autospace` are excluded from the
+  vertical showcases because they are unsupported in vertical layout; text
+  strokes do not apply to tate-chu-yoko or Ruby runs.
 - Text stroke, glow, and shadow are clipped to the layout bounds rather than
   expanding the render texture; leave margin or headroom around styled text.
 - `font-feature-settings: normal` clears all inherited feature settings,

@@ -19,5 +19,7 @@ namespace Milestro.Configuration
         public WorldSpaceTextBlockConfiguration WorldSpaceTextBlock { get; set; } = new WorldSpaceTextBlockConfiguration();
 
         public IcuConfiguration Icu { get; set; } = new IcuConfiguration();
+
+        public RichTextConfiguration RichText { get; set; } = new RichTextConfiguration();
     }
 }

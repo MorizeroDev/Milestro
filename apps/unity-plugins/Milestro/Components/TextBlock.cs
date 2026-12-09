@@ -286,7 +286,7 @@ namespace Milestro.Components
             var unusedScrollDelta = Vector2.zero;
             var consumed = false;
             var horizontalContentDelta =
-                ResolveScrollXContentDelta(producer.isVerticalLayout, contentOffsetDelta.x);
+                ResolveScrollXContentDelta(producer.isVerticalRlLayout, contentOffsetDelta.x);
             if (axis == ScrollAxis.Horizontal || axis == ScrollAxis.Free)
             {
                 if (TryScrollX(producer,
@@ -674,7 +674,7 @@ namespace Milestro.Components
                 snapshot.ClipRect.yMin,
                 snapshot.ClipRect.yMax);
             var producer = ProducerComponent();
-            if (producer.isVerticalLayout)
+            if (producer.isVerticalRlLayout)
             {
                 // vertical-rl starts at the rightmost column and advances left. Increasing
                 // physical X scroll moves the paragraph right to reveal later left columns.
@@ -1529,7 +1529,7 @@ namespace Milestro.Components
             return changed;
         }
 
-        private TextBlockRenderTextureProducer ProducerComponent()
+        internal TextBlockRenderTextureProducer ProducerComponent()
         {
             if (producerCache == null)
             {
@@ -1569,6 +1569,7 @@ namespace Milestro.Components
             {
                 observedProducer.OutputChanged -= OnProducerOutputChanged;
                 observedProducer.LayoutChanged -= OnProducerLayoutChanged;
+                observedProducer.PageChanged -= OnProducerPageChanged;
             }
 
             observedProducer = producer;
@@ -1576,7 +1577,13 @@ namespace Milestro.Components
             {
                 observedProducer.OutputChanged += OnProducerOutputChanged;
                 observedProducer.LayoutChanged += OnProducerLayoutChanged;
+                observedProducer.PageChanged += OnProducerPageChanged;
             }
+        }
+
+        private void OnProducerPageChanged(int page, int count)
+        {
+            onPageChanged.Invoke(new PageChangedEventArgs(page, count));
         }
 
         private void OnProducerOutputChanged()

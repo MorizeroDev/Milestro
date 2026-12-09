@@ -1,14 +1,14 @@
-#include <src/gpu/ganesh/GrDistanceFieldGenFromVector.h>
-#include <src/core/SkDistanceFieldGen.h>
-#include <include/core/SkPathBuilder.h>
 #include "Milestro/skia/textlayout/Paragraph.h"
 #include "Milestro/skia/Font.h"
 #include "Milestro/skia/Path.h"
 #include "Milestro/skia/textlayout/NoWrapLayout.h"
 #include "modules/skparagraph/src/ParagraphImpl.h"
+#include <include/core/SkPathBuilder.h>
+#include <src/core/SkDistanceFieldGen.h>
+#include <src/gpu/ganesh/GrDistanceFieldGenFromVector.h>
 
-#include <cmath>
 #include <algorithm>
+#include <cmath>
 #include <limits>
 #include <stdexcept>
 
@@ -52,14 +52,14 @@ bool Paragraph::getPositionAtUtf16(size_t utf16, SkPoint& position) const {
                                                            offset + 1,
                                                            ::skia::textlayout::RectHeightStyle::kTight,
                                                            ::skia::textlayout::RectWidthStyle::kTight);
-        for (const auto& box : following) {
+        for (const auto& box: following) {
             if (box.rect.height() <= 0) {
                 continue;
             }
             const bool rtl = box.direction == ::skia::textlayout::TextDirection::kRtl;
-            const auto x = paragraph->isVertical()
-                                   ? box.rect.right()
-                                   : (rtl ? box.rect.right() : box.rect.left());
+            const bool verticalLr = paragraph->getWritingMode() == ::skia::textlayout::WritingMode::kVerticalLr;
+            const auto x = paragraph->isVertical() ? (verticalLr ? box.rect.left() : box.rect.right())
+                                                   : (rtl ? box.rect.right() : box.rect.left());
             position = SkPoint::Make(x, box.rect.top());
             return true;
         }
@@ -70,14 +70,14 @@ bool Paragraph::getPositionAtUtf16(size_t utf16, SkPoint& position) const {
                                                           offset,
                                                           ::skia::textlayout::RectHeightStyle::kTight,
                                                           ::skia::textlayout::RectWidthStyle::kTight);
-        for (const auto& box : previous) {
+        for (const auto& box: previous) {
             if (box.rect.height() <= 0) {
                 continue;
             }
             const bool rtl = box.direction == ::skia::textlayout::TextDirection::kRtl;
-            const auto x = paragraph->isVertical()
-                                   ? box.rect.left()
-                                   : (rtl ? box.rect.left() : box.rect.right());
+            const bool verticalLr = paragraph->getWritingMode() == ::skia::textlayout::WritingMode::kVerticalLr;
+            const auto x = paragraph->isVertical() ? (verticalLr ? box.rect.right() : box.rect.left())
+                                                   : (rtl ? box.rect.left() : box.rect.right());
             position = SkPoint::Make(x, box.rect.top());
             return true;
         }
@@ -85,16 +85,18 @@ bool Paragraph::getPositionAtUtf16(size_t utf16, SkPoint& position) const {
 
     if (paragraph->isVertical()) {
         const auto& metrics = paragraph->getLayoutMetrics();
-        for (const auto& column : metrics.columns) {
+        const bool verticalLr = paragraph->getWritingMode() == ::skia::textlayout::WritingMode::kVerticalLr;
+        for (const auto& column: metrics.columns) {
             if (utf16 < column.utf16Start || utf16 > column.utf16EndIncludingNewline) {
                 continue;
             }
             const auto& bounds = column.physicalBounds;
-            if (!std::isfinite(bounds.left()) || !std::isfinite(bounds.top()) ||
-                !std::isfinite(bounds.right())) {
+            if (!std::isfinite(bounds.left()) || !std::isfinite(bounds.top()) || !std::isfinite(bounds.right())) {
                 continue;
             }
-            const auto x = utf16 == column.utf16Start ? bounds.right() : bounds.left();
+            const auto startEdge = verticalLr ? bounds.left() : bounds.right();
+            const auto endEdge = verticalLr ? bounds.right() : bounds.left();
+            const auto x = utf16 == column.utf16Start ? startEdge : endEdge;
             position = SkPoint::Make(x, bounds.top());
             return true;
         }
@@ -102,9 +104,9 @@ bool Paragraph::getPositionAtUtf16(size_t utf16, SkPoint& position) const {
     }
 
     ::skia::textlayout::LineMetrics lineMetrics;
-    if (utf16 == 0 && paragraph->getLineMetricsAt(0, &lineMetrics) &&
-        std::isfinite(lineMetrics.fLeft) && std::isfinite(lineMetrics.fWidth) &&
-        std::isfinite(lineMetrics.fBaseline) && std::isfinite(lineMetrics.fAscent)) {
+    if (utf16 == 0 && paragraph->getLineMetricsAt(0, &lineMetrics) && std::isfinite(lineMetrics.fLeft) &&
+        std::isfinite(lineMetrics.fWidth) && std::isfinite(lineMetrics.fBaseline) &&
+        std::isfinite(lineMetrics.fAscent)) {
         position = SkPoint::Make(static_cast<SkScalar>(lineMetrics.fLeft),
                                  static_cast<SkScalar>(lineMetrics.fBaseline - lineMetrics.fAscent));
         return true;
@@ -149,12 +151,14 @@ uint64_t Paragraph::forEachInlineRectInRange(size_t startUtf16,
     }
 
     const auto boxes = paragraph->isVertical()
-            ? static_cast<::skia::textlayout::ParagraphImpl*>(paragraph.get())->getVerticalRectsForRange(
-                    static_cast<unsigned>(startUtf16), static_cast<unsigned>(endUtf16), true)
-            : paragraph->getRectsForRange(static_cast<unsigned>(startUtf16),
-                                          static_cast<unsigned>(endUtf16),
-                                          ::skia::textlayout::RectHeightStyle::kTight,
-                                          ::skia::textlayout::RectWidthStyle::kTight);
+                               ? static_cast<::skia::textlayout::ParagraphImpl*>(paragraph.get())
+                                         ->getVerticalRectsForRange(static_cast<unsigned>(startUtf16),
+                                                                    static_cast<unsigned>(endUtf16),
+                                                                    true)
+                               : paragraph->getRectsForRange(static_cast<unsigned>(startUtf16),
+                                                             static_cast<unsigned>(endUtf16),
+                                                             ::skia::textlayout::RectHeightStyle::kTight,
+                                                             ::skia::textlayout::RectWidthStyle::kTight);
     for (const auto& box: boxes) {
         if (box.rect.width() > 0 && box.rect.height() > 0) {
             callback(context, box.rect.left(), box.rect.top(), box.rect.right(), box.rect.bottom());
@@ -189,7 +193,11 @@ uint64_t Paragraph::forEachTextBoxInRange(size_t startUtf16,
                                                    static_cast<::skia::textlayout::RectWidthStyle>(widthStyle));
     for (const auto& box: boxes) {
         if (box.rect.width() > 0 && box.rect.height() > 0) {
-            callback(context, box.rect.left(), box.rect.top(), box.rect.right(), box.rect.bottom(),
+            callback(context,
+                     box.rect.left(),
+                     box.rect.top(),
+                     box.rect.right(),
+                     box.rect.bottom(),
                      static_cast<int32_t>(box.direction));
         }
     }
@@ -291,12 +299,11 @@ int32_t Paragraph::getLineNumberAtUtf16(size_t utf16) const {
     return paragraph->getLineNumberAtUTF16Offset(utf16);
 }
 
-uint64_t Paragraph::getRectsForPlaceholders(void* context,
-                                           MilestroSkiaTextlayoutParagraphRectCallback callback) const {
+uint64_t Paragraph::getRectsForPlaceholders(void* context, MilestroSkiaTextlayoutParagraphRectCallback callback) const {
     if (callback == nullptr || paragraph == nullptr) {
         return -1;
     }
-    for (const auto& box : paragraph->getRectsForPlaceholders()) {
+    for (const auto& box: paragraph->getRectsForPlaceholders()) {
         if (box.rect.width() > 0 && box.rect.height() > 0) {
             callback(context, box.rect.left(), box.rect.top(), box.rect.right(), box.rect.bottom());
         }
@@ -304,9 +311,10 @@ uint64_t Paragraph::getRectsForPlaceholders(void* context,
     return 0;
 }
 
-uint64_t
-Paragraph::splitGlyph(SkScalar x, SkScalar y,
-                      void *context, MilestroSkiaTextlayoutParagraphSplitGlyphCallback callback) {
+uint64_t Paragraph::splitGlyph(SkScalar x,
+                               SkScalar y,
+                               void* context,
+                               MilestroSkiaTextlayoutParagraphSplitGlyphCallback callback) {
     if (callback == nullptr) {
         return -1;
     }
@@ -318,7 +326,7 @@ Paragraph::splitGlyph(SkScalar x, SkScalar y,
     }
 
     SkPoint textRenderLeftTop = SkPoint::Make(x, y);
-    paragraph->extendedVisit([&](int lineNumber, const ::skia::textlayout::Paragraph::ExtendedVisitorInfo *info) {
+    paragraph->extendedVisit([&](int lineNumber, const ::skia::textlayout::Paragraph::ExtendedVisitorInfo* info) {
         if (info == nullptr) {
             return;
         }
@@ -333,19 +341,23 @@ Paragraph::splitGlyph(SkScalar x, SkScalar y,
             SkRect bound = info->bounds[i];
             bound = bound.makeOffset(glyphPosition);
 
-            callback(context, glyphId, &font,
-                     bound.left(), bound.top(),
-                     bound.right(), bound.bottom(),
-                     advance.width(), advance.height());
+            callback(context,
+                     glyphId,
+                     &font,
+                     bound.left(),
+                     bound.top(),
+                     bound.right(),
+                     bound.bottom(),
+                     advance.width(),
+                     advance.height());
         }
     });
 
     return 0;
 }
 
-int64_t Paragraph::toSDF(
-        int sdfWidth, int sdfHeight, SkScalar sdfScale,
-        SkScalar x, SkScalar y, uint8_t *distanceField) {
+int64_t
+Paragraph::toSDF(int sdfWidth, int sdfHeight, SkScalar sdfScale, SkScalar x, SkScalar y, uint8_t* distanceField) {
     auto fullPath = generateToSkPath(x, y);
     SkPaint paint;
 
@@ -353,20 +365,20 @@ int64_t Paragraph::toSDF(
     SkPath xformPath = fullPath.makeTransform(dfMatrix);
 
     Canvas canvas(sdfWidth, sdfHeight, nullptr, true);
-    SkCanvas *skCanvas = canvas.unwrap();
+    SkCanvas* skCanvas = canvas.unwrap();
     skCanvas->drawPath(xformPath, paint);
     SkPixmap pixmap;
     if (!skCanvas->peekPixels(&pixmap)) {
         return false;
     }
-//#ifdef MILESTRO_USE_CLI
-//    canvas.SaveToPng("toSDF.png");
-//#endif
+    //#ifdef MILESTRO_USE_CLI
+    //    canvas.SaveToPng("toSDF.png");
+    //#endif
 
     return SkGenerateDistanceFieldFromA8Image(distanceField, pixmap.addr8(), sdfWidth, sdfHeight, sdfWidth) ? 0 : -1;
 }
 
-Path *Paragraph::toPath(SkScalar x, SkScalar y) {
+Path* Paragraph::toPath(SkScalar x, SkScalar y) {
     auto fullPath = generateToSkPath(x, y);
     return new Path(std::move(fullPath));
 }
@@ -374,7 +386,7 @@ Path *Paragraph::toPath(SkScalar x, SkScalar y) {
 SkPath Paragraph::generateToSkPath(SkScalar x, SkScalar y) {
     SkPathBuilder fullPath;
     SkPoint textRenderLeftTop = SkPoint::Make(x, y);
-    paragraph->extendedVisit([&](int lineNumber, const ::skia::textlayout::Paragraph::ExtendedVisitorInfo *info) {
+    paragraph->extendedVisit([&](int lineNumber, const ::skia::textlayout::Paragraph::ExtendedVisitorInfo* info) {
         if (info == nullptr) {
             return;
         }

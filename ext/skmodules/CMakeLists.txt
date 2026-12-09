@@ -81,6 +81,7 @@ target_link_libraries(milestro_skunicode
 )
 
 set(MILESTRO_SKPARAGRAPH_SOURCES
+        modules/skparagraph/src/BudouXSegmenter.cpp
         modules/skparagraph/src/Decorations.cpp
         modules/skparagraph/src/FontArguments.cpp
         modules/skparagraph/src/FontCollection.cpp

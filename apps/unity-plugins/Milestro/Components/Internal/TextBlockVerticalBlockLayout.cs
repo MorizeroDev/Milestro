@@ -106,6 +106,11 @@ namespace Milestro.Components.Internal
 
         internal static bool UsesFiniteInlineExtent(TextBlockRenderTargetSettings settings)
         {
+            if (settings.VerticalHeightMode == TextHeightMode.Auto)
+            {
+                return false;
+            }
+
             return settings.ParagraphStyle.singleLine
                 ? settings.TextOverflow == TextOverflow.Ellipsis
                 : settings.WrapMode == TextBlockWrapMode.Wrap;
@@ -154,12 +159,26 @@ namespace Milestro.Components.Internal
                 throw new ArgumentOutOfRangeException(nameof(paragraphSpacing));
             }
 
-            double width = metrics.Count > 0 ? BlockMargin(blockMargins, 0).x : 0f;
+            if (metrics.Count == 0)
+            {
+                return new TextBlockVerticalBlockLayout(Vector2.zero, default, Array.Empty<Vector2>());
+            }
+
+            var writingMode = metrics[0].WritingMode;
+            if (writingMode != WritingMode.VerticalRl && writingMode != WritingMode.VerticalLr)
+            {
+                throw new InvalidOperationException("Invalid vertical block metrics.");
+            }
+
+            var isLeftToRight = writingMode == WritingMode.VerticalLr;
+            double width = isLeftToRight
+                ? BlockMargin(blockMargins, 0).y
+                : BlockMargin(blockMargins, 0).x;
             var height = 0f;
             for (var index = 0; index < metrics.Count; ++index)
             {
                 var current = metrics[index];
-                if (current.WritingMode != WritingMode.VerticalRl ||
+                if (current.WritingMode != writingMode ||
                     !FloatUtil.IsFinite(current.PhysicalSize.x) ||
                     !FloatUtil.IsFinite(current.PhysicalSize.y) ||
                     current.PhysicalSize.x < 0f || current.PhysicalSize.y < 0f)
@@ -176,9 +195,18 @@ namespace Milestro.Components.Internal
                 {
                     width += paragraphSpacing;
                 }
-                width += index + 1 < metrics.Count
-                    ? Math.Max(blockMargin.y, BlockMargin(blockMargins, index + 1).x)
-                    : blockMargin.y;
+                if (isLeftToRight)
+                {
+                    width += index + 1 < metrics.Count
+                        ? Math.Max(blockMargin.x, BlockMargin(blockMargins, index + 1).y)
+                        : blockMargin.x;
+                }
+                else
+                {
+                    width += index + 1 < metrics.Count
+                        ? Math.Max(blockMargin.y, BlockMargin(blockMargins, index + 1).x)
+                        : blockMargin.y;
+                }
                 var margin = margins?[index] ?? Vector2.zero;
                 if (margin.x < 0f || margin.y < 0f)
                 {
@@ -191,40 +219,69 @@ namespace Milestro.Components.Internal
             var offsets = new Vector2[metrics.Count];
             var bounds = default(Rect);
             var hasBounds = false;
-            double left = metrics.Count > 0 ? BlockMargin(blockMargins, metrics.Count - 1).y : 0f;
-            for (var index = metrics.Count - 1; index >= 0; --index)
+            if (isLeftToRight)
             {
-                var offset = new Vector2(Finite(left), margins?[index].x ?? 0f);
-                offsets[index] = offset;
-                var current = metrics[index].ContentBounds;
-                Finite(current.xMin);
-                Finite(current.xMax);
-                Finite(current.yMin);
-                Finite(current.yMax);
-                if (current.width > 0f && current.height > 0f)
+                double left = BlockMargin(blockMargins, 0).y;
+                for (var index = 0; index < metrics.Count; ++index)
                 {
-                    var translated = Rect.MinMaxRect(Finite((double)current.xMin + offset.x),
-                        Finite((double)current.yMin + offset.y), Finite((double)current.xMax + offset.x),
-                        Finite((double)current.yMax + offset.y));
-                    bounds = hasBounds
-                        ? Rect.MinMaxRect(Math.Min(bounds.xMin, translated.xMin),
-                            Math.Min(bounds.yMin, translated.yMin),
-                            Math.Max(bounds.xMax, translated.xMax),
-                            Math.Max(bounds.yMax, translated.yMax))
-                        : translated;
-                    Finite(bounds.width);
-                    Finite(bounds.height);
-                    hasBounds = true;
+                    var offset = new Vector2(Finite(left), margins?[index].x ?? 0f);
+                    offsets[index] = offset;
+                    AccumulateContentBounds(metrics[index].ContentBounds, offset, ref bounds, ref hasBounds);
+                    if (index + 1 < metrics.Count)
+                    {
+                        left += (double)metrics[index].PhysicalSize.x + paragraphSpacing +
+                                Math.Max(BlockMargin(blockMargins, index).x,
+                                    BlockMargin(blockMargins, index + 1).y);
+                    }
                 }
-                if (index > 0)
+            }
+            else
+            {
+                double left = BlockMargin(blockMargins, metrics.Count - 1).y;
+                for (var index = metrics.Count - 1; index >= 0; --index)
                 {
-                    left += (double)metrics[index].PhysicalSize.x + paragraphSpacing +
-                            Math.Max(BlockMargin(blockMargins, index).x,
-                                BlockMargin(blockMargins, index - 1).y);
+                    var offset = new Vector2(Finite(left), margins?[index].x ?? 0f);
+                    offsets[index] = offset;
+                    AccumulateContentBounds(metrics[index].ContentBounds, offset, ref bounds, ref hasBounds);
+                    if (index > 0)
+                    {
+                        left += (double)metrics[index].PhysicalSize.x + paragraphSpacing +
+                                Math.Max(BlockMargin(blockMargins, index).x,
+                                    BlockMargin(blockMargins, index - 1).y);
+                    }
                 }
             }
             return new TextBlockVerticalBlockLayout(new Vector2(physicalWidth, height), bounds,
                 offsets);
+        }
+
+        private static void AccumulateContentBounds(Rect current,
+            Vector2 offset,
+            ref Rect bounds,
+            ref bool hasBounds)
+        {
+            Finite(current.xMin);
+            Finite(current.xMax);
+            Finite(current.yMin);
+            Finite(current.yMax);
+            if (current.width <= 0f || current.height <= 0f)
+            {
+                return;
+            }
+
+            var translated = Rect.MinMaxRect(Finite((double)current.xMin + offset.x),
+                Finite((double)current.yMin + offset.y),
+                Finite((double)current.xMax + offset.x),
+                Finite((double)current.yMax + offset.y));
+            bounds = hasBounds
+                ? Rect.MinMaxRect(Math.Min(bounds.xMin, translated.xMin),
+                    Math.Min(bounds.yMin, translated.yMin),
+                    Math.Max(bounds.xMax, translated.xMax),
+                    Math.Max(bounds.yMax, translated.yMax))
+                : translated;
+            Finite(bounds.width);
+            Finite(bounds.height);
+            hasBounds = true;
         }
 
         private static float Finite(double value)

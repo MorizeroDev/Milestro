@@ -49,6 +49,9 @@ namespace Milestro.Skia
             public string Text;
             public Color32 Color;
             public float ContentScale;
+            public float RevealedGraphemes;
+            public float FadeGraphemes;
+            public float FadeOffsetY;
         }
 
         private readonly List<Command> commands = new List<Command>();
@@ -70,6 +73,7 @@ namespace Milestro.Skia
                 Resource = paragraph.NativePtr,
                 X = position.x,
                 Y = position.y,
+                RevealedGraphemes = -1f,
                 KeepAlive = paragraph
             });
         }
@@ -97,6 +101,38 @@ namespace Milestro.Skia
                 ClipWidth = clipRect.width,
                 ClipHeight = clipRect.height,
                 ContentScale = FloatUtil.IsFinite(contentScale) && contentScale > 0f ? contentScale : 1f,
+                RevealedGraphemes = -1f,
+                KeepAlive = paragraph
+            });
+        }
+
+        internal void DrawParagraphRevealed(Paragraph paragraph,
+            Vector2 position,
+            Rect clipRect,
+            float contentScale,
+            float revealedGraphemes,
+            float fadeGraphemes = 0f,
+            float fadeOffsetY = 0f)
+        {
+            if (paragraph == null)
+            {
+                return;
+            }
+
+            commands.Add(new Command
+            {
+                Kind = CommandKind.Paragraph,
+                Resource = paragraph.NativePtr,
+                X = position.x,
+                Y = position.y,
+                ClipX = clipRect.x,
+                ClipY = clipRect.y,
+                ClipWidth = clipRect.width,
+                ClipHeight = clipRect.height,
+                ContentScale = FloatUtil.IsFinite(contentScale) && contentScale > 0f ? contentScale : 1f,
+                RevealedGraphemes = FloatUtil.IsFinite(revealedGraphemes) ? revealedGraphemes : -1f,
+                FadeGraphemes = FloatUtil.IsFinite(fadeGraphemes) && fadeGraphemes > 0f ? fadeGraphemes : 0f,
+                FadeOffsetY = FloatUtil.IsFinite(fadeOffsetY) ? fadeOffsetY : 0f,
                 KeepAlive = paragraph
             });
         }

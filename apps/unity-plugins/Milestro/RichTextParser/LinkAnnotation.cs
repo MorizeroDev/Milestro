@@ -1,24 +1,26 @@
+#nullable enable
+
 namespace Milestro.RichTextParser
 {
-    internal readonly struct LinkAnnotation
+    public readonly struct LinkAnnotation
     {
-        internal LinkAnnotation(string href,
+        public LinkAnnotation(string href,
             string id,
             int startUtf16,
             int endUtf16,
             int occurrence)
         {
-            Href = href;
-            Id = id;
+            Href = href ?? string.Empty;
+            Id = id ?? string.Empty;
             StartUtf16 = startUtf16;
             EndUtf16 = endUtf16;
             Occurrence = occurrence;
         }
 
-        internal string Href { get; }
-        internal string Id { get; }
-        internal int StartUtf16 { get; }
-        internal int EndUtf16 { get; }
-        internal int Occurrence { get; }
+        public string Href { get; }
+        public string Id { get; }
+        public int StartUtf16 { get; }
+        public int EndUtf16 { get; }
+        public int Occurrence { get; }
     }
 }

@@ -27,6 +27,26 @@ namespace Milestro.RichTextParser
         /// </summary>
         public bool? RenderSoftHyphens { get; set; } = null;
 
+        public TextBoxTrim? TextBoxTrim { get; set; } = null;
+
+        public TextOverEdge? TextOverEdge { get; set; } = null;
+
+        public TextUnderEdge? TextUnderEdge { get; set; } = null;
+
+        public LeadingDistribution? LeadingDistribution { get; set; } = null;
+
+        public EllipsisPosition? EllipsisPosition { get; set; } = null;
+
+        public float? EllipsisMiddleRatio { get; set; } = null;
+
+        public WordBreak? WordBreak { get; set; } = null;
+
+        public LineBreakStrictness? LineBreakStrictness { get; set; } = null;
+
+        public TextWrapMode? TextWrapMode { get; set; } = null;
+
+        public HangingPunctuation? HangingPunctuation { get; set; } = null;
+
         internal float? TextIndentFontSize { get; set; }
 
         internal float TextIndentFontSizeScale { get; set; } = 1f;
@@ -52,5 +72,67 @@ namespace Milestro.RichTextParser
         /// Block left margin. In vertical-rl layout this is the margin after the block.
         /// </summary>
         public MarginValue MarginLeft { get; set; } = new MarginValue();
+
+        public ParagraphStyleState Clone()
+        {
+            var clone = new ParagraphStyleState();
+            clone.CopyFrom(this);
+            return clone;
+        }
+
+        internal void CopyFrom(ParagraphStyleState source, TextStyleState? textStyle = null)
+        {
+            TextAlign = source.TextAlign;
+            TextDirection = source.TextDirection;
+            TextIndent = source.TextIndent;
+            TextIndentEm = source.TextIndentEm;
+            TextIndentFontSize = textStyle != null ? textStyle.FontSize : source.TextIndentFontSize;
+            TextIndentFontSizeScale = textStyle != null ? (textStyle.FontSizeScale ?? 1f) : source.TextIndentFontSizeScale;
+            Width = source.Width;
+            TextAutospace = source.TextAutospace;
+            RenderSoftHyphens = source.RenderSoftHyphens;
+            TextBoxTrim = source.TextBoxTrim;
+            TextOverEdge = source.TextOverEdge;
+            TextUnderEdge = source.TextUnderEdge;
+            LeadingDistribution = source.LeadingDistribution;
+            EllipsisPosition = source.EllipsisPosition;
+            EllipsisMiddleRatio = source.EllipsisMiddleRatio;
+            WordBreak = source.WordBreak;
+            LineBreakStrictness = source.LineBreakStrictness;
+            TextWrapMode = source.TextWrapMode;
+            HangingPunctuation = source.HangingPunctuation;
+            MarginTop = source.MarginTop;
+            MarginRight = source.MarginRight;
+            MarginBottom = source.MarginBottom;
+            MarginLeft = source.MarginLeft;
+        }
+
+        internal void InheritDefaultsFrom(ParagraphStyleState root)
+        {
+            TextAlign ??= root.TextAlign;
+            TextDirection ??= root.TextDirection;
+            if (!TextIndent.HasValue && !TextIndentEm.HasValue &&
+                (root.TextIndent.HasValue || root.TextIndentEm.HasValue))
+            {
+                TextIndent = root.TextIndent;
+                TextIndentEm = root.TextIndentEm;
+                TextIndentFontSize = root.TextIndentFontSize;
+                TextIndentFontSizeScale = root.TextIndentFontSizeScale;
+            }
+
+            Width ??= root.Width;
+            TextAutospace ??= root.TextAutospace;
+            RenderSoftHyphens ??= root.RenderSoftHyphens;
+            TextBoxTrim ??= root.TextBoxTrim;
+            TextOverEdge ??= root.TextOverEdge;
+            TextUnderEdge ??= root.TextUnderEdge;
+            LeadingDistribution ??= root.LeadingDistribution;
+            EllipsisPosition ??= root.EllipsisPosition;
+            EllipsisMiddleRatio ??= root.EllipsisMiddleRatio;
+            WordBreak ??= root.WordBreak;
+            LineBreakStrictness ??= root.LineBreakStrictness;
+            TextWrapMode ??= root.TextWrapMode;
+            HangingPunctuation ??= root.HangingPunctuation;
+        }
     }
 }

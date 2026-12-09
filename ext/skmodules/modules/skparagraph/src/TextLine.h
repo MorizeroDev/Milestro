@@ -10,6 +10,7 @@
 #include "modules/skparagraph/include/DartTypes.h"
 #include "modules/skparagraph/include/Metrics.h"
 #include "modules/skparagraph/include/ParagraphPainter.h"
+#include "modules/skparagraph/include/ParagraphStyle.h"
 #include "modules/skparagraph/include/TextStyle.h"
 #include "modules/skparagraph/src/Run.h"
 #include "src/core/SkBitmaskEnum.h"
@@ -73,6 +74,20 @@ public:
     Run* ellipsis() const { return fEllipsis.get(); }
     Run* hyphen() const { return fHyphen.get(); }
     InternalLineMetrics sizes() const { return fSizes; }
+    InternalLineMetrics& sizesRef() { return fSizes; }
+    void setLineHeight(SkScalar height) { fAdvance.fY = height; }
+    void setHorizontalOffset(SkScalar x) { fOffset.fX = x; }
+    void setHangingWidths(SkScalar startWidth, SkScalar endWidth) {
+        fHangingStartWidth = startWidth;
+        fHangingEndWidth = endWidth;
+    }
+    SkScalar hangingStartWidth() const { return fHangingStartWidth; }
+    SkScalar hangingEndWidth() const { return fHangingEndWidth; }
+    bool hasMiddleEllipsis() const { return fHasMiddleEllipsis; }
+    TextRange prefixTextRange() const { return fPrefixTextRange; }
+    TextRange suffixTextRange() const { return fSuffixTextRange; }
+    bool isCodeUnitElided(TextIndex index) const;
+    bool containsRubyBaseRange(TextRange range) const;
     bool empty() const { return fTextExcludingSpaces.empty(); }
 
     SkScalar spacesWidth() const { return fWidthWithSpaces - width(); }
@@ -111,6 +126,12 @@ public:
 
     void format(TextAlign align, SkScalar maxWidth);
     void paint(ParagraphPainter* painter, SkScalar x, SkScalar y);
+    void paintRevealed(ParagraphPainter* painter,
+                       SkScalar x,
+                       SkScalar y,
+                       float revealedGraphemes,
+                       float fadeGraphemes,
+                       SkScalar fadeOffsetY);
     void visit(SkScalar x, SkScalar y);
     void ensureTextBlobCachePopulated();
 
@@ -173,6 +194,12 @@ private:
     void justify(SkScalar maxWidth);
 
     void buildTextBlob(TextRange textRange, const TextStyle& style, const ClipContext& context);
+    struct TextBlobRecord;
+    void fillTextBlobRecord(TextBlobRecord& record,
+                            const TextStyle& style,
+                            const ClipContext& context) const;
+    void rebuildVisualRunsForRange(ClusterRange range,
+                                   skia_private::STArray<1, size_t, true>& outRuns) const;
     void paintBackground(ParagraphPainter* painter,
                          SkScalar x,
                          SkScalar y,
@@ -217,6 +244,16 @@ private:
 
     LineMetricStyle fAscentStyle;
     LineMetricStyle fDescentStyle;
+    EllipsisPosition fEllipsisPosition = EllipsisPosition::kEnd;
+    bool fHasMiddleEllipsis = false;
+    ClusterRange fPrefixClusterRange = EMPTY_CLUSTERS;
+    ClusterRange fSuffixClusterRange = EMPTY_CLUSTERS;
+    TextRange fPrefixTextRange = EMPTY_TEXT;
+    TextRange fSuffixTextRange = EMPTY_TEXT;
+    skia_private::STArray<1, size_t, true> fPrefixRunsInVisualOrder;
+    skia_private::STArray<1, size_t, true> fSuffixRunsInVisualOrder;
+    SkScalar fHangingStartWidth = 0.0f;
+    SkScalar fHangingEndWidth = 0.0f;
 
     struct TextBlobRecord {
         void paint(ParagraphPainter* painter, SkScalar x, SkScalar y);

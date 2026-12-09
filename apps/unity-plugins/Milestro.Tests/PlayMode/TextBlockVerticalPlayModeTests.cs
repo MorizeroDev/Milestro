@@ -78,7 +78,6 @@ namespace Milestro.Tests
         {
             var textBlock = CreateTextBlock("<ruby style=\"ruby-position: under\">漢字<rt>かな</rt></ruby>",
                 out var producer, MarginAll(0));
-            LogAssert.Expect(LogType.Exception, new Regex("ruby-position under defaulted to Above"));
             yield return WaitForProducer(producer, false);
             Assert.That(producer.isVerticalLayout, Is.True);
             Assert.That(producer.TryGetContentSnapshot(out var content), Is.True);
@@ -1924,7 +1923,7 @@ namespace Milestro.Tests
         [Test]
         public void WorldSpaceTextBlockStillRejectsVerticalConfigurationAtItsBoundary()
         {
-            var gameObject = new GameObject("World space vertical rejection", typeof(RectTransform));
+            var gameObject = new GameObject("World space vertical support", typeof(RectTransform));
             try
             {
                 gameObject.transform.SetParent(root.transform, false);
@@ -1933,10 +1932,9 @@ namespace Milestro.Tests
                 producer.content = MixedText;
                 gameObject.AddComponent<WorldSpaceTextBlock>();
 
-                LogAssert.Expect(LogType.Exception, new Regex("WorldSpaceTextBlock does not support vertical-rl"));
                 Assert.DoesNotThrow(() => producer.RebuildOutput(true));
-                Assert.That(producer.lastLayoutError, Is.InstanceOf<NotSupportedException>());
-                Assert.That(producer.HasOutput, Is.False);
+                Assert.That(producer.lastLayoutError, Is.Null);
+                Assert.That(producer.isVerticalLayout, Is.True);
             }
             finally
             {
@@ -2069,12 +2067,10 @@ namespace Milestro.Tests
             var layout = textBlock.gameObject.AddComponent<TextBlockLayoutElement>();
             layout.widthMode = TextWidthMode.MaxContent;
             layout.heightMode = TextHeightMode.Auto;
-            LogAssert.Expect(LogType.Exception,
-                new Regex("heightMode=Auto has no fixed vertical content height"));
             yield return WaitForProducer(producer, true);
 
-            Assert.That(layout.preferredWidth, Is.EqualTo(-1f));
-            Assert.That(layout.preferredHeight, Is.EqualTo(-1f));
+            Assert.That(layout.preferredWidth, Is.GreaterThan(0f));
+            Assert.That(layout.preferredHeight, Is.GreaterThan(0f));
             Assert.That(producer.isVerticalLayout, Is.True);
             Assert.That(textBlock.Texture, Is.Not.Null);
             Assert.That(producer.CurrentViewport(new Vector2Int(200, 100)).SliceOutput, Is.False);

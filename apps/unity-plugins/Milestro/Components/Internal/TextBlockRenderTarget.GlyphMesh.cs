@@ -30,6 +30,14 @@ namespace Milestro.Components.Internal
 
         internal TextGlyphMeshOutput? GlyphMeshOutput => glyphMeshOutput;
 
+        private bool CanUseGlyphMesh(RenderSurfaceConfiguration configuration)
+        {
+            return allowGlyphMesh &&
+                   glyphMeshPresentationAllowed &&
+                   revealGraphemes < 0f &&
+                   configuration.EnableTextGlyphMesh;
+        }
+
         private bool GlyphMeshConfigurationChanged
         {
             get
@@ -40,7 +48,7 @@ namespace Milestro.Components.Internal
                 }
 
                 var configuration = MilestroConfiguration.Configuration.RenderSurface;
-                var requested = allowGlyphMesh && glyphMeshPresentationAllowed && configuration.EnableTextGlyphMesh;
+                var requested = CanUseGlyphMesh(configuration);
                 return requested != glyphMeshRequested || requested &&
                     (configuration.GlyphAtlasPageSize != glyphMeshRequestedPageSize ||
                      configuration.MaxGlyphAtlasPages != glyphMeshRequestedPageCount ||
@@ -71,13 +79,13 @@ namespace Milestro.Components.Internal
             bool needsDraw)
         {
             var configuration = MilestroConfiguration.Configuration.RenderSurface;
-            glyphMeshRequested = allowGlyphMesh && glyphMeshPresentationAllowed && configuration.EnableTextGlyphMesh;
+            glyphMeshRequested = CanUseGlyphMesh(configuration);
             glyphMeshRequestedPageSize = configuration.GlyphAtlasPageSize;
             glyphMeshRequestedPageCount = configuration.MaxGlyphAtlasPages;
             glyphMeshRequestedGlyphLimit = configuration.MaxTextGlyphMeshGlyphs;
             glyphMeshViewport = viewport;
             hasGlyphMeshViewport = true;
-            if (!glyphMeshRequested || placeholderAnnotations.Count > 0 || !EnsureGlyphLayouts())
+            if (!glyphMeshRequested || revealGraphemes >= 0f || placeholderAnnotations.Count > 0 || !EnsureGlyphLayouts())
             {
                 ClearGlyphMeshOutput();
                 return false;

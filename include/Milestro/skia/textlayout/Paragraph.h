@@ -16,7 +16,7 @@
 namespace milestro::skia::textlayout {
 
 class MILESTRO_API Paragraph {
-public :
+public:
     explicit Paragraph(std::unique_ptr<::skia::textlayout::Paragraph> paragraph) {
         this->paragraph = std::move(paragraph);
     }
@@ -73,8 +73,7 @@ public :
 
     bool getPositionAtUtf16(size_t utf16, SkPoint& position) const;
 
-    uint64_t getRectsForPlaceholders(void* context,
-                                    MilestroSkiaTextlayoutParagraphRectCallback callback) const;
+    uint64_t getRectsForPlaceholders(void* context, MilestroSkiaTextlayoutParagraphRectCallback callback) const;
 
     uint64_t forEachRectInRange(size_t startUtf16,
                                 size_t endUtf16,
@@ -133,23 +132,63 @@ public :
 
     int32_t getLineNumberAtUtf16(size_t utf16) const;
 
-    uint64_t splitGlyph(SkScalar x, SkScalar y, void* context,
-                                 MilestroSkiaTextlayoutParagraphSplitGlyphCallback callback = nullptr);
+    uint64_t splitGlyph(SkScalar x,
+                        SkScalar y,
+                        void* context,
+                        MilestroSkiaTextlayoutParagraphSplitGlyphCallback callback = nullptr);
 
-    int64_t toSDF(int sdfWidth, int sdfHeight, SkScalar sdfScale,
-                  SkScalar x, SkScalar y, uint8_t *distanceField);
+    int64_t toSDF(int sdfWidth, int sdfHeight, SkScalar sdfScale, SkScalar x, SkScalar y, uint8_t* distanceField);
 
     milestro::skia::Path* toPath(SkScalar x, SkScalar y);
 
-    void paint(milestro::skia::Canvas *canvas, SkScalar x, SkScalar y) {
+    void paint(milestro::skia::Canvas* canvas, SkScalar x, SkScalar y) {
         paint(canvas->unwrap(), x, y);
     }
 
-    void paint(SkCanvas *canvas, SkScalar x, SkScalar y) {
+    void paint(SkCanvas* canvas, SkScalar x, SkScalar y) {
         paragraph->paint(canvas, x, y);
     }
 
-    ::skia::textlayout::Paragraph *unwrap() {
+    void paintRevealed(milestro::skia::Canvas* canvas,
+                       SkScalar x,
+                       SkScalar y,
+                       float revealedGraphemes,
+                       float fadeGraphemes,
+                       SkScalar fadeOffsetY) {
+        paintRevealed(canvas->unwrap(), x, y, revealedGraphemes, fadeGraphemes, fadeOffsetY);
+    }
+
+    void paintRevealed(SkCanvas* canvas,
+                       SkScalar x,
+                       SkScalar y,
+                       float revealedGraphemes,
+                       float fadeGraphemes,
+                       SkScalar fadeOffsetY) {
+        paragraph->paintRevealed(canvas, x, y, revealedGraphemes, fadeGraphemes, fadeOffsetY);
+    }
+
+    void paintRevealed(::skia::textlayout::ParagraphPainter* painter,
+                       SkScalar x,
+                       SkScalar y,
+                       float revealedGraphemes,
+                       float fadeGraphemes,
+                       SkScalar fadeOffsetY) {
+        paragraph->paintRevealed(painter, x, y, revealedGraphemes, fadeGraphemes, fadeOffsetY);
+    }
+
+    size_t getGraphemeCount() const {
+        return paragraph->getGraphemeCount();
+    }
+
+    bool getGraphemeUtf16Range(size_t graphemeIndex, size_t& startUtf16, size_t& endUtf16) const {
+        return paragraph->getGraphemeUtf16Range(graphemeIndex, startUtf16, endUtf16);
+    }
+
+    size_t getGraphemeIndexAtUtf16(size_t utf16Offset) const {
+        return paragraph->getGraphemeIndexAtUtf16(utf16Offset);
+    }
+
+    ::skia::textlayout::Paragraph* unwrap() {
         return paragraph.get();
     }
 

@@ -62,7 +62,7 @@ namespace Milestro.Skia.TextLayout
             }
         }
 
-        public bool IsVertical => WritingMode == WritingMode.VerticalRl;
+        public bool IsVertical => WritingMode == WritingMode.VerticalRl || WritingMode == WritingMode.VerticalLr;
 
         public ParagraphLayoutMetrics LayoutMetrics
         {
@@ -72,7 +72,7 @@ namespace Milestro.Skia.TextLayout
                 if (!IsVertical)
                 {
                     throw new NotSupportedException(
-                        "Paragraph.LayoutMetrics is only supported for vertical-rl. " +
+                        "Paragraph.LayoutMetrics is only supported for vertical-rl and vertical-lr. " +
                         "Use Height, LongestLine, and the existing horizontal metrics.");
                 }
 
@@ -586,6 +586,79 @@ namespace Milestro.Skia.TextLayout
             ExitCodeUtil.ThrowIfFailed(
                 BindingC.SkiaTextlayoutParagraphPaint(NativePtr, canvas.NativePtr, position.x, position.y)
             );
+        }
+
+        public int GetGraphemeCount()
+        {
+            ThrowIfDisposed();
+            ExitCodeUtil.ThrowIfFailed(BindingC.SkiaTextlayoutParagraphGetGraphemeCount(NativePtr, out var count));
+            return checked((int)count);
+        }
+
+        public bool TryGetGraphemeUtf16Range(int graphemeIndex, out int startUtf16, out int endUtf16)
+        {
+            startUtf16 = 0;
+            endUtf16 = 0;
+            if (graphemeIndex < 0)
+            {
+                return false;
+            }
+
+            ThrowIfDisposed();
+            ExitCodeUtil.ThrowIfFailed(BindingC.SkiaTextlayoutParagraphGetGraphemeUtf16Range(NativePtr,
+                (ulong)graphemeIndex,
+                out var s,
+                out var e,
+                out var found));
+            if (found == 0)
+            {
+                return false;
+            }
+
+            startUtf16 = checked((int)s);
+            endUtf16 = checked((int)e);
+            return true;
+        }
+
+        public int GetGraphemeIndexAtUtf16(int utf16Offset)
+        {
+            ThrowIfDisposed();
+            var clampedOffset = utf16Offset < 0 ? 0 : utf16Offset;
+            ExitCodeUtil.ThrowIfFailed(BindingC.SkiaTextlayoutParagraphGetGraphemeIndexAtUtf16(NativePtr,
+                (ulong)clampedOffset,
+                out var idx));
+            return checked((int)idx);
+        }
+
+        public void PaintRevealed(Canvas canvas,
+            float x,
+            float y,
+            float revealedGraphemes,
+            float fadeGraphemes = 0f,
+            float fadeOffsetY = 0f)
+        {
+            if (canvas == null)
+            {
+                throw new ArgumentNullException(nameof(canvas));
+            }
+
+            ThrowIfDisposed();
+            ExitCodeUtil.ThrowIfFailed(BindingC.SkiaTextlayoutParagraphPaintRevealed(NativePtr,
+                canvas.NativePtr,
+                x,
+                y,
+                revealedGraphemes,
+                fadeGraphemes,
+                fadeOffsetY));
+        }
+
+        public void PaintRevealed(Canvas canvas,
+            Vector2 position,
+            float revealedGraphemes,
+            float fadeGraphemes = 0f,
+            float fadeOffsetY = 0f)
+        {
+            PaintRevealed(canvas, position.x, position.y, revealedGraphemes, fadeGraphemes, fadeOffsetY);
         }
 
         internal GlyphLayoutSnapshot? CreateGlyphLayoutSnapshot()
