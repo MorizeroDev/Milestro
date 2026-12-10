@@ -1,0 +1,56 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 6515df58a0a663049b6735dced6948db, type: 3}
+  m_Name: text-stroke-shadow
+  m_EditorClassIdentifier: Milestro.Demo::Milestro.Demo.Showcase.Data.StyleDocEntryAsset
+  pageId: text-stroke-shadow
+  groupId: effects
+  navTitle: Text Stroke & Shadow
+  eyebrow: 
+  title: Text Outlines, Drop Shadows & Glow
+  summary: Style outlines with -webkit-text-stroke / --milestro-text-stroke and multi-layer
+    text-shadow effects.
+  searchKeywords: stroke outline -webkit-text-stroke --milestro-text-stroke text-shadow
+    glow shadow
+  writingMode: 0
+  defaultFontSize: 26
+  defaultContainerHeight: 360
+  presets:
+  - label: Text Stroke
+    xml: '<p><span style="-webkit-text-stroke: 2px #ef4444">Red outline (-webkit-text-stroke)</span></p>
+
+      <p><span
+      style="--milestro-text-stroke: 3px #0284c7">Blue outline (--milestro-text-stroke)</span></p>
+
+      <p><span
+      style="-webkit-text-stroke: 2px #f59e0b">Parent outline / <span style="-webkit-text-stroke:
+      none">none clears outline</span> / parent again</span></p>'
+    note: 'Use -webkit-text-stroke: none on a child span to clear an inherited stroke.'
+  - label: Shadows & Glow
+    xml: '<p><span style="text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.85)">Drop shadow
+      (rgba)</span></p>
+
+      <p><span style="text-shadow: 0px 0px 8px #38bdf8">Cyan
+      glow (zero offset)</span></p>
+
+      <p><span style="text-shadow: 0px 0px 8px
+      #a855f7, 2px 2px 0px #0f172a">Layered glow + hard shadow</span></p>'
+    note: Multiple shadows can be comma-separated; zero offset produces a soft neon
+      glow.
+  - label: Stroke + Glow Combo
+    xml: '<p><font size="34" weight="700"><span style="-webkit-text-stroke: 2px #0f172a;
+      text-shadow: 0px 0px 10px #fbbf24">Outline + Golden Glow</span></font></p>
+
+      <p><span
+      style="text-shadow: 2px 2px 4px #000">Parent shadow / <span style="text-shadow:
+      none">none clears shadow</span></span></p>'
+    note: Outlines and shadows compose cleanly for game HUD titles and subtitles.

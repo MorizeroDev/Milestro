@@ -1,0 +1,42 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 6515df58a0a663049b6735dced6948db, type: 3}
+  m_Name: text-background
+  m_EditorClassIdentifier: Milestro.Demo::Milestro.Demo.Showcase.Data.StyleDocEntryAsset
+  pageId: text-background
+  groupId: effects
+  navTitle: Text Backgrounds
+  eyebrow: 
+  title: Text Backgrounds & Highlight Spans
+  summary: Highlight inline spans with semantic <mark> tags, translucent background-color
+    CSS, and nested transparency overrides.
+  searchKeywords: mark background-color highlight translucent transparent
+  writingMode: 0
+  defaultFontSize: 24
+  defaultContainerHeight: 360
+  presets:
+  - label: Mark & Custom Colors
+    xml: '<p><mark><font color="#172554">Default &lt;mark&gt; highlight</font></mark></p>
+
+      <p><mark
+      style="background-color: #3366ff80">Translucent blue mark</mark> / <span style="background-color:
+      #14532d">Forest green span</span></p>'
+    note: <mark> provides a default highlight fill that can be customized via background-color.
+  - label: Nested Transparency
+    xml: '<p><span style="background-color: #7c2d12">Inherited background / <span
+      style="background-color: transparent">transparent child clears fill</span>
+      / inherited again</span></p>
+
+      <p><span style="background-color: #1e3a5f">Outer
+      blue <span style="background-color: #be123c">inner crimson</span> outer blue</span></p>'
+    note: 'Set background-color: transparent on a nested span to punch out the parent
+      fill.'

@@ -1,0 +1,44 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 6515df58a0a663049b6735dced6948db, type: 3}
+  m_Name: text-transform
+  m_EditorClassIdentifier: Milestro.Demo::Milestro.Demo.Showcase.Data.StyleDocEntryAsset
+  pageId: text-transform
+  groupId: typography
+  navTitle: Text Transform
+  eyebrow: 
+  title: Case Transformation & Locale Rules
+  summary: "Transform text case with lowercase, uppercase, smallcaps, and locale-sensitive
+    ICU casing rules such as Turkish dotted \u0130."
+  searchKeywords: text-transform lowercase uppercase smallcaps turkish lang casing
+  writingMode: 0
+  defaultFontSize: 24
+  defaultContainerHeight: 360
+  presets:
+  - label: Case Modes
+    xml: "<p><span lang=\"en\" style=\"text-transform: lowercase\">LOWERCASE AbCd</span></p>\n<p><span
+      lang=\"de\" style=\"text-transform: uppercase\">uppercase Stra\xDFe (German
+      \xDF \u2192 SS)</span></p>\n<p><span style=\"text-transform: smallcaps\">Small
+      Caps AbCd Typography</span></p>"
+    note: smallcaps scales original lowercase characters to 80% uppercase independently
+      of font smcp.
+  - label: Turkish Locale (lang="tr")
+    xml: '<p><span lang="en" style="text-transform: uppercase">en: istanbul / izmir</span></p>
+
+      <p><span
+      lang="tr" style="text-transform: uppercase">tr: istanbul / izmir</span></p>
+
+      <p><span
+      lang="tr" style="text-transform: uppercase">istanbul / <span style="text-transform:
+      none">Original AbCd</span> / istanbul</span></p>'
+    note: "ICU locale rules preserve the dot on uppercase Turkish \u0130 when lang=\"tr\"
+      is active."

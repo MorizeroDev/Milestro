@@ -1,0 +1,54 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 6515df58a0a663049b6735dced6948db, type: 3}
+  m_Name: phrase-breaking-wrap
+  m_EditorClassIdentifier: Milestro.Demo::Milestro.Demo.Showcase.Data.StyleDocEntryAsset
+  pageId: phrase-breaking-wrap
+  groupId: paragraph
+  navTitle: Phrase & Balanced Wrap
+  eyebrow: 
+  title: Phrase Breaking, Balanced Wrapping & Hanging Punctuation
+  summary: 'Keep Japanese and Simplified Chinese words intact with word-break: auto-phrase,
+    enforce strict kinsoku with line-break: strict, equalize headings with text-wrap:
+    balance, optimize rag with text-wrap: pretty, and align edges with hanging-punctuation.'
+  searchKeywords: budoux word-break auto-phrase line-break strict kinsoku text-wrap
+    text-wrap-style balance pretty knuth-plass hanging-punctuation first allow-end
+    last
+  writingMode: 0
+  defaultFontSize: 22
+  defaultContainerHeight: 360
+  presets:
+  - label: BudouX & Strict Kinsoku
+    xml: "<p style=\"word-break: auto-phrase\"><span lang=\"ja\">word-break: auto-phrase
+      (ja) \u2014 \u4ECA\u65E5\u306F\u5929\u6C17\u304C\u3044\u3044\u306E\u3067\u9759\u304B\u306A\u516C\u5712\u3078\u6563\u6B69\u306B\u884C\u304D\u307E\u3057\u3087\u3046\u3002\u6587\u7BC0\u306E\u9014\u4E2D\u3067\u4E0D\u81EA\u7136\u306B\u6539\u884C\u3055\u308C\u306B\u304F\u304F\u306A\u308A\u307E\u3059\u3002</span></p>\n<p
+      style=\"word-break: auto-phrase\"><span lang=\"zh-Hans\">word-break: auto-phrase
+      (zh-Hans) \u2014 \u667A\u80FD\u8BED\u4E49\u65AD\u884C\u53EF\u4EE5\u5728\u7F29\u653E\u7A97\u53E3\u5BBD\u5EA6\u65F6\u5C3D\u91CF\u4FDD\u6301\u4E2D\u6587\u8BCD\u7EC4\u5B8C\u6574\uFF0C\u907F\u514D\u628A\u5E38\u89C1\u53CC\u5B57\u8BCD\u62C6\u5230\u4E24\u884C\u3002</span></p>\n<p
+      style=\"line-break: strict\"><span lang=\"ja\">line-break: strict \u2014 \u5C0F\u66F8\u304D\u4EEE\u540D\uFF08\u3063\u30FB\u3083\u30FB\u3085\u30FB\u3087\uFF09\u3084\u9577\u97F3\u7B26\uFF08\u30FC\uFF09\u306E\u884C\u982D\u7981\u5247\u3092\u53B3\u5BC6\u306B\u9069\u7528\u3057\u307E\u3059\u3002</span></p>"
+    note: Drag Font Size in the Inspector to reflow lines and observe BudouX phrase
+      boundaries and strict Japanese kinsoku rules.
+  - label: Balance & Pretty Wrap
+    xml: "<p align=\"Center\" style=\"text-wrap: balance\"><font color=\"#7dd3fc\"
+      size=\"34\" weight=\"700\">Balanced Multi-Line Display Heading Keeps Wrapped
+      Line Widths Visually Uniform</font></p>\n<p style=\"text-wrap: pretty\">text-wrap:
+      pretty \u2014 Knuth-Plass paragraph optimization evaluates line-break candidates
+      across the whole paragraph to reduce raggedness and avoid leaving a single
+      short word on the final line.</p>"
+    note: 'text-wrap: balance equalizes line widths for display titles; text-wrap:
+      pretty runs multi-line Knuth-Plass optimization for body copy.'
+  - label: Hanging Punctuation
+    xml: "<p style=\"hanging-punctuation: first allow-end; margin-left: 28px\"><span
+      lang=\"ja\">\u300C\u3076\u3089\u4E0B\u3052\u7D44\u7248\uFF08hanging-punctuation:
+      first allow-end\uFF09\u3067\u306F\u3001\u884C\u982D\u306E\u958B\u304D\u62EC\u5F27\u3084\u884C\u672B\u306E\u53E5\u8AAD\u70B9\u3092\u63C3\u3048\u3066\u672C\u6587\u306E\u8996\u899A\u7684\u306A\u7AEF\u3092\u7F8E\u3057\u304F\u6574\u3048\u307E\u3059\u3002\u300D</span></p>\n<p
+      style=\"hanging-punctuation: none; margin-left: 28px\"><span lang=\"ja\">\u300C\u6BD4\u8F03\uFF08hanging-punctuation:
+      none\uFF09\uFF1A\u958B\u304D\u62EC\u5F27\u3068\u53E5\u8AAD\u70B9\u304C\u901A\u5E38\u306E\u6BB5\u843D\u30DC\u30C3\u30AF\u30B9\u5185\u306B\u53CE\u307E\u308B\u65E2\u5B9A\u306E\u914D\u7F6E\u3067\u3059\u3002\u300D</span></p>"
+    note: hanging-punctuation supports none, first, allow-end, and last tokens on
+      paragraph blocks.

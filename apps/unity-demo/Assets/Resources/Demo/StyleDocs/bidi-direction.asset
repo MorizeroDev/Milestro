@@ -1,0 +1,48 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 6515df58a0a663049b6735dced6948db, type: 3}
+  m_Name: bidi-direction
+  m_EditorClassIdentifier: Milestro.Demo::Milestro.Demo.Showcase.Data.StyleDocEntryAsset
+  pageId: bidi-direction
+  groupId: paragraph
+  navTitle: BiDi & Direction
+  eyebrow: 
+  title: Bidirectional Text Layout
+  summary: Mix Left-to-Right and Right-to-Left scripts such as Arabic, Hebrew, and
+    English using ICU BiDi ordering.
+  searchKeywords: bidi rtl ltr direction arabic hebrew multilingual
+  writingMode: 0
+  defaultFontSize: 24
+  defaultContainerHeight: 360
+  presets:
+  - label: LTR with Embedded RTL
+    xml: "<p dir=\"Ltr\" align=\"Start\">Ltr + Start: English 123 \xB7 <span lang=\"ar\">\u0645\u0631\u062D\u0628\u0627
+      \u0628\u0627\u0644\u0639\u0627\u0644\u0645</span> \xB7 English resumes naturally.</p>\n<p
+      dir=\"Ltr\" align=\"Start\">Order #2026: <span lang=\"he\">\u05E9\u05DC\u05D5\u05DD
+      \u05E2\u05D5\u05DC\u05DD</span> (Hebrew) and <span lang=\"ar\">\u0627\u0644\u0639\u0631\u0628\u064A\u0629</span>
+      (Arabic).</p>"
+    note: ICU BiDi resolves embedded RTL runs cleanly inside an LTR base paragraph.
+  - label: RTL Paragraphs
+    xml: "<p dir=\"Rtl\" align=\"Start\"><span lang=\"ar\">\u0645\u0646 \u0627\u0644\u064A\u0645\u064A\u0646
+      \u0625\u0644\u0649 \u0627\u0644\u064A\u0633\u0627\u0631: \u0645\u0631\u062D\u0628\u0627\u064B
+      \u0628\u0627\u0644\u0639\u0627\u0644\u0645 \u0661\u0662\u0663</span> / Rtl
+      + Start</p>\n<p dir=\"Rtl\" align=\"End\"><span lang=\"ar\">\u0645\u062D\u0627\u0630\u0627\u0629
+      \u0646\u0647\u0627\u064A\u0629 \u0627\u0644\u0641\u0642\u0631\u0629: \u0645\u0631\u062D\u0628\u0627\u064B
+      \u0628\u0627\u0644\u0639\u0627\u0644\u0645</span> / Rtl + End</p>"
+    note: In dir="Rtl", align="Start" anchors to the right edge and align="End" anchors
+      to the left.
+  - label: Mixed Script RTL
+    xml: "<p dir=\"Rtl\" align=\"Right\"><span lang=\"he\">\u05E9\u05DC\u05D5\u05DD
+      \u05E2\u05D5\u05DC\u05DD</span> / <span lang=\"ar\">\u0627\u0644\u0639\u0631\u0628\u064A\u0629</span>
+      / English 2026 / Mixed scripts in one paragraph.</p>"
+    note: Numerals and Latin words preserve internal LTR reading order within RTL
+      paragraphs.

@@ -1,0 +1,49 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 6515df58a0a663049b6735dced6948db, type: 3}
+  m_Name: font-width-slant
+  m_EditorClassIdentifier: Milestro.Demo::Milestro.Demo.Showcase.Data.StyleDocEntryAsset
+  pageId: font-width-slant
+  groupId: typography
+  navTitle: Font Width & Slant
+  eyebrow: 
+  title: Font Width & Slant Styles
+  summary: Adjust condensed/expanded font widths and upright, italic, or oblique
+    slant styles on spans.
+  searchKeywords: width condensed expanded slant upright italic oblique stretch
+  writingMode: 0
+  defaultFontSize: 24
+  defaultContainerHeight: 360
+  presets:
+  - label: Width Spectrum
+    xml: '<p><span width="UltraCondensed">UltraCondensed</span> / <span width="ExtraCondensed">ExtraCondensed</span>
+      / <span width="Condensed">Condensed</span> / <span width="SemiCondensed">SemiCondensed</span></p>
+
+      <p><span
+      width="Normal">Normal</span> / <span width="SemiExpanded">SemiExpanded</span>
+      / <span width="Expanded">Expanded</span> / <span width="UltraExpanded">UltraExpanded</span></p>'
+    note: Width selects matching font stretch styles when available in the font family.
+  - label: Slant Modes
+    xml: '<p><span slant="Upright">Upright</span> / <span slant="Italic">Italic</span>
+      / <span slant="Oblique">Oblique</span></p>
+
+      <p><i>Italic parent, <span
+      slant="Upright">upright child resets slant</span>, italic resumes automatically.</i></p>'
+    note: Use slant="Upright" to cancel italic inheritance inside emphasized blocks.
+  - label: Combined Font Matching
+    xml: '<p><span face="sans-serif" weight="700" width="Condensed" slant="Italic">sans-serif
+      + 700 + Condensed + Italic</span></p>
+
+      <p><span face="serif" weight="600"
+      width="Expanded" slant="Oblique">serif + 600 + Expanded + Oblique</span></p>'
+    note: Family, weight, width, and slant combine into a single Skia font style
+      query.

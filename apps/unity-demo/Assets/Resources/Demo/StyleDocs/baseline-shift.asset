@@ -1,0 +1,47 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 6515df58a0a663049b6735dced6948db, type: 3}
+  m_Name: baseline-shift
+  m_EditorClassIdentifier: Milestro.Demo::Milestro.Demo.Showcase.Data.StyleDocEntryAsset
+  pageId: baseline-shift
+  groupId: typography
+  navTitle: Baseline Shift
+  eyebrow: 
+  title: Baseline Shift
+  summary: Raise or lower inline runs in pixels or em units, or compose nested superscripts
+    and subscripts.
+  searchKeywords: baseline voffset voffset-em superscript subscript raise lower
+  writingMode: 0
+  defaultFontSize: 24
+  defaultContainerHeight: 360
+  presets:
+  - label: Pixel Offset (voffset)
+    xml: <p>Baseline / <span voffset="10">voffset = +10 (raised)</span> / Baseline
+      / <span voffset="-8">voffset = -8 (lowered)</span> / Baseline</p>
+    note: Positive voffset shifts text upward; negative values shift downward in
+      text units.
+  - label: Em Offset (voffset-em)
+    xml: '<p>Baseline / <span voffset-em="0.5">voffset-em = +0.5</span> / Baseline
+      / <span voffset-em="-0.25">voffset-em = -0.25</span></p>
+
+      <p>Manual superscript:
+      x<span fscale="0.5" voffset-em="0.5">2</span> / Manual subscript: H<span fscale="0.5"
+      voffset-em="-0.25">2</span>O</p>'
+    note: voffset-em scales proportionally with the font size before fscale is applied.
+  - label: Precedence & Nesting
+    xml: '<p>Absolute precedence: <span voffset="0" voffset-em="0.5">voffset="0"
+      overrides voffset-em="0.5"</span></p>
+
+      <p>Automatic nested scripts: x<sup>2<sup>3</sup></sup>
+      + a<sub>i<sub>j</sub></sub> = CO<sub>2</sub></p>'
+    note: When both attributes appear on the same span, voffset takes precedence
+      over voffset-em.

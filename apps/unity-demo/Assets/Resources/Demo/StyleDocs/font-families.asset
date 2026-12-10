@@ -1,0 +1,48 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 6515df58a0a663049b6735dced6948db, type: 3}
+  m_Name: font-families
+  m_EditorClassIdentifier: Milestro.Demo::Milestro.Demo.Showcase.Data.StyleDocEntryAsset
+  pageId: font-families
+  groupId: typography
+  navTitle: Font Families & Fallback
+  eyebrow: 
+  title: Font Families & Multilingual Fallback
+  summary: Select generic CSS families, quoted literal font names, and ordered multilingual
+    fallback chains across Latin, CJK, and Emoji.
+  searchKeywords: font face family system-ui sans-serif serif monospace fallback
+    cjk emoji
+  writingMode: 0
+  defaultFontSize: 24
+  defaultContainerHeight: 360
+  presets:
+  - label: Generic Families
+    xml: "<p><font face=\"system-ui\">system-ui \xB7 Default UI face</font></p>\n<p><font
+      face=\"sans-serif\">sans-serif \xB7 Clean geometric strokes</font></p>\n<p><font
+      face=\"serif\">serif \xB7 Editorial contrast</font></p>\n<p><font face=\"monospace\">monospace
+      \xB7 0123456789 == != =&gt;</font></p>"
+    note: Bare generic keywords resolve through configured platform font lists.
+  - label: Quoted Literal + Fallback
+    xml: "<p><font face=\"&quot;Google Sans&quot;, system-ui\">Quoted literal + fallback:
+      Google Sans</font></p>\n<p><span face=\"&quot;Source Han Sans VF&quot;, sans-serif\">Span
+      face: \u601D\u6E90\u9ED1\u4F53\u4E0E\u62C9\u4E01\u5B57\u7B26\u81EA\u7136\u56DE\u9000</span></p>"
+    note: Double-quoted names match literal family names; missing glyphs fall back
+      in order.
+  - label: Multilingual & Emoji Chain
+    xml: "<p><font face=\"&quot;Google Sans&quot;, &quot;Source Han Sans VF&quot;,
+      &quot;Noto Color Emoji&quot;, system-ui\">Ordered fallback: Hello \xB7 \u4F60\u597D
+      \xB7 \u65E5\u672C\u8A9E \xB7 \uD55C\uAD6D\uC5B4 \xB7 \U0001F600 \U0001F389
+      \U0001F308</font></p>\n<p><span lang=\"zh-Hans\">zh-Hans: \u9AA8\u76F4\u4EE4</span>
+      / <span lang=\"zh-Hant\">zh-Hant: \u9AA8\u76F4\u4EE4</span> / <span lang=\"ja\">ja:
+      \u9AA8\u76F4\u4EE4</span></p>"
+    note: Combining ordered face fallback with lang selects region-appropriate CJK
+      glyph variants.

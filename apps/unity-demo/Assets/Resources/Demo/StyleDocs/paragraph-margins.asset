@@ -1,0 +1,50 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 6515df58a0a663049b6735dced6948db, type: 3}
+  m_Name: paragraph-margins
+  m_EditorClassIdentifier: Milestro.Demo::Milestro.Demo.Showcase.Data.StyleDocEntryAsset
+  pageId: paragraph-margins
+  groupId: paragraph
+  navTitle: Paragraph Margins
+  eyebrow: 
+  title: Paragraph Margins & Margin Collapsing
+  summary: Apply four-sided CSS margins in px, em, and %, and inspect vertical margin
+    collapsing between adjacent paragraphs.
+  searchKeywords: margin margin-top margin-bottom margin-left margin-right collapse
+    em percent
+  writingMode: 0
+  defaultFontSize: 22
+  defaultContainerHeight: 360
+  presets:
+  - label: Four-Sided Shorthand
+    xml: "<p style=\"margin: 12px 48px 16px 64px\">margin: 12px 48px 16px 64px \u2014
+      top 12, right 48, bottom 16, left 64. Horizontal insets apply to every wrapped
+      line.</p>\n<p style=\"margin: 12px 2em\">margin: 12px 2em \u2014 top/bottom
+      12px and left/right 2em.</p>"
+    note: CSS 1-, 2-, 3-, and 4-value margin shorthands work just like the web.
+  - label: Margin Collapse
+    xml: '<p style="margin-top: 0; margin-bottom: 16px">Paragraph A: margin-bottom
+      = 16px.</p>
+
+      <p style="margin-top: 32px; margin-bottom: 16px">Paragraph
+      B: margin-top = 32px. Adjacent vertical margins collapse to max(16, 32) = 32px.</p>'
+    note: Vertical margins between sibling horizontal paragraphs collapse; component
+      paragraphSpacing adds separately.
+  - label: Percentage & Overrides
+    xml: '<p style="margin: 10px; margin-left: 10%; margin-right: 10%">Later longhands
+      override shorthand: each horizontal inset is 10% of the container width.</p>
+
+      <p
+      style="margin-top: 1em; margin-bottom: 0.5em">Font-relative margins: margin-top:
+      1em; margin-bottom: 0.5em.</p>'
+    note: Horizontal percentage margins resolve against container width; vertical
+      percentages resolve against container height.

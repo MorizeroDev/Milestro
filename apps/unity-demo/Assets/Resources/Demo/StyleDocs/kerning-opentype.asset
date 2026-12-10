@@ -1,0 +1,53 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 6515df58a0a663049b6735dced6948db, type: 3}
+  m_Name: kerning-opentype
+  m_EditorClassIdentifier: Milestro.Demo::Milestro.Demo.Showcase.Data.StyleDocEntryAsset
+  pageId: kerning-opentype
+  groupId: paragraph
+  navTitle: Kerning & OpenType
+  eyebrow: 
+  title: Pair Kerning & OpenType Feature Tags
+  summary: Toggle font-kerning and OpenType feature tags including ligatures (liga),
+    tabular numerals (tnum), small caps (smcp), fractions (frac), and CJK punctuation
+    compression (chws).
+  searchKeywords: kerning font-kerning opentype font-feature-settings liga tnum pnum
+    smcp frac chws
+  writingMode: 0
+  defaultFontSize: 24
+  defaultContainerHeight: 360
+  presets:
+  - label: Font Kerning
+    xml: "<p><span style=\"font-kerning: normal\">normal: AVATAR \xB7 To Wa Yo</span></p>\n<p><span
+      style=\"font-kerning: none\">none: AVATAR \xB7 To Wa Yo</span></p>\n<p><span
+      style=\"font-kerning: none\">Parent none: AVATAR / <span style=\"font-kerning:
+      normal\">child normal: AVATAR</span> / parent none again: AVATAR</span></p>"
+    note: font-kerning controls pair kerning independently of other OpenType features.
+  - label: Ligatures & Numerals
+    xml: '<p><span style="font-feature-settings: ''liga'' on">liga on: office affine
+      ffi fl</span> / <span style="font-feature-settings: ''liga'' off">liga off:
+      office affine ffi fl</span></p>
+
+      <p><span style="font-feature-settings:
+      ''tnum'' 1, ''pnum'' 0">Tabular (tnum): 1111 2222 8888</span> / <span style="font-feature-settings:
+      ''pnum'' 1, ''tnum'' 0">Proportional (pnum): 1111 2222 8888</span></p>
+
+      <p><span
+      style="font-feature-settings: ''smcp'' 1">Small caps (smcp): Typography</span>
+      / <span style="font-feature-settings: ''frac'' 1">Fractions (frac): 1/2 3/4
+      5/8</span></p>'
+    note: Feature visibility depends on the glyph tables present in the active font.
+  - label: CJK Compression (chws)
+    xml: "<p><span style=\"font-feature-settings: 'chws' 1\">chws 1 (on): \u300C\u4F60\u597D\u300D\uFF0C\u4E16\u754C\u3002\uFF08\u6D4B\u8BD5\uFF09</span></p>\n<p><span
+      style=\"font-feature-settings: 'chws' 0\">chws 0 (off): \u300C\u4F60\u597D\u300D\uFF0C\u4E16\u754C\u3002\uFF08\u6D4B\u8BD5\uFF09</span></p>"
+    note: Contextual half-width spacing (chws) compresses consecutive full-width
+      CJK punctuation.

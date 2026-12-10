@@ -1,0 +1,63 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 6515df58a0a663049b6735dced6948db, type: 3}
+  m_Name: ellipsis-truncation
+  m_EditorClassIdentifier: Milestro.Demo::Milestro.Demo.Showcase.Data.StyleDocEntryAsset
+  pageId: ellipsis-truncation
+  groupId: paragraph
+  navTitle: Overflow & Ellipsis
+  eyebrow: 
+  title: Line Clamping & Ellipsis Placement
+  summary: Truncate single-line or multi-line paragraphs using TextOverflow.Ellipsis,
+    per-block CSS width constraints, and end, start, or ratio-controlled middle ellipsis
+    placement.
+  searchKeywords: ellipsis truncation overflow maxlines singleline width --milestro-ellipsis-position
+    start middle end --milestro-ellipsis-middle-ratio clamp
+  writingMode: 0
+  defaultFontSize: 22
+  defaultContainerHeight: 360
+  presets:
+  - label: End, Start & Middle
+    xml: '<p style="width: 440px; --milestro-ellipsis-position: end"><font color="#7dd3fc">end:</font>
+      Assets/Plugins/Milestro/RichTextParser/Css/TextEffectCssParser.cs</p>
+
+      <p
+      style="width: 440px; --milestro-ellipsis-position: start"><font color="#fbbf24">start:</font>
+      Assets/Plugins/Milestro/RichTextParser/Css/TextEffectCssParser.cs</p>
+
+      <p
+      style="width: 440px; --milestro-ellipsis-position: middle"><font color="#34d399">middle:</font>
+      Assets/Plugins/Milestro/RichTextParser/Css/TextEffectCssParser.cs</p>'
+    note: With TextOverflow.Ellipsis and Max Lines = 1, --milestro-ellipsis-position
+      selects end, start, or middle truncation per paragraph.
+  - label: Middle Split Ratio
+    xml: '<p style="width: 440px; --milestro-ellipsis-position: middle; --milestro-ellipsis-middle-ratio:
+      25%"><font color="#7dd3fc">25%:</font> Milestro_Release_2026_12_Build_f1621d1_Windows_x64.bundle</p>
+
+      <p
+      style="width: 440px; --milestro-ellipsis-position: middle; --milestro-ellipsis-middle-ratio:
+      50%"><font color="#a78bfa">50%:</font> Milestro_Release_2026_12_Build_f1621d1_Windows_x64.bundle</p>
+
+      <p
+      style="width: 440px; --milestro-ellipsis-position: middle; --milestro-ellipsis-middle-ratio:
+      75%"><font color="#fbbf24">75%:</font> Milestro_Release_2026_12_Build_f1621d1_Windows_x64.bundle</p>'
+    note: "--milestro-ellipsis-middle-ratio accepts 0\u20131 or 0%\u2013100% to control
+      leading vs trailing characters around a middle ellipsis."
+  - label: Multi-Line Clamp (2 Lines)
+    xml: "<p style=\"width: 520px; --milestro-ellipsis-position: end\">Multi-line
+      clamping with TextOverflow.Ellipsis and maxLines = 2 wraps normally across
+      lines until the line limit is reached, then appends an ellipsis cleanly at
+      the end of the second visible line.</p>\n<p style=\"width: 520px; word-break:
+      auto-phrase\"><span lang=\"ja\">\u8907\u6570\u884C\u306E\u7701\u7565\u8868\u793A\uFF08maxLines
+      = 2\uFF09\uFF1ABudouX \u306E\u6587\u7BC0\u6539\u884C\u3068\u7D44\u307F\u5408\u308F\u305B\u308B\u3053\u3068\u3067\u3001\u81EA\u7136\u306A\u4F4D\u7F6E\u3067\u6298\u308A\u8FD4\u3057\u306A\u304C\u3089\u4E8C\u884C\u76EE\u306E\u672B\u5C3E\u3092\u4E09\u70B9\u30EA\u30FC\u30C0\u30FC\u3067\u7F8E\u3057\u304F\u7701\u7565\u3067\u304D\u307E\u3059\u3002</span></p>"
+    note: Switch the Max Lines (Ellipsis) chips in the Inspector (1 Line, 2 Lines,
+      3 Lines, Off) to test clamping interactively.

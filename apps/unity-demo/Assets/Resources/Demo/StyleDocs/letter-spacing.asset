@@ -1,0 +1,47 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 6515df58a0a663049b6735dced6948db, type: 3}
+  m_Name: letter-spacing
+  m_EditorClassIdentifier: Milestro.Demo::Milestro.Demo.Showcase.Data.StyleDocEntryAsset
+  pageId: letter-spacing
+  groupId: typography
+  navTitle: Letter Spacing & Scale
+  eyebrow: 
+  title: Letter Spacing & Relative Font Scale
+  summary: Fine-tune character tracking with cspace and apply relative size multipliers
+    with fscale.
+  searchKeywords: letter-spacing tracking cspace fscale scale multiplier
+  writingMode: 0
+  defaultFontSize: 24
+  defaultContainerHeight: 360
+  presets:
+  - label: Tracking (cspace)
+    xml: "<p><span cspace=\"-1\">cspace = -1 \xB7 TIGHT TRACKING</span></p>\n<p><span
+      cspace=\"0\">cspace = 0 \xB7 NORMAL TRACKING</span></p>\n<p><span cspace=\"2\">cspace
+      = 2 \xB7 SPACED HEADING</span></p>\n<p><span cspace=\"6\">cspace = 6 \xB7 WIDE
+      DISPLAY</span></p>"
+    note: Negative cspace tightens tracking; positive values open up display headings.
+  - label: Relative Scale (fscale)
+    xml: '<p><span fscale="0.5">fscale = 0.5</span> / <span fscale="0.8">fscale =
+      0.8</span> / <span fscale="1">fscale = 1.0</span> / <span fscale="1.5">fscale
+      = 1.5</span></p>
+
+      <p><span fscale="1.4">Outer 1.4x, <span fscale="1">inner
+      resets to 1.0x</span>, outer 1.4x resumes.</span></p>'
+    note: fscale multiplies the current font size without hardcoding absolute pixel
+      values.
+  - label: "Size \xD7 Scale Composition"
+    xml: "<p><font size=\"36\"><span fscale=\"0.75\">Explicit size 36 \xD7 fscale
+      0.75 = 27</span></font></p>\n<p><font size=\"28\" color=\"#7dd3fc\"><span cspace=\"3\"
+      fscale=\"1.1\">TRACKED DISPLAY</span></font></p>"
+    note: Combine explicit <font size> with nested fscale and cspace for typographic
+      hierarchy.

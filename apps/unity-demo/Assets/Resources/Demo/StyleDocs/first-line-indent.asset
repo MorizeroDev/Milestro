@@ -1,0 +1,44 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 6515df58a0a663049b6735dced6948db, type: 3}
+  m_Name: first-line-indent
+  m_EditorClassIdentifier: Milestro.Demo::Milestro.Demo.Showcase.Data.StyleDocEntryAsset
+  pageId: first-line-indent
+  groupId: paragraph
+  navTitle: First-Line Indent
+  eyebrow: 
+  title: First-Line & Hanging Indentation
+  summary: Indent the opening line of a paragraph in pixels, percentages of container
+    width, or negative hanging em units.
+  searchKeywords: text-indent indent hanging first-line px em percent
+  writingMode: 0
+  defaultFontSize: 22
+  defaultContainerHeight: 360
+  presets:
+  - label: Zero vs 64px
+    xml: "<p style=\"text-indent: 0\">text-indent: 0 \u2014 the first line starts
+      flush with the normal paragraph edge, matching all wrapped lines below it.</p>\n<p
+      style=\"text-indent: 64px\">text-indent: 64px \u2014 the first line starts
+      64 text units inward while subsequent wrapped lines return to the left edge
+      for classic editorial indentation.</p>"
+    note: Only the first line of each paragraph receives text-indent.
+  - label: Percentage Indent (10%)
+    xml: "<p style=\"text-indent: 10%\">text-indent: 10% \u2014 scales dynamically
+      with the paragraph layout width so indentation stays proportional across narrow
+      cards and wide viewports.</p>"
+    note: Percentage values resolve against the paragraph container width.
+  - label: Hanging Indent (-3em)
+    xml: "<p style=\"margin-left: 3em; text-indent: -3em\">text-indent: -3em \u2014
+      paired with margin-left: 3em, a negative indent pulls the first line outward
+      to create a clean hanging bibliography or list item.</p>"
+    note: Pair negative text-indent with positive margin-left to keep hanging text
+      inside the viewport.

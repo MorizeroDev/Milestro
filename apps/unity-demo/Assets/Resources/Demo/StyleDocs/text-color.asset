@@ -1,0 +1,53 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 6515df58a0a663049b6735dced6948db, type: 3}
+  m_Name: text-color
+  m_EditorClassIdentifier: Milestro.Demo::Milestro.Demo.Showcase.Data.StyleDocEntryAsset
+  pageId: text-color
+  groupId: effects
+  navTitle: Text Color & Opacity
+  eyebrow: 
+  title: Text Color, Opacity & Perceptual Color Spaces
+  summary: Specify sRGB hex colors with alpha, unsigned RGBA integers, and perceptual
+    CSS Color 4 oklab() / oklch() values.
+  searchKeywords: color hex rgb rgba alpha opacity oklab oklch
+  writingMode: 0
+  defaultFontSize: 24
+  defaultContainerHeight: 360
+  presets:
+  - label: Hex & Alpha
+    xml: '<p><font color="#f80">#RGB (#f80)</font> / <font color="#38bdf8">#RRGGBB
+      (#38bdf8)</font></p>
+
+      <p><font color="#38bdf880">#RRGGBBAA (50% alpha)</font>
+      / <font color="#f43f5e40">25% alpha rose</font></p>'
+    note: 3-digit, 6-digit, and 8-digit hex notations are supported directly on <font
+      color>.
+  - label: OKLab & OKLCH
+    xml: '<p><font color="oklab(0.74 0.12 -0.08)">oklab(0.74 0.12 -0.08)</font></p>
+
+      <p><font
+      color="oklch(75% 0.16 240)">oklch(75% 0.16 240)</font> / <font color="oklch(75%
+      0.16 150)">oklch(75% 0.16 150)</font> / <font color="oklch(75% 0.16 45)">oklch(75%
+      0.16 45)</font></p>
+
+      <p><font color="oklch(75% 0.16 250 / 50%)">OKLCH
+      with 50% alpha</font></p>'
+    note: OKLCH keeps perceived lightness consistent across hues while supporting
+      slash alpha.
+  - label: RGBA Integer & Nesting
+    xml: '<p><font color="4286578943">Unsigned RGBA integer (0xFF8000FF)</font></p>
+
+      <p><font
+      color="#7dd3fc">Outer cyan, <font color="#fbbf24">inner amber</font>, outer
+      cyan returns.</font></p>'
+    note: Nested <font color> tags restore the parent text color when closed.

@@ -1,0 +1,38 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2a303b654489d3549b9c9b65d00b63c8, type: 3}
+  m_Name: StyleCatalog
+  m_EditorClassIdentifier: Milestro.Demo::Milestro.Demo.Showcase.Data.StyleCatalogAsset
+  entries:
+  - {fileID: 11400000, guid: b0ee119b71d85f44dbe0020a34327110, type: 2}
+  - {fileID: 11400000, guid: e28e614b601c3c64b8f0fd983f6aab33, type: 2}
+  - {fileID: 11400000, guid: 411de0db5a269ff4e8b7a582b4ccbc8e, type: 2}
+  - {fileID: 11400000, guid: e42104e3625845645a4ee79aa7f380d7, type: 2}
+  - {fileID: 11400000, guid: 80cc6ccebb3ed8a46a3fd9151f548de1, type: 2}
+  - {fileID: 11400000, guid: a1b5d24af79cb1145a2c2c65536f2dd0, type: 2}
+  - {fileID: 11400000, guid: d06d8c9a898aec44984a78d8b6237fe8, type: 2}
+  - {fileID: 11400000, guid: 36fd534243cc2b44fb8345c1b0a7c6ee, type: 2}
+  - {fileID: 11400000, guid: 8a34c6e857aa96b4aa7f26b3eed7090b, type: 2}
+  - {fileID: 11400000, guid: e8a8f3cbff5bd784ebf4ec0b9940b7df, type: 2}
+  - {fileID: 11400000, guid: 45ba400d31acb9a40a2acad94c6581a3, type: 2}
+  - {fileID: 11400000, guid: 87b205f54d11fdf45b10a422064890d4, type: 2}
+  - {fileID: 11400000, guid: 74d8f603218d38d4a88efa81796722c1, type: 2}
+  - {fileID: 11400000, guid: 4dd94e3f94cd0254ea0f5c2ccbb8a75e, type: 2}
+  - {fileID: 11400000, guid: 760eaeb758e39904b879ec388fb0771e, type: 2}
+  - {fileID: 11400000, guid: 22d651f0a8e82054bba62c68ce56b4f7, type: 2}
+  - {fileID: 11400000, guid: 452465d0f8365c1419dc4088e21f881e, type: 2}
+  - {fileID: 11400000, guid: edd392ab109c2f64f8f325d7ee9fae1b, type: 2}
+  - {fileID: 11400000, guid: 5b3664c9a627ac549a6144cbf3434830, type: 2}
+  - {fileID: 11400000, guid: 8296151b7dcb6be4bb4fd23a65b0a239, type: 2}
+  - {fileID: 11400000, guid: 97ed8bda8c5ed1947aac4c7586892c8f, type: 2}
+  - {fileID: 11400000, guid: e61003c1605c6d544b7c6a7682573673, type: 2}
+  - {fileID: 11400000, guid: dae6cff14a0e8c9479fa5d2b8758b45b, type: 2}

@@ -1,0 +1,65 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 6515df58a0a663049b6735dced6948db, type: 3}
+  m_Name: ruby-annotations
+  m_EditorClassIdentifier: Milestro.Demo::Milestro.Demo.Showcase.Data.StyleDocEntryAsset
+  pageId: ruby-annotations
+  groupId: eastasian
+  navTitle: Ruby Annotations
+  eyebrow: 
+  title: Ruby Annotations & Dual-Side Glosses
+  summary: Configure single or dual-side ruby annotations (over + under), per-span
+    styled <rt> runs, alignment, overhang, overflow mode, size, and gap.
+  searchKeywords: ruby rt rp furigana dual-side over under ruby-position ruby-align
+    ruby-overhang milestro-ruby
+  writingMode: 0
+  defaultFontSize: 24
+  defaultContainerHeight: 360
+  presets:
+  - label: Position & Alignment
+    xml: "<p>Position: <ruby style=\"ruby-position: over\">\u6771\u4EAC<rt>\u3068\u3046\u304D\u3087\u3046</rt></ruby>
+      (over) / <ruby style=\"ruby-position: under\">\u6771\u4EAC<rt>\u3068\u3046\u304D\u3087\u3046</rt></ruby>
+      (under)</p>\n<p>Align: <ruby style=\"ruby-align: start\">Typography<rt>type</rt></ruby>
+      (start) / <ruby style=\"ruby-align: center\">Typography<rt>type</rt></ruby>
+      (center) / <ruby style=\"ruby-align: space-around\">Typography<rt>type</rt></ruby>
+      (space-around) / <ruby style=\"ruby-align: space-between\">Typography<rt>type</rt></ruby>
+      (space-between)</p>"
+    note: 'Default ruby uses position: over, align: space-around, size: 0.5, gap:
+      2.'
+  - label: Overhang & Overflow
+    xml: "<p>Overhang none: \u524D<ruby style=\"ruby-overhang: none\">\u5B57<rt>\u306A\u304C\u3044\u3088\u307F\u304B\u305F</rt></ruby>\u5F8C
+      / Overhang auto: \u524D<ruby style=\"ruby-overhang: auto\">\u5B57<rt>\u306A\u304C\u3044\u3088\u307F\u304B\u305F</rt></ruby>\u5F8C</p>\n<p>Preserve
+      base: \u524D<ruby style=\"--milestro-ruby-overflow: preserve-base; ruby-overhang:
+      none\">\u5B57<rt>\u306A\u304C\u3044\u3088\u307F\u304B\u305F</rt></ruby>\u5F8C
+      / Inline: \u524D<ruby style=\"--milestro-ruby-overflow: inline; ruby-overhang:
+      none\">\u5B57<rt>\u306A\u304C\u3044\u3088\u307F\u304B\u305F</rt></ruby>\u5F8C</p>"
+    note: Control how long ruby annotations interact with neighboring base glyphs.
+  - label: Size, Gap & <rp>
+    xml: "<p>Size: <ruby style=\"--milestro-ruby-size: 0.5\">\u6F22\u5B57<rt>\u304B\u3093\u3058</rt></ruby>
+      (0.5) / <ruby style=\"--milestro-ruby-size: 0.75\">\u6F22\u5B57<rt>\u304B\u3093\u3058</rt></ruby>
+      (0.75)</p>\n<p>Gap: <ruby style=\"--milestro-ruby-gap: 0\">\u6F22\u5B57<rt>\u304B\u3093\u3058</rt></ruby>
+      (0) / <ruby style=\"--milestro-ruby-gap: 8\">\u6F22\u5B57<rt>\u304B\u3093\u3058</rt></ruby>
+      (8)</p>\n<p>Fallback &lt;rp&gt;: <ruby>\u6F22\u5B57<rp>(</rp><rt>\u304B\u3093\u3058</rt><rp>)</rp></ruby>
+      / Styled base: <ruby><font color=\"#f59e0b\"><b>\u6392\u7248</b></font><rt>typography</rt></ruby></p>"
+    note: <rp> fallback parentheses are accepted by the parser and omitted during
+      ruby rendering.
+  - label: Dual-Side & Styled Ruby
+    xml: "<p>Dual-side (over + under): <ruby>\u6771\u4EAC<rt>\u3068\u3046\u304D\u3087\u3046</rt><rt><font
+      color=\"#94a3b8\">Tokyo</font></rt></ruby> / <ruby>\u6F22\u5B57<rt>\u304B\u3093\u3058</rt><rt><font
+      color=\"#38bdf8\">Hanzi</font></rt></ruby> / <ruby>\u65E5\u672C\u8A9E<rt>\u306B\u307B\u3093\u3054</rt><rt><font
+      color=\"#fbbf24\">Japanese</font></rt></ruby></p>\n<p>Multi-color styled
+      &lt;rt&gt;: <ruby><font color=\"#f59e0b\"><b>\u6F22\u5B57</b></font><rt><font
+      color=\"#38bdf8\"><b>\u304B\u3093</b></font><font color=\"#fbbf24\">\u3058</font></rt></ruby>
+      / <ruby>\u8272\u5F69<rt><font color=\"#34d399\"><b>\u3057\u304D</b></font><font
+      color=\"#a78bfa\"><i>\u3055\u3044</i></font></rt></ruby></p>"
+    note: A <ruby> element accepts two <rt> annotations (paired over and under) with
+      per-run color, bold, and italic styling.

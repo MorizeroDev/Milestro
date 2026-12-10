@@ -1,0 +1,50 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 6515df58a0a663049b6735dced6948db, type: 3}
+  m_Name: inline-emphasis
+  m_EditorClassIdentifier: Milestro.Demo::Milestro.Demo.Showcase.Data.StyleDocEntryAsset
+  pageId: inline-emphasis
+  groupId: typography
+  navTitle: Inline Emphasis
+  eyebrow: 
+  title: Inline Emphasis, Code & Sub/Superscripts
+  summary: Semantic inline tags for bold, italic, underline, strikethrough, inline
+    code, and nested superscripts/subscripts.
+  searchKeywords: bold strong italic em underline strike del code sub sup nested
+    inline
+  writingMode: 0
+  defaultFontSize: 24
+  defaultContainerHeight: 360
+  presets:
+  - label: Basic Tags
+    xml: '<p><b>Bold (&lt;b&gt;)</b> / <strong>Strong (&lt;strong&gt;)</strong> /
+      <i>Italic (&lt;i&gt;)</i> / <em>Emphasis (&lt;em&gt;)</em></p>
+
+      <p><u>Underline
+      (&lt;u&gt;)</u> / <s>Strikethrough (&lt;s&gt;)</s> / <del>Deleted (&lt;del&gt;)</del>
+      / <code>Inline code (&lt;code&gt;)</code></p>'
+    note: All semantic inline tags restore inherited style cleanly when closed.
+  - label: Nested Composition
+    xml: '<p><b><i><u>Bold + italic + underline</u></i></b> / <u><s>Underline + strikethrough</s></u></p>
+
+      <p>Mix
+      <b>bold with <code>inline_code()</code> inside</b> and normal text resumes
+      automatically.</p>'
+    note: Styles push onto a stack so nested combinations compose predictably.
+  - label: Subscript & Superscript
+    xml: '<p>Chemistry: H<sub>2</sub>O, CO<sub>2</sub>, C<sub>6</sub>H<sub>12</sub>O<sub>6</sub></p>
+
+      <p>Mathematics:
+      E = mc<sup>2</sup>, nested superscript x<sup>2<sup>3</sup></sup>, nested subscript
+      a<sub>i<sub>j</sub></sub></p>'
+    note: <sub> and <sup> halve the inherited scale and accumulate em offsets when
+      nested.

@@ -1,0 +1,50 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 6515df58a0a663049b6735dced6948db, type: 3}
+  m_Name: wrapping-autospace
+  m_EditorClassIdentifier: Milestro.Demo::Milestro.Demo.Showcase.Data.StyleDocEntryAsset
+  pageId: wrapping-autospace
+  groupId: paragraph
+  navTitle: Wrapping & Autospace
+  eyebrow: 
+  title: Line Wrapping, Soft Hyphens & CJK Autospace
+  summary: 'Control wrapping with white-space: nowrap, discretionary breaks with
+    soft hyphens (&#173;), and CJK-Latin micro-spacing with text-autospace.'
+  searchKeywords: white-space nowrap hyphens soft-hyphen autospace text-autospace
+    ideograph
+  writingMode: 0
+  defaultFontSize: 22
+  defaultContainerHeight: 360
+  presets:
+  - label: 'white-space: nowrap'
+    xml: '<p>Normal wrapping: Alpha Beta Gamma Delta / Protected phrase: <span style="white-space:
+      nowrap">Alpha Beta Gamma Delta</span>.</p>
+
+      <p><span style="white-space:
+      nowrap">Outer nowrap / <span style="white-space: normal">nested normal wraps
+      again</span> / outer nowrap.</span></p>'
+    note: 'Hard <br/> breaks still take effect inside white-space: nowrap ranges.'
+  - label: Soft Hyphens (&#173;)
+    xml: "<p style=\"hyphens: manual\">hyphens: manual \u2014 extra&#173;ordinary,
+      in&#173;ter&#173;na&#173;tion&#173;al&#173;i&#173;za&#173;tion, super&#173;cali&#173;fragi&#173;listic.</p>\n<p
+      style=\"hyphens: none\">hyphens: none \u2014 extra&#173;ordinary, in&#173;ter&#173;na&#173;tion&#173;al&#173;i&#173;za&#173;tion.</p>"
+    note: Increase Font Size in the Inspector to watch long words hyphenate cleanly
+      at &#173; points.
+  - label: CJK text-autospace
+    xml: "<p style=\"text-autospace: no-autospace\">no-autospace: \u4E2D\u6587abc123\u4E2D\u6587
+      / \u65E5\u672C\u8A9E2026\u5E74Version1.0</p>\n<p style=\"text-autospace: normal\">normal
+      (alpha + numeric): \u4E2D\u6587abc123\u4E2D\u6587 / \u65E5\u672C\u8A9E2026\u5E74Version1.0</p>\n<p
+      style=\"text-autospace: ideograph-alpha\">ideograph-alpha only: \u4E2D\u6587abc123\u4E2D\u6587
+      / \u65E5\u672C\u8A9E2026\u5E74Version1.0</p>\n<p style=\"text-autospace: ideograph-numeric\">ideograph-numeric
+      only: \u4E2D\u6587abc123\u4E2D\u6587 / \u65E5\u672C\u8A9E2026\u5E74Version1.0</p>"
+    note: Automatic micro-spacing keeps mixed CJK/Latin/numeric copy legible without
+      manual spaces.

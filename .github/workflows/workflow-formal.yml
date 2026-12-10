@@ -127,6 +127,16 @@ jobs:
       - name: Package complete Unity plugins
         run: tar -czf milestro-unity-plugins.tar.gz -C build unity-plugins
 
+      - name: Package Unity demo project
+        run: python3 scripts/package_unity_demo.py --plugins build/unity-plugins --output milestro-unity-demo.zip --revision "$GITHUB_SHA"
+
+      - name: Upload Unity demo project artifact
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: milestro-unity-demo
+          path: milestro-unity-demo.zip
+          retention-days: 30
+
       - name: Upload complete Unity plugins artifact
         uses: actions/upload-artifact@v7.0.2
         with:
@@ -162,12 +172,19 @@ jobs:
           name: milestro-symbols-all
           path: release-artifacts
 
+      - name: Download Unity demo project artifact
+        uses: actions/download-artifact@v8.0.2
+        with:
+          name: milestro-unity-demo
+          path: release-artifacts
+
       - name: Upload artifacts to GitHub Release
         uses: softprops/action-gh-release@v3.0.4
         with:
           files: |
             release-artifacts/milestro-unity-plugins.tar.gz
             release-artifacts/milestro-symbols-all.tar.gz
+            release-artifacts/milestro-unity-demo.zip
           name: Release ${{ github.ref_name }}
           body: Release of ${{ github.ref_name }}
           draft: false

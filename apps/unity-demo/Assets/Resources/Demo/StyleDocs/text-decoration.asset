@@ -1,0 +1,53 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 6515df58a0a663049b6735dced6948db, type: 3}
+  m_Name: text-decoration
+  m_EditorClassIdentifier: Milestro.Demo::Milestro.Demo.Showcase.Data.StyleDocEntryAsset
+  pageId: text-decoration
+  groupId: effects
+  navTitle: Text Decoration
+  eyebrow: 
+  title: Underlines, Overlines & Decoration Styles
+  summary: Render solid, double, dotted, dashed, and wavy underlines, overlines,
+    and strikethroughs with custom colors and thickness.
+  searchKeywords: text-decoration underline overline line-through solid double dotted
+    dashed wavy thickness
+  writingMode: 0
+  defaultFontSize: 24
+  defaultContainerHeight: 360
+  presets:
+  - label: Line Styles
+    xml: '<p><span style="text-decoration: underline solid #38bdf8">Solid underline</span>
+      / <span style="text-decoration: underline double #fbbf24">Double underline</span></p>
+
+      <p><span
+      style="text-decoration: underline dotted #34d399">Dotted underline</span> /
+      <span style="text-decoration: underline dashed #a78bfa">Dashed underline</span>
+      / <span style="text-decoration: underline wavy #f43f5e">Wavy underline</span></p>'
+    note: Shorthand text-decoration accepts line, style, color, and thickness in
+      any standard order.
+  - label: Overline & Longhands
+    xml: '<p><span style="text-decoration: overline solid #38bdf8">Overline solid</span></p>
+
+      <p><span
+      style="text-decoration-line: underline overline; text-decoration-style: solid;
+      text-decoration-color: #f59e0b; text-decoration-thickness: 2">Longhand underline
+      + overline (2x thickness)</span></p>'
+    note: Combine multiple decoration lines with longhand properties for precise
+      control.
+  - label: Wavy Strikethrough
+    xml: '<p><span style="text-decoration: line-through wavy rgb(248, 113, 113) 150%">Wavy
+      strikethrough (150% thickness, rgb)</span></p>
+
+      <p><span style="text-decoration:
+      underline wavy #38bdf8 180%">Thick wavy accent (180%)</span></p>'
+    note: Thickness accepts numeric multipliers (e.g. 2) or percentages (e.g. 150%).

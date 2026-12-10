@@ -1,0 +1,57 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 6515df58a0a663049b6735dced6948db, type: 3}
+  m_Name: metric-trim-code
+  m_EditorClassIdentifier: Milestro.Demo::Milestro.Demo.Showcase.Data.StyleDocEntryAsset
+  pageId: metric-trim-code
+  groupId: typography
+  navTitle: Text-Box Trim & Code
+  eyebrow: 
+  title: Vertical Metric Trimming & Inline Code
+  summary: Trim outer half-leading to exact font metric edges (cap, ex, alphabetic,
+    ideographic) with even leading distribution, and preserve literal casing inside
+    monospace <code> spans.
+  searchKeywords: text-box-trim trim-both trim-start trim-end text-box-edge cap ex
+    alphabetic ideographic leading-distribution even proportional code monospace
+    uppercase
+  writingMode: 0
+  defaultFontSize: 24
+  defaultContainerHeight: 360
+  presets:
+  - label: Cap / Alphabetic Trim
+    xml: '<p style="text-box-trim: trim-both; text-box-edge: cap alphabetic; --milestro-leading-distribution:
+      even"><span style="background-color: #1e293b">TRIMMED (cap alphabetic + even):
+      Tight optical alignment for UI buttons &amp; pills</span></p>
+
+      <p style="text-box-trim:
+      none"><span style="background-color: #334155">UNTRIMMED (text-box-trim: none):
+      Retains full ascent/descent &amp; outer half-leading</span></p>'
+    note: 'text-box-trim: trim-both; text-box-edge: cap alphabetic trims outer leading
+      above cap height and below the alphabetic baseline.'
+  - label: ex & Ideographic Edges
+    xml: "<p style=\"text-box-trim: trim-both; text-box-edge: ex alphabetic; --milestro-leading-distribution:
+      even\"><span style=\"background-color: #1e3a5f\">ex alphabetic \u2014 trims
+      top edge to lowercase x-height: typography &amp; layout</span></p>\n<p style=\"text-box-trim:
+      trim-both; text-box-edge: ideographic; --milestro-leading-distribution: even\"><span
+      lang=\"ja\" style=\"background-color: #14532d\">ideographic \u2014 \u6771\u30A2\u30B8\u30A2\u6587\u5B57\u306E\u4EEE\u60F3\u30DC\u30C7\u30A3\uFF08em\u67A0\uFF09\u57FA\u6E96\u3067\u4E0A\u4E0B\u306E\u4F59\u767D\u3092\u5747\u7B49\u306B\u6574\u3048\u307E\u3059</span></p>"
+    note: text-box-edge supports text, cap, ex, and ideographic over-edges paired
+      with text, alphabetic, or ideographic under-edges.
+  - label: Inline <code> Case Protection
+    xml: '<p>Monospace inline code: Call <code style="background-color: #1e293b">TextBlock.RebuildOutput(false)</code>
+      or <code style="background-color: #1e293b">producer.RefreshInlineImages()</code>.</p>
+
+      <p><span
+      style="text-transform: uppercase">uppercased heading context keeps <code style="background-color:
+      #1e293b">TextBlock.RebuildOutput(false)</code> and <code style="background-color:
+      #1e293b">utf16Offset</code> literal</span>.</p>'
+    note: <code> automatically selects monospace and resets text-transform to none
+      so identifiers preserve exact casing inside uppercase blocks.

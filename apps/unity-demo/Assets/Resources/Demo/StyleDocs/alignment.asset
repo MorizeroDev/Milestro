@@ -1,0 +1,51 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 6515df58a0a663049b6735dced6948db, type: 3}
+  m_Name: alignment
+  m_EditorClassIdentifier: Milestro.Demo::Milestro.Demo.Showcase.Data.StyleDocEntryAsset
+  pageId: alignment
+  groupId: paragraph
+  navTitle: Alignment & Line Breaks
+  eyebrow: 
+  title: Paragraph Alignment & Hard Line Breaks
+  summary: Compare explicit <br/> line breaks with Left, Center, Right, Justify,
+    Start, and End paragraph alignments.
+  searchKeywords: align alignment br line break left center right justify start end
+  writingMode: 0
+  defaultFontSize: 22
+  defaultContainerHeight: 360
+  presets:
+  - label: Physical Alignments
+    xml: '<p align="Left">Left: aligned to the left edge.</p>
+
+      <p align="Center">Center:
+      centered within the paragraph box.</p>
+
+      <p align="Right">Right: aligned
+      to the right edge.</p>'
+    note: Per-paragraph align attributes override the component default alignment.
+  - label: Justify & Line Breaks
+    xml: '<p>First line inside one paragraph.<br/>Second line after &lt;br/&gt;.<br/>Third
+      line in the same paragraph.</p>
+
+      <p align="Justify">Justify: this longer
+      paragraph demonstrates automatic line wrapping and justified spacing across
+      the available container width while the final line retains natural ending alignment.</p>'
+    note: <br/> forces a hard line break without starting a new paragraph margin.
+  - label: Logical Start & End
+    xml: '<p align="Start" dir="Ltr">Start (Ltr): follows the logical start of the
+      writing direction.</p>
+
+      <p align="End" dir="Ltr">End (Ltr): follows the
+      logical end of the writing direction.</p>'
+    note: Logical Start/End automatically adapt when paragraph direction switches
+      between LTR and RTL.

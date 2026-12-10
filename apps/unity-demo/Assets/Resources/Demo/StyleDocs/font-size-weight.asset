@@ -1,0 +1,55 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 6515df58a0a663049b6735dced6948db, type: 3}
+  m_Name: font-size-weight
+  m_EditorClassIdentifier: Milestro.Demo::Milestro.Demo.Showcase.Data.StyleDocEntryAsset
+  pageId: font-size-weight
+  groupId: typography
+  navTitle: Font Size & Weight
+  eyebrow: 
+  title: Font Size, Continuous Weight & Variable Axes
+  summary: Control point sizes, continuous numeric font weights from 100 to 1000,
+    and variable font axes via font-variation-settings.
+  searchKeywords: size weight thin light regular medium semibold bold black variable
+    wght wdth font-variation-settings
+  writingMode: 0
+  defaultFontSize: 24
+  defaultContainerHeight: 360
+  presets:
+  - label: "Size Ramp (18\u201348)"
+    xml: '<p><font size="18">18px</font> / <font size="24">24px (base)</font> / <font
+      size="32">32px</font> / <font size="40">40px</font> / <font size="48">48px</font></p>
+
+      <p><font
+      size="28.5" weight="650" color="#38bdf8">Fractional size 28.5 + weight 650
+      + color</font></p>'
+    note: Explicit <font size="..."> accepts integer and fractional point values.
+  - label: "Weight Scale (100\u2013900)"
+    xml: '<p><font weight="100">100 Thin</font> / <font weight="200">200 ExtraLight</font>
+      / <font weight="300">300 Light</font> / <font weight="400">400 Normal</font>
+      / <font weight="500">500 Medium</font></p>
+
+      <p><font weight="600">600
+      SemiBold</font> / <font weight="700">700 Bold</font> / <font weight="800">800
+      ExtraBold</font> / <font weight="900">900 Black</font></p>'
+    note: Numeric weights accept any integer from 1 to 1000.
+  - label: Variable Font Axes
+    xml: "<p><span face=\"&quot;Source Han Sans VF&quot;, sans-serif\" style=\"font-variation-settings:
+      'wght' 200\">wght 200 \u601D\u6E90\u9ED1\u4F53 Light</span> / <span face=\"&quot;Source
+      Han Sans VF&quot;, sans-serif\" style=\"font-variation-settings: 'wght' 500\">wght
+      500 Medium</span> / <span face=\"&quot;Source Han Sans VF&quot;, sans-serif\"
+      style=\"font-variation-settings: 'wght' 900\">wght 900 Heavy</span></p>\n<p><span
+      style=\"font-variation-settings: 'wght' 700, 'wdth' 85\">Multi-axis ('wght'
+      700, 'wdth' 85) / <span style=\"font-variation-settings: normal\">normal resets
+      axes</span> / parent again</span></p>"
+    note: Axis rendering depends on installed variable fonts; normal clears inherited
+      axes.
