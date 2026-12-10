@@ -288,8 +288,11 @@ void ParagraphImpl::paintRevealed(SkCanvas* canvas,
                                   float revealedGraphemes,
                                   float fadeGraphemes,
                                   SkScalar fadeOffsetY) {
-    CanvasParagraphPainter painter(canvas);
-    paintRevealed(&painter, x, y, revealedGraphemes, fadeGraphemes, fadeOffsetY);
+    RevealParams params;
+    params.revealedGraphemes = revealedGraphemes;
+    params.fadeGraphemes = fadeGraphemes;
+    params.fadeOffsetY = fadeOffsetY;
+    paintRevealed(canvas, x, y, params);
 }
 
 void ParagraphImpl::paintRevealed(ParagraphPainter* painter,
@@ -298,36 +301,76 @@ void ParagraphImpl::paintRevealed(ParagraphPainter* painter,
                                   float revealedGraphemes,
                                   float fadeGraphemes,
                                   SkScalar fadeOffsetY) {
+    RevealParams params;
+    params.revealedGraphemes = revealedGraphemes;
+    params.fadeGraphemes = fadeGraphemes;
+    params.fadeOffsetY = fadeOffsetY;
+    paintRevealed(painter, x, y, params);
+}
+
+void ParagraphImpl::paintRevealed(SkCanvas* canvas,
+                                  SkScalar x,
+                                  SkScalar y,
+                                  const RevealParams& params) {
+    CanvasParagraphPainter painter(canvas);
+    paintRevealed(&painter, x, y, params);
+}
+
+void ParagraphImpl::paintRevealed(ParagraphPainter* painter,
+                                  SkScalar x,
+                                  SkScalar y,
+                                  const RevealParams& params) {
     const size_t graphemeCount = this->getGraphemeCount();
     const float effectiveFade =
-            (std::isfinite(fadeGraphemes) && fadeGraphemes > 0.0f) ? fadeGraphemes : 0.0f;
-    if (!std::isfinite(revealedGraphemes) || revealedGraphemes < 0.0f ||
-        revealedGraphemes >= static_cast<float>(graphemeCount) + effectiveFade) {
+            (std::isfinite(params.fadeGraphemes) && params.fadeGraphemes > 0.0f)
+                    ? params.fadeGraphemes
+                    : 0.0f;
+    const float settledCap =
+            std::isfinite(params.settledGraphemes) ? params.settledGraphemes : 0.0f;
+    if (!std::isfinite(params.revealedGraphemes) || params.revealedGraphemes < 0.0f ||
+        params.revealedGraphemes >= static_cast<float>(graphemeCount) + effectiveFade ||
+        (settledCap >= static_cast<float>(graphemeCount) &&
+         params.revealedGraphemes >= static_cast<float>(graphemeCount))) {
         this->paint(painter, x, y);
         return;
     }
     if (graphemeCount == 0) {
         return;
     }
+    RevealParams effective = params;
+    effective.fadeGraphemes = effectiveFade;
+    effective.settledGraphemes = settledCap;
     if (this->isVertical()) {
-        this->paintVerticalRevealed(
-                painter, x, y, revealedGraphemes, effectiveFade, fadeOffsetY);
+        this->paintVerticalRevealed(painter, x, y, effective);
         return;
     }
     for (auto& line : fLines) {
-        line.paintRevealed(painter, x, y, revealedGraphemes, effectiveFade, fadeOffsetY);
+        line.paintRevealed(painter, x, y, effective);
     }
 }
 
 float ParagraphImpl::graphemeRevealWeight(size_t graphemeIndex,
-                                          float revealedGraphemes,
-                                          float fadeGraphemes) const {
-    if (!std::isfinite(fadeGraphemes) || fadeGraphemes <= 0.0f) {
-        return (static_cast<float>(graphemeIndex + 1) <= revealedGraphemes) ? 1.0f : 0.0f;
+                                          const RevealParams& params) const {
+    const float g = static_cast<float>(graphemeIndex);
+    if (!std::isfinite(params.fadeGraphemes) || params.fadeGraphemes <= 0.0f) {
+        return (g + 1.0f <= params.revealedGraphemes) ? 1.0f : 0.0f;
     }
-    return std::clamp((revealedGraphemes - static_cast<float>(graphemeIndex)) / fadeGraphemes,
-                      0.0f,
-                      1.0f);
+    if (g >= params.revealedGraphemes) {
+        return 0.0f;
+    }
+    if (std::isfinite(params.settledGraphemes) && g < params.settledGraphemes) {
+        return 1.0f;
+    }
+    float effectiveCursor = params.revealedGraphemes;
+    if (params.pauses != nullptr && params.pauseCount > 0) {
+        for (size_t i = 0; i < params.pauseCount; ++i) {
+            const auto& seg = params.pauses[i];
+            if (g < seg.boundary && std::isfinite(seg.extraFade) && seg.extraFade > 0.0f) {
+                effectiveCursor += seg.extraFade;
+            }
+        }
+    }
+    return std::clamp((effectiveCursor - g) / params.fadeGraphemes, 0.0f, 1.0f);
 }
 
 void ParagraphImpl::ensureGraphemeMapping() const {

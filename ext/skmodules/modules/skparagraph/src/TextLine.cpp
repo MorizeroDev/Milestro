@@ -442,14 +442,12 @@ void TextLine::rebuildVisualRunsForRange(ClusterRange range,
 void TextLine::paintRevealed(ParagraphPainter* painter,
                              SkScalar x,
                              SkScalar y,
-                             float revealedGraphemes,
-                             float fadeGraphemes,
-                             SkScalar fadeOffsetY) {
+                             const Paragraph::RevealParams& params) {
     const size_t totalGraphemes = fOwner->getGraphemeCount();
     if (totalGraphemes == 0) {
         return;
     }
-    const SkScalar effOffsetY = SkIsFinite(fadeOffsetY) ? fadeOffsetY : 0.0f;
+    const SkScalar effOffsetY = SkIsFinite(params.fadeOffsetY) ? params.fadeOffsetY : 0.0f;
 
     float minWeight = 1.0f;
     float maxWeight = 0.0f;
@@ -457,7 +455,7 @@ void TextLine::paintRevealed(ParagraphPainter* painter,
     auto inspectUtf8 = [&](TextIndex idx) {
         const size_t g = fOwner->getGraphemeIndexAtUtf8(idx);
         if (g < totalGraphemes) {
-            const float w = fOwner->graphemeRevealWeight(g, revealedGraphemes, fadeGraphemes);
+            const float w = fOwner->graphemeRevealWeight(g, params);
             minWeight = std::min(minWeight, w);
             maxWeight = std::max(maxWeight, w);
             hasAnyGrapheme = true;
@@ -472,7 +470,7 @@ void TextLine::paintRevealed(ParagraphPainter* painter,
             if (!gr.empty() && this->isCodeUnitElided(gr.start)) {
                 continue;
             }
-            const float w = fOwner->graphemeRevealWeight(g, revealedGraphemes, fadeGraphemes);
+            const float w = fOwner->graphemeRevealWeight(g, params);
             minWeight = std::min(minWeight, w);
             maxWeight = std::max(maxWeight, w);
             hasAnyGrapheme = true;
@@ -520,8 +518,7 @@ void TextLine::paintRevealed(ParagraphPainter* painter,
                                 if (run->isEllipsis()) {
                                     const size_t g =
                                             fOwner->getGraphemeIndexAtUtf8(run->fClusterStart);
-                                    const float w = fOwner->graphemeRevealWeight(
-                                            g, revealedGraphemes, fadeGraphemes);
+                                    const float w = fOwner->graphemeRevealWeight(g, params);
                                     if (w > 0.0f) {
                                         sliceVisitor(blockTextRange, style, blockContext, w);
                                     }
@@ -553,8 +550,7 @@ void TextLine::paintRevealed(ParagraphPainter* painter,
                                     if (gr.width() == 0) {
                                         continue;
                                     }
-                                    const float w = fOwner->graphemeRevealWeight(
-                                            g, revealedGraphemes, fadeGraphemes);
+                                    const float w = fOwner->graphemeRevealWeight(g, params);
                                     if (!slices.empty() &&
                                         std::abs(slices.back().weight - w) < 1e-4f &&
                                         (ltr ? (slices.back().range.end == gr.start)
@@ -679,7 +675,7 @@ void TextLine::paintRevealed(ParagraphPainter* painter,
 
     for (const auto& placement : fOwner->rubyPlacements(*this)) {
         const size_t g = fOwner->getGraphemeIndexAtUtf8(placement.span->input.baseRange.start);
-        const float w = fOwner->graphemeRevealWeight(g, revealedGraphemes, fadeGraphemes);
+        const float w = fOwner->graphemeRevealWeight(g, params);
         if (w <= 0.0f) {
             continue;
         }

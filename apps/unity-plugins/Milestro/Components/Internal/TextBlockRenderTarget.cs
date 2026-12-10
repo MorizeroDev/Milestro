@@ -40,6 +40,9 @@ namespace Milestro.Components.Internal
         private float revealGraphemes = -1f;
         private float revealFadeGraphemes;
         private float revealFadeOffsetY;
+        private float revealSettledGraphemes;
+        private UnitySkiaRenderTextureSurface.RevealPauseBuffer revealPauses;
+        private int revealPauseCount;
         private TextOverflow currentTextOverflow = TextOverflow.Clip;
         private long layoutGeneration;
         private readonly List<float> blockHeights = new List<float>();
@@ -218,6 +221,16 @@ namespace Milestro.Components.Internal
             float nextRevealFadeGraphemes,
             float nextRevealFadeOffsetY)
         {
+            SetRevealState(nextRevealGraphemes, nextRevealFadeGraphemes, nextRevealFadeOffsetY, 0f, default, 0);
+        }
+
+        public void SetRevealState(float nextRevealGraphemes,
+            float nextRevealFadeGraphemes,
+            float nextRevealFadeOffsetY,
+            float nextRevealSettledGraphemes,
+            UnitySkiaRenderTextureSurface.RevealPauseBuffer nextRevealPauses,
+            int nextRevealPauseCount)
+        {
             var normalizedReveal = FloatUtil.IsFinite(nextRevealGraphemes) && nextRevealGraphemes >= 0f
                 ? nextRevealGraphemes
                 : -1f;
@@ -227,6 +240,13 @@ namespace Milestro.Components.Internal
             var normalizedOffsetY = FloatUtil.IsFinite(nextRevealFadeOffsetY)
                 ? nextRevealFadeOffsetY
                 : 0f;
+            var normalizedSettled = FloatUtil.IsFinite(nextRevealSettledGraphemes)
+                ? Mathf.Max(0f, nextRevealSettledGraphemes)
+                : 0f;
+            var normalizedPauseCount = normalizedReveal >= 0f && normalizedFade > 0f
+                ? Mathf.Clamp(nextRevealPauseCount, 0, UnitySkiaRenderTextureSurface.RevealPauseBuffer.MaxCount)
+                : 0;
+            var normalizedPauses = normalizedPauseCount > 0 ? nextRevealPauses : default;
             var revealSame = (revealGraphemes < 0f && normalizedReveal < 0f) ||
                              (revealGraphemes >= 0f && normalizedReveal >= 0f &&
                               BitConverter.SingleToInt32Bits(revealGraphemes) ==
@@ -235,7 +255,11 @@ namespace Milestro.Components.Internal
                 BitConverter.SingleToInt32Bits(revealFadeGraphemes) ==
                 BitConverter.SingleToInt32Bits(normalizedFade) &&
                 BitConverter.SingleToInt32Bits(revealFadeOffsetY) ==
-                BitConverter.SingleToInt32Bits(normalizedOffsetY))
+                BitConverter.SingleToInt32Bits(normalizedOffsetY) &&
+                BitConverter.SingleToInt32Bits(revealSettledGraphemes) ==
+                BitConverter.SingleToInt32Bits(normalizedSettled) &&
+                UnitySkiaRenderTextureSurface.RevealPauseBuffer.SequenceEquals(
+                    in revealPauses, revealPauseCount, in normalizedPauses, normalizedPauseCount))
             {
                 return;
             }
@@ -243,6 +267,9 @@ namespace Milestro.Components.Internal
             revealGraphemes = normalizedReveal;
             revealFadeGraphemes = normalizedFade;
             revealFadeOffsetY = normalizedOffsetY;
+            revealSettledGraphemes = normalizedSettled;
+            revealPauses = normalizedPauses;
+            revealPauseCount = normalizedPauseCount;
             MarkPaintChanged();
         }
 
@@ -419,7 +446,10 @@ namespace Milestro.Components.Internal
 
         internal static float EvaluateRevealWeight(int globalGraphemeIndex,
             float revealGraphemes,
-            float revealFadeGraphemes)
+            float revealFadeGraphemes,
+            float revealSettledGraphemes = 0f,
+            UnitySkiaRenderTextureSurface.RevealPauseBuffer revealPauses = default,
+            int revealPauseCount = 0)
         {
             if (revealGraphemes < 0f)
             {
@@ -431,7 +461,28 @@ namespace Milestro.Components.Internal
                 return globalGraphemeIndex + 1f <= revealGraphemes ? 1f : 0f;
             }
 
-            return Mathf.Clamp01((revealGraphemes - globalGraphemeIndex) / revealFadeGraphemes);
+            if (globalGraphemeIndex >= revealGraphemes)
+            {
+                return 0f;
+            }
+
+            if (FloatUtil.IsFinite(revealSettledGraphemes) && globalGraphemeIndex < revealSettledGraphemes)
+            {
+                return 1f;
+            }
+
+            var effectiveCursor = revealGraphemes;
+            var clampedCount = Mathf.Clamp(revealPauseCount, 0, UnitySkiaRenderTextureSurface.RevealPauseBuffer.MaxCount);
+            for (var i = 0; i < clampedCount; ++i)
+            {
+                var seg = revealPauses.Get(i);
+                if (globalGraphemeIndex < seg.Boundary && FloatUtil.IsFinite(seg.ExtraFade) && seg.ExtraFade > 0f)
+                {
+                    effectiveCursor += seg.ExtraFade;
+                }
+            }
+
+            return Mathf.Clamp01((effectiveCursor - globalGraphemeIndex) / revealFadeGraphemes);
         }
 
         public bool TryHitLink(Vector2 normalizedViewportPoint, out TextBlockLinkHit hit)
@@ -1681,13 +1732,18 @@ namespace Milestro.Components.Internal
                         continue;
                     }
 
+                    var localPauses = UnitySkiaRenderTextureSurface.RevealPauseBuffer.Shift(
+                        in revealPauses, revealPauseCount, prefix[index], out var localPauseCount);
                     commands.DrawParagraphRevealed(paragraphs[index],
                         paintPosition + verticalLayoutMetrics.FrameOffsets[index] * fitScale,
                         clipRect,
                         fitScale,
                         localReveal,
                         revealFadeGraphemes,
-                        revealFadeOffsetY);
+                        revealFadeOffsetY,
+                        revealSettledGraphemes - prefix[index],
+                        localPauses,
+                        localPauseCount);
                 }
             }
             else
@@ -3891,13 +3947,18 @@ namespace Milestro.Components.Internal
                             continue;
                         }
 
+                        var localPauses = UnitySkiaRenderTextureSurface.RevealPauseBuffer.Shift(
+                            in revealPauses, revealPauseCount, prefix[index], out var localPauseCount);
                         commands.DrawParagraphRevealed(paragraphs[index],
                             ResolveHorizontalBlockPaintPosition(index, paintPosition, viewport.VisualScrollOffset.x),
                             clipRect,
                             fitScale,
                             localReveal,
                             revealFadeGraphemes,
-                            revealFadeOffsetY);
+                            revealFadeOffsetY,
+                            revealSettledGraphemes - prefix[index],
+                            localPauses,
+                            localPauseCount);
                     }
                 }
                 else

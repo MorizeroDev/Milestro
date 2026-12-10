@@ -4065,9 +4065,7 @@ void ParagraphImpl::paintVertical(ParagraphPainter* painter, SkScalar x, SkScala
 void ParagraphImpl::paintVerticalRevealed(ParagraphPainter* painter,
                                           SkScalar x,
                                           SkScalar y,
-                                          float revealedGraphemes,
-                                          float fadeGraphemes,
-                                          SkScalar fadeOffsetY) {
+                                          const RevealParams& params) {
     ensureVerticalLayoutReady();
     if (painter == nullptr) {
         throw std::invalid_argument("vertical paint requires a painter");
@@ -4154,7 +4152,7 @@ void ParagraphImpl::paintVerticalRevealed(ParagraphPainter* painter,
         float fAlpha;
     };
 
-    const SkScalar effOffsetY = SkIsFinite(fadeOffsetY) ? fadeOffsetY : 0.0f;
+    const SkScalar effOffsetY = SkIsFinite(params.fadeOffsetY) ? params.fadeOffsetY : 0.0f;
     this->ensureGraphemeMapping();
 
     // 1. Per-cluster backgrounds modulated by grapheme reveal weight
@@ -4179,7 +4177,7 @@ void ParagraphImpl::paintVerticalRevealed(ParagraphPainter* painter,
                 continue;
             }
             const size_t g = getGraphemeIndexAtUtf8(cluster.textRange().start);
-            const float w = graphemeRevealWeight(g, revealedGraphemes, fadeGraphemes);
+            const float w = graphemeRevealWeight(g, params);
             if (w <= 0.0f) {
                 continue;
             }
@@ -4276,7 +4274,7 @@ void ParagraphImpl::paintVerticalRevealed(ParagraphPainter* painter,
                     continue;
                 }
                 const size_t g = getGraphemeIndexAtUtf8(glyphText);
-                const float w = graphemeRevealWeight(g, revealedGraphemes, fadeGraphemes);
+                const float w = graphemeRevealWeight(g, params);
                 if (w <= 0.0f) {
                     flushGlyphs();
                     currentWeight = -1.0f;
@@ -4314,7 +4312,7 @@ void ParagraphImpl::paintVerticalRevealed(ParagraphPainter* painter,
                     ? 0
                     : std::min(column.affix.insertion, fText.size() - 1);
             const size_t gEll = getGraphemeIndexAtUtf8(clampedIns);
-            const float wEll = graphemeRevealWeight(gEll, revealedGraphemes, fadeGraphemes);
+            const float wEll = graphemeRevealWeight(gEll, params);
             if (wEll > 0.0f) {
                 for (const auto& run : column.affix.runs) {
                     if (run.glyphs.empty()) {
@@ -4352,7 +4350,7 @@ void ParagraphImpl::paintVerticalRevealed(ParagraphPainter* painter,
     for (size_t column = 0; column < fVerticalColumns.size(); ++column) {
         for (const auto& [span, origin] : verticalRubyPlacements(column)) {
             const size_t gBase = getGraphemeIndexAtUtf8(span->input.baseRange.start);
-            const float w = graphemeRevealWeight(gBase, revealedGraphemes, fadeGraphemes);
+            const float w = graphemeRevealWeight(gBase, params);
             if (w <= 0.0f) {
                 continue;
             }
@@ -4477,7 +4475,7 @@ void ParagraphImpl::paintVerticalRevealed(ParagraphPainter* painter,
     for (size_t column = 0; column < fVerticalColumns.size(); ++column) {
         for (const auto& [span, origin] : verticalTateChuYokoPlacements(column)) {
             const size_t gStart = getGraphemeIndexAtUtf8(span->range.start);
-            const float wFirst = graphemeRevealWeight(gStart, revealedGraphemes, fadeGraphemes);
+            const float wFirst = graphemeRevealWeight(gStart, params);
             if (wFirst <= 0.0f) {
                 continue;
             }
@@ -4486,12 +4484,24 @@ void ParagraphImpl::paintVerticalRevealed(ParagraphPainter* painter,
             if (span->squeeze != 1) {
                 painter->scale(span->squeeze, 1);
             }
-            span->content->paintRevealed(painter,
-                                         0,
-                                         0,
-                                         revealedGraphemes - static_cast<float>(gStart),
-                                         fadeGraphemes,
-                                         effOffsetY);
+            const float shift = static_cast<float>(gStart);
+            RevealParams localParams = params;
+            localParams.revealedGraphemes = params.revealedGraphemes - shift;
+            localParams.settledGraphemes = params.settledGraphemes - shift;
+            localParams.fadeOffsetY = effOffsetY;
+            std::vector<RevealPauseSegment> localPauses;
+            if (params.pauses != nullptr && params.pauseCount > 0) {
+                localPauses.reserve(params.pauseCount);
+                for (size_t pi = 0; pi < params.pauseCount; ++pi) {
+                    const float localBoundary = params.pauses[pi].boundary - shift;
+                    if (localBoundary > 0.0f) {
+                        localPauses.push_back({localBoundary, params.pauses[pi].extraFade});
+                    }
+                }
+            }
+            localParams.pauses = localPauses.empty() ? nullptr : localPauses.data();
+            localParams.pauseCount = localPauses.size();
+            span->content->paintRevealed(painter, 0, 0, localParams);
             painter->restore();
         }
     }
@@ -4550,7 +4560,7 @@ void ParagraphImpl::paintVerticalRevealed(ParagraphPainter* painter,
                 continue;
             }
             const size_t g = getGraphemeIndexAtUtf8(cluster.textRange().start);
-            const float w = graphemeRevealWeight(g, revealedGraphemes, fadeGraphemes);
+            const float w = graphemeRevealWeight(g, params);
             if (w <= 0.0f) {
                 continue;
             }

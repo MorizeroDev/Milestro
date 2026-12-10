@@ -56,6 +56,112 @@ namespace Milestro.Skia
         }
 
         [StructLayout(LayoutKind.Sequential)]
+        internal struct RevealPauseSegment : IEquatable<RevealPauseSegment>
+        {
+            public float Boundary;
+            public float ExtraFade;
+
+            public RevealPauseSegment(float boundary, float extraFade)
+            {
+                Boundary = boundary;
+                ExtraFade = extraFade;
+            }
+
+            public bool Equals(RevealPauseSegment other)
+            {
+                return BitConverter.SingleToInt32Bits(Boundary) == BitConverter.SingleToInt32Bits(other.Boundary) &&
+                       BitConverter.SingleToInt32Bits(ExtraFade) == BitConverter.SingleToInt32Bits(other.ExtraFade);
+            }
+
+            public override bool Equals(object? obj) => obj is RevealPauseSegment other && Equals(other);
+
+            public override int GetHashCode() => HashCode.Combine(Boundary, ExtraFade);
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        internal struct RevealPauseBuffer
+        {
+            internal const int MaxCount = 8;
+
+            public RevealPauseSegment Slot0;
+            public RevealPauseSegment Slot1;
+            public RevealPauseSegment Slot2;
+            public RevealPauseSegment Slot3;
+            public RevealPauseSegment Slot4;
+            public RevealPauseSegment Slot5;
+            public RevealPauseSegment Slot6;
+            public RevealPauseSegment Slot7;
+
+            public RevealPauseSegment Get(int index) => index switch
+            {
+                0 => Slot0,
+                1 => Slot1,
+                2 => Slot2,
+                3 => Slot3,
+                4 => Slot4,
+                5 => Slot5,
+                6 => Slot6,
+                7 => Slot7,
+                _ => default
+            };
+
+            public void Set(int index, RevealPauseSegment value)
+            {
+                switch (index)
+                {
+                    case 0: Slot0 = value; break;
+                    case 1: Slot1 = value; break;
+                    case 2: Slot2 = value; break;
+                    case 3: Slot3 = value; break;
+                    case 4: Slot4 = value; break;
+                    case 5: Slot5 = value; break;
+                    case 6: Slot6 = value; break;
+                    case 7: Slot7 = value; break;
+                }
+            }
+
+            public static RevealPauseBuffer Shift(in RevealPauseBuffer source,
+                int sourceCount,
+                float offset,
+                out int shiftedCount)
+            {
+                var result = default(RevealPauseBuffer);
+                shiftedCount = 0;
+                var clamped = Mathf.Clamp(sourceCount, 0, MaxCount);
+                for (var i = 0; i < clamped; ++i)
+                {
+                    var seg = source.Get(i);
+                    var localBoundary = seg.Boundary - offset;
+                    if (localBoundary > 0f && float.IsFinite(seg.ExtraFade) && seg.ExtraFade > 0f)
+                    {
+                        result.Set(shiftedCount++, new RevealPauseSegment(localBoundary, seg.ExtraFade));
+                    }
+                }
+
+                return result;
+            }
+
+            public static bool SequenceEquals(in RevealPauseBuffer a, int countA, in RevealPauseBuffer b, int countB)
+            {
+                if (countA != countB)
+                {
+                    return false;
+                }
+
+                var clamped = Mathf.Clamp(countA, 0, MaxCount);
+                for (var i = 0; i < clamped; ++i)
+                {
+                    if (!a.Get(i).Equals(b.Get(i)))
+                    {
+                        return false;
+                    }
+                }
+
+                return true;
+            }
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
         internal struct DrawCommandPayload
         {
             public int Kind;
@@ -75,6 +181,9 @@ namespace Milestro.Skia
             public float RevealedGraphemes;
             public float FadeGraphemes;
             public float FadeOffsetY;
+            public float SettledGraphemes;
+            public int RevealPauseCount;
+            public RevealPauseBuffer RevealPauses;
         }
 
         [StructLayout(LayoutKind.Sequential)]
@@ -308,6 +417,9 @@ namespace Milestro.Skia
                 command->RevealedGraphemes = -1f;
                 command->FadeGraphemes = 0f;
                 command->FadeOffsetY = 0f;
+                command->SettledGraphemes = 0f;
+                command->RevealPauseCount = 0;
+                command->RevealPauses = default;
 
                 var submission = (RenderSubmissionPayload*)SubmissionPtr;
                 submission->AbiVersion = RenderPayloadAbiVersion;
@@ -1236,7 +1348,10 @@ namespace Milestro.Skia
                         FadeGraphemes = float.IsFinite(command.FadeGraphemes) && command.FadeGraphemes > 0f
                             ? command.FadeGraphemes
                             : 0f,
-                        FadeOffsetY = float.IsFinite(command.FadeOffsetY) ? command.FadeOffsetY : 0f
+                        FadeOffsetY = float.IsFinite(command.FadeOffsetY) ? command.FadeOffsetY : 0f,
+                        SettledGraphemes = 0f,
+                        RevealPauseCount = 0,
+                        RevealPauses = default
                     };
                     Marshal.StructureToPtr(payload, IntPtr.Add(commandsPtr, writeIndex * commandSize), false);
                     ++writeIndex;

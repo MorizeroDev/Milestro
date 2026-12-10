@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using Milestro.Components.Internal;
 using Milestro.RichTextParser;
+using Milestro.Skia;
 using Milestro.Util;
 using UnityEngine;
 using UnityEngine.Events;
@@ -55,10 +56,13 @@ namespace Milestro.Components
         [NonSerialized] private TextBlockRenderTextureProducer? m_producerCache;
         [NonSerialized] private readonly Dictionary<char, float> m_runtimePunctuationOverrides = new Dictionary<char, float>();
         [NonSerialized] private readonly List<ResolvedTimelineEvent> m_resolvedEvents = new List<ResolvedTimelineEvent>();
+        [NonSerialized] private readonly List<UnitySkiaRenderTextureSurface.RevealPauseSegment> m_activePauses =
+            new List<UnitySkiaRenderTextureSurface.RevealPauseSegment>(UnitySkiaRenderTextureSurface.RevealPauseBuffer.MaxCount);
         [NonSerialized] private bool m_hasSnapshot;
         [NonSerialized] private long m_capturedContentVersion;
         [NonSerialized] private int m_totalGraphemes;
         [NonSerialized] private float m_cursor;
+        [NonSerialized] private float m_settledGraphemes;
         [NonSerialized] private int m_nextEventIndex;
         [NonSerialized] private int m_lastPunctuationGrapheme = -1;
 
@@ -213,6 +217,8 @@ namespace Milestro.Components
             CurrentSpeedMultiplier = 1f;
             RemainingWaitSeconds = 0f;
             m_cursor = 0f;
+            m_settledGraphemes = 0f;
+            m_activePauses.Clear();
             m_nextEventIndex = 0;
             m_lastPunctuationGrapheme = -1;
 
@@ -222,7 +228,7 @@ namespace Milestro.Components
                 CaptureDocumentSnapshot(producer);
                 producer.revealFadeGraphemes = Mathf.Max(0f, m_fadeGraphemes);
                 producer.revealFadeOffsetY = m_fadeOffsetY;
-                producer.revealGraphemes = 0f;
+                ApplyRevealState(producer);
             }
             else
             {
@@ -330,6 +336,8 @@ namespace Milestro.Components
             {
                 CaptureDocumentSnapshot(producer);
                 m_cursor = 0f;
+                m_settledGraphemes = 0f;
+                m_activePauses.Clear();
                 m_nextEventIndex = 0;
                 m_lastPunctuationGrapheme = -1;
                 CurrentSpeedMultiplier = 1f;
@@ -355,13 +363,16 @@ namespace Milestro.Components
                     if (remainingDelta < RemainingWaitSeconds)
                     {
                         RemainingWaitSeconds -= remainingDelta;
+                        AdvancePauseFade(remainingDelta, m_cursor);
                         remainingDelta = 0f;
-                        producer.revealGraphemes = m_cursor;
+                        ApplyRevealState(producer);
                         return;
                     }
 
-                    remainingDelta -= RemainingWaitSeconds;
+                    var waitConsumed = RemainingWaitSeconds;
+                    remainingDelta -= waitConsumed;
                     RemainingWaitSeconds = 0f;
+                    AdvancePauseFade(waitConsumed, m_cursor);
                 }
 
                 var triggeredWait = false;
@@ -435,14 +446,16 @@ namespace Milestro.Components
 
                 if (remainingDelta <= 0f)
                 {
-                    producer.revealGraphemes = m_cursor;
+                    ApplyRevealState(producer);
                     return;
                 }
 
                 var effectiveRate = EffectiveCharactersPerSecond();
                 if (effectiveRate <= Epsilon)
                 {
-                    producer.revealGraphemes = m_cursor;
+                    AdvancePauseFade(remainingDelta, m_cursor);
+                    remainingDelta = 0f;
+                    ApplyRevealState(producer);
                     return;
                 }
 
@@ -452,19 +465,21 @@ namespace Milestro.Components
                 if (maxAdvance + Epsilon < neededGraphemes)
                 {
                     m_cursor += maxAdvance;
+                    PruneSettledPauses();
                     remainingDelta = 0f;
-                    producer.revealGraphemes = m_cursor;
+                    ApplyRevealState(producer);
                     return;
                 }
 
                 var consumedSeconds = neededGraphemes / effectiveRate;
                 m_cursor = nextMilestone;
+                PruneSettledPauses();
                 remainingDelta = Mathf.Max(0f, remainingDelta - consumedSeconds);
             }
 
             if (!IsCompleted)
             {
-                producer.revealGraphemes = m_cursor;
+                ApplyRevealState(producer);
             }
         }
 
@@ -475,7 +490,111 @@ namespace Milestro.Components
                 return 0f;
             }
 
-            return m_totalGraphemes + Mathf.Max(0f, m_fadeGraphemes);
+            var fade = Mathf.Max(0f, m_fadeGraphemes);
+            if (fade <= 0f || m_settledGraphemes + Epsilon >= m_totalGraphemes)
+            {
+                return m_totalGraphemes;
+            }
+
+            var extraAtEnd = 0f;
+            for (var i = 0; i < m_activePauses.Count; ++i)
+            {
+                if (m_activePauses[i].Boundary + Epsilon >= m_totalGraphemes)
+                {
+                    extraAtEnd += m_activePauses[i].ExtraFade;
+                }
+            }
+
+            return m_totalGraphemes + Mathf.Max(0f, fade - extraAtEnd);
+        }
+
+        private void AdvancePauseFade(float deltaSeconds, float boundary)
+        {
+            if (deltaSeconds <= 0f || m_fadeGraphemes <= 0f || boundary <= 0f || boundary <= m_settledGraphemes + Epsilon)
+            {
+                return;
+            }
+
+            var rate = EffectiveCharactersPerSecond();
+            if (rate <= Epsilon)
+            {
+                rate = FloatUtil.IsFinite(m_charactersPerSecond) ? Mathf.Max(0f, m_charactersPerSecond) : 0f;
+            }
+
+            if (rate <= Epsilon)
+            {
+                return;
+            }
+
+            var advance = deltaSeconds * rate;
+            if (advance <= 0f)
+            {
+                return;
+            }
+
+            if (m_activePauses.Count > 0 &&
+                Mathf.Abs(m_activePauses[m_activePauses.Count - 1].Boundary - boundary) <= Epsilon)
+            {
+                var last = m_activePauses[m_activePauses.Count - 1];
+                m_activePauses[m_activePauses.Count - 1] = new UnitySkiaRenderTextureSurface.RevealPauseSegment(
+                    last.Boundary,
+                    Mathf.Min(m_fadeGraphemes, last.ExtraFade + advance));
+            }
+            else
+            {
+                if (m_activePauses.Count >= UnitySkiaRenderTextureSurface.RevealPauseBuffer.MaxCount)
+                {
+                    m_settledGraphemes = Mathf.Max(m_settledGraphemes, m_activePauses[0].Boundary);
+                    m_activePauses.RemoveAt(0);
+                }
+
+                m_activePauses.Add(new UnitySkiaRenderTextureSurface.RevealPauseSegment(
+                    boundary,
+                    Mathf.Min(m_fadeGraphemes, advance)));
+            }
+
+            PruneSettledPauses();
+        }
+
+        private void PruneSettledPauses()
+        {
+            if (m_activePauses.Count == 0)
+            {
+                return;
+            }
+
+            if (m_fadeGraphemes <= 0f)
+            {
+                m_activePauses.Clear();
+                return;
+            }
+
+            var suffixExtra = 0f;
+            for (var i = m_activePauses.Count - 1; i >= 0; --i)
+            {
+                var seg = m_activePauses[i];
+                suffixExtra += seg.ExtraFade;
+                var lastGraphemeBeforeBoundary = Mathf.CeilToInt(seg.Boundary - Epsilon) - 1;
+                if (lastGraphemeBeforeBoundary < 0 ||
+                    m_cursor + suffixExtra - lastGraphemeBeforeBoundary >= m_fadeGraphemes - Epsilon)
+                {
+                    m_settledGraphemes = Mathf.Max(m_settledGraphemes, seg.Boundary);
+                    m_activePauses.RemoveRange(0, i + 1);
+                    break;
+                }
+            }
+        }
+
+        private void ApplyRevealState(TextBlockRenderTextureProducer producer)
+        {
+            var buffer = default(UnitySkiaRenderTextureSurface.RevealPauseBuffer);
+            var count = Mathf.Min(m_activePauses.Count, UnitySkiaRenderTextureSurface.RevealPauseBuffer.MaxCount);
+            for (var i = 0; i < count; ++i)
+            {
+                buffer.Set(i, m_activePauses[i]);
+            }
+
+            producer.SetRevealProgress(m_cursor, m_settledGraphemes, buffer, count);
         }
 
         private float ResolveNextMilestone(float completionTarget)
@@ -570,6 +689,8 @@ namespace Milestro.Components
             IsPlaying = false;
             IsCompleted = true;
             RemainingWaitSeconds = 0f;
+            m_settledGraphemes = 0f;
+            m_activePauses.Clear();
             if (producer != null)
             {
                 producer.revealGraphemes = -1f;

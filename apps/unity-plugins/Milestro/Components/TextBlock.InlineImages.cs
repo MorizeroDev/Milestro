@@ -110,7 +110,7 @@ namespace Milestro.Components
                 if (revealGraphemes >= 0f)
                 {
                     var graphemeIndex = producer.GetGraphemeIndexAtUtf16(item.StartUtf16);
-                    revealAlpha = TextBlockRenderTarget.EvaluateRevealWeight(graphemeIndex, revealGraphemes, revealFade);
+                    revealAlpha = producer.EvaluateRevealWeight(graphemeIndex);
                     if (revealAlpha <= 0f)
                     {
                         continue;

@@ -110,6 +110,20 @@ public:
 
     virtual void paint(ParagraphPainter* painter, SkScalar x, SkScalar y) = 0;
 
+    struct RevealPauseSegment {
+        float boundary = 0.0f;
+        float extraFade = 0.0f;
+    };
+
+    struct RevealParams {
+        float revealedGraphemes = -1.0f;
+        float fadeGraphemes = 0.0f;
+        SkScalar fadeOffsetY = 0.0f;
+        float settledGraphemes = 0.0f;
+        const RevealPauseSegment* pauses = nullptr;
+        size_t pauseCount = 0;
+    };
+
     virtual void paintRevealed(SkCanvas* canvas,
                                SkScalar x,
                                SkScalar y,
@@ -123,6 +137,16 @@ public:
                                float revealedGraphemes,
                                float fadeGraphemes,
                                SkScalar fadeOffsetY) = 0;
+
+    virtual void paintRevealed(SkCanvas* canvas,
+                               SkScalar x,
+                               SkScalar y,
+                               const RevealParams& params) = 0;
+
+    virtual void paintRevealed(ParagraphPainter* painter,
+                               SkScalar x,
+                               SkScalar y,
+                               const RevealParams& params) = 0;
 
     virtual size_t getGraphemeCount() const = 0;
 

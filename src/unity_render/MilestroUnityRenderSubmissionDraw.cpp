@@ -58,14 +58,25 @@ void DrawParagraphCommand(SkCanvas* canvas, const MilestroUnityDrawCommand& comm
     const bool hasClip = command.clipWidth > 0.0f && command.clipHeight > 0.0f;
     const bool hasScale = contentScale != 1.0f;
     const bool useRevealed = std::isfinite(command.revealedGraphemes) && command.revealedGraphemes >= 0.0f;
+    ::skia::textlayout::Paragraph::RevealPauseSegment revealPauses[kMilestroUnityMaxRevealPauses] = {};
+    ::skia::textlayout::Paragraph::RevealParams revealParams;
+    if (useRevealed) {
+        revealParams.revealedGraphemes = command.revealedGraphemes;
+        revealParams.fadeGraphemes = command.fadeGraphemes;
+        revealParams.fadeOffsetY = command.fadeOffsetY;
+        revealParams.settledGraphemes = command.settledGraphemes;
+        const int32_t clampedCount =
+                std::clamp(command.revealPauseCount, 0, kMilestroUnityMaxRevealPauses);
+        for (int32_t i = 0; i < clampedCount; ++i) {
+            revealPauses[i].boundary = command.revealPauses[i].boundary;
+            revealPauses[i].extraFade = command.revealPauses[i].extraFade;
+        }
+        revealParams.pauses = clampedCount > 0 ? revealPauses : nullptr;
+        revealParams.pauseCount = static_cast<size_t>(clampedCount);
+    }
     auto paintAt = [&](SkScalar drawX, SkScalar drawY) {
         if (useRevealed) {
-            paragraph->paintRevealed(canvas,
-                                     drawX,
-                                     drawY,
-                                     command.revealedGraphemes,
-                                     command.fadeGraphemes,
-                                     command.fadeOffsetY);
+            paragraph->paintRevealed(canvas, drawX, drawY, revealParams);
         } else {
             paragraph->paint(canvas, drawX, drawY);
         }

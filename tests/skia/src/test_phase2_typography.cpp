@@ -323,6 +323,59 @@ TEST_F(Phase2TypographyTest, P2_1_PaintRevealedHorizontalZeroReflowFadeAndRubyGa
     const double meanY0 = fadeStats0.weightedY / fadeStats0.totalInkWeight;
     const double meanY12 = fadeStats12.weightedY / fadeStats12.totalInkWeight;
     EXPECT_NEAR(meanY12 - meanY0, 6.0, 1.5); // weight=0.5 => (1 - 0.5) * 12 = +6px
+
+    // Decoupled pause fade: during a <wait> at grapheme 1 with fade=3, advancing pause extraFade
+    // completes grapheme 0's fade/slide without revealing grapheme 1.
+    auto renderWithParams = [&](const skia_text::Paragraph::RevealParams& params) {
+        SkBitmap bmp;
+        bmp.allocN32Pixels(320, 120);
+        bmp.eraseColor(SK_ColorWHITE);
+        SkCanvas canvas(bmp);
+        p->paintRevealed(&canvas, 10.0f, 10.0f, params);
+        return bmp;
+    };
+
+    const skia_text::Paragraph::RevealPauseSegment pauseAt1{1.0f, 2.0f};
+    skia_text::Paragraph::RevealParams waitSettledParams;
+    waitSettledParams.revealedGraphemes = 1.0f;
+    waitSettledParams.fadeGraphemes = 3.0f;
+    waitSettledParams.fadeOffsetY = 12.0f;
+    waitSettledParams.pauses = &pauseAt1;
+    waitSettledParams.pauseCount = 1;
+    const auto bmpWaitSettled = renderWithParams(waitSettledParams);
+    EXPECT_TRUE(BitmapsEqual(bmpWaitSettled, bmp1));
+
+    // Also verify Unity render submission forwards settledGraphemes & revealPauses identically.
+    MilestroUnityDrawCommand pauseCmd;
+    pauseCmd.kind = static_cast<int32_t>(MilestroUnityDrawCommandKind::Paragraph);
+    pauseCmd.resource = p.get();
+    pauseCmd.x = 10.0f;
+    pauseCmd.y = 10.0f;
+    pauseCmd.revealedGraphemes = 1.0f;
+    pauseCmd.fadeGraphemes = 3.0f;
+    pauseCmd.fadeOffsetY = 12.0f;
+    pauseCmd.revealPauseCount = 1;
+    pauseCmd.revealPauses[0] = {1.0f, 2.0f};
+
+    MilestroUnityRenderSubmission pauseSub;
+    pauseSub.abiVersion = kMilestroUnityRenderPayloadAbiVersion;
+    pauseSub.structSize = kMilestroUnityRenderSubmissionSize;
+    pauseSub.target.abiVersion = kMilestroUnityRenderPayloadAbiVersion;
+    pauseSub.target.structSize = kMilestroUnityRenderTargetPayloadSize;
+    pauseSub.target.effectiveScale = 1.0f;
+    pauseSub.target.deviceEpoch = 1;
+    pauseSub.target.clearBeforeDraw = 0;
+    pauseSub.commands = &pauseCmd;
+    pauseSub.commandCount = 1;
+
+    SkBitmap bmpSubPause;
+    bmpSubPause.allocN32Pixels(320, 120);
+    bmpSubPause.eraseColor(SK_ColorWHITE);
+    {
+        SkCanvas canvas(bmpSubPause);
+        milestro::unity_render::DrawSubmission(&canvas, pauseSub);
+    }
+    EXPECT_TRUE(BitmapsEqual(bmpSubPause, bmp1));
 }
 
 TEST_F(Phase2TypographyTest, P2_1_PaintRevealedVerticalCAbiAndUnitySubmission) {

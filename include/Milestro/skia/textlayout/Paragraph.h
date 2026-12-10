@@ -167,6 +167,20 @@ public:
         paragraph->paintRevealed(canvas, x, y, revealedGraphemes, fadeGraphemes, fadeOffsetY);
     }
 
+    void paintRevealed(SkCanvas* canvas,
+                       SkScalar x,
+                       SkScalar y,
+                       const ::skia::textlayout::Paragraph::RevealParams& params) {
+        paragraph->paintRevealed(canvas, x, y, params);
+    }
+
+    void paintRevealed(::skia::textlayout::ParagraphPainter* painter,
+                       SkScalar x,
+                       SkScalar y,
+                       const ::skia::textlayout::Paragraph::RevealParams& params) {
+        paragraph->paintRevealed(painter, x, y, params);
+    }
+
     void paintRevealed(::skia::textlayout::ParagraphPainter* painter,
                        SkScalar x,
                        SkScalar y,

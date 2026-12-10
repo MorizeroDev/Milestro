@@ -179,6 +179,100 @@ namespace Milestro.Tests
         }
 
         [Test]
+        public void Typewriter_WaitTag_ContinuesFadeAnimationWithoutRevealingPostWaitCharacters()
+        {
+            var textBlock = CreateTextBlock("WaitFadeHost", new Vector2(400f, 120f));
+            textBlock.Text = "AB<wait time=\"0.5\"/>CD";
+            var producer = textBlock.ProducerComponent();
+
+            var typewriter = textBlock.gameObject.AddComponent<TextBlockTypewriter>();
+            typewriter.charactersPerSecond = 10f;
+            typewriter.fadeGraphemes = 3f;
+            typewriter.fadeOffsetY = 8f;
+            typewriter.enablePunctuationPauses = false;
+
+            typewriter.Play();
+
+            // 0.2s reaches the <wait> boundary at grapheme 2 ('A'=0, 'B'=1 revealed; 'C'=2 gated).
+            typewriter.Step(0.2f);
+            Assert.That(typewriter.RevealedGraphemes, Is.EqualTo(2f).Within(0.001f));
+            Assert.That(producer.EvaluateRevealWeight(0), Is.EqualTo(2f / 3f).Within(0.001f));
+            Assert.That(producer.EvaluateRevealWeight(1), Is.EqualTo(1f / 3f).Within(0.001f));
+            Assert.That(producer.EvaluateRevealWeight(2), Is.EqualTo(0f).Within(0.001f));
+
+            // 0.1s into the wait: 'A' and 'B' continue fading in while 'C' stays completely hidden.
+            typewriter.Step(0.1f);
+            Assert.That(typewriter.RevealedGraphemes, Is.EqualTo(2f).Within(0.001f));
+            Assert.That(typewriter.RemainingWaitSeconds, Is.EqualTo(0.4f).Within(0.001f));
+            Assert.That(producer.EvaluateRevealWeight(0), Is.EqualTo(1f).Within(0.001f));
+            Assert.That(producer.EvaluateRevealWeight(1), Is.EqualTo(2f / 3f).Within(0.001f));
+            Assert.That(producer.EvaluateRevealWeight(2), Is.EqualTo(0f).Within(0.001f));
+
+            // Another 0.1s into the wait: 'B' finishes fading in (1.0) while 'C' is still hidden.
+            typewriter.Step(0.1f);
+            Assert.That(typewriter.RemainingWaitSeconds, Is.EqualTo(0.3f).Within(0.001f));
+            Assert.That(producer.EvaluateRevealWeight(1), Is.EqualTo(1f).Within(0.001f));
+            Assert.That(producer.EvaluateRevealWeight(2), Is.EqualTo(0f).Within(0.001f));
+
+            // Finish remaining 0.3s wait + 0.05s of typing 'C': 'A' and 'B' stay at 1.0, 'C' fades from 0 -> 0.5/3.
+            typewriter.Step(0.35f);
+            Assert.That(typewriter.RemainingWaitSeconds, Is.EqualTo(0f).Within(0.001f));
+            Assert.That(typewriter.RevealedGraphemes, Is.EqualTo(2.5f).Within(0.001f));
+            Assert.That(producer.EvaluateRevealWeight(0), Is.EqualTo(1f).Within(0.001f));
+            Assert.That(producer.EvaluateRevealWeight(1), Is.EqualTo(1f).Within(0.001f));
+            Assert.That(producer.EvaluateRevealWeight(2), Is.EqualTo(0.5f / 3f).Within(0.001f));
+        }
+
+        [Test]
+        public void Typewriter_ShortWaitAndConsecutiveWaits_KeepSmoothFadeWithoutRegression()
+        {
+            // Short wait (0.1s) shorter than fade duration (4 / 10 = 0.4s): no backwards jump when wait ends.
+            var shortBlock = CreateTextBlock("ShortWaitFadeHost", new Vector2(400f, 120f));
+            shortBlock.Text = "A<wait time=\"0.1\"/>B";
+            var shortProducer = shortBlock.ProducerComponent();
+            var shortWriter = shortBlock.gameObject.AddComponent<TextBlockTypewriter>();
+            shortWriter.charactersPerSecond = 10f;
+            shortWriter.fadeGraphemes = 4f;
+            shortWriter.enablePunctuationPauses = false;
+            shortWriter.Play();
+
+            // 0.1s reveals 'A' (weight 0.25), 0.1s wait advances 'A' to 0.50, 0.05s typing advances 'A' to 0.625 and 'B' to 0.125.
+            shortWriter.Step(0.25f);
+            Assert.That(shortWriter.RevealedGraphemes, Is.EqualTo(1.5f).Within(0.001f));
+            Assert.That(shortProducer.EvaluateRevealWeight(0), Is.EqualTo(0.625f).Within(0.001f));
+            Assert.That(shortProducer.EvaluateRevealWeight(1), Is.EqualTo(0.125f).Within(0.001f));
+
+            // Multiple consecutive waits within fadeGraphemes: earlier settled graphemes stay at 1.0.
+            var multiBlock = CreateTextBlock("MultiWaitFadeHost", new Vector2(400f, 120f));
+            multiBlock.Text = "A<wait time=\"0.5\"/>B<wait time=\"0.5\"/>C";
+            var multiProducer = multiBlock.ProducerComponent();
+            var multiWriter = multiBlock.gameObject.AddComponent<TextBlockTypewriter>();
+            multiWriter.charactersPerSecond = 10f;
+            multiWriter.fadeGraphemes = 3f;
+            multiWriter.enablePunctuationPauses = false;
+            multiWriter.Play();
+
+            // 0.1s ('A') + 0.5s (wait 1 settles 'A') + 0.1s ('B') + 0.1s (into wait 2).
+            multiWriter.Step(0.8f);
+            Assert.That(multiWriter.RevealedGraphemes, Is.EqualTo(2f).Within(0.001f));
+            Assert.That(multiProducer.EvaluateRevealWeight(0), Is.EqualTo(1f).Within(0.001f));
+            Assert.That(multiProducer.EvaluateRevealWeight(1), Is.EqualTo(2f / 3f).Within(0.001f));
+            Assert.That(multiProducer.EvaluateRevealWeight(2), Is.EqualTo(0f).Within(0.001f));
+
+            // Trailing wait completes immediately once the wait ends if all graphemes already finished fading.
+            var tailBlock = CreateTextBlock("TailWaitFadeHost", new Vector2(400f, 120f));
+            tailBlock.Text = "AB<wait time=\"0.5\"/>";
+            var tailWriter = tailBlock.gameObject.AddComponent<TextBlockTypewriter>();
+            tailWriter.charactersPerSecond = 10f;
+            tailWriter.fadeGraphemes = 3f;
+            tailWriter.enablePunctuationPauses = false;
+            tailWriter.Play();
+
+            tailWriter.Step(0.7f);
+            Assert.That(tailWriter.IsCompleted, Is.True);
+        }
+
+        [Test]
         public void ProgressiveReveal_MarksPaintChangedOnly_ZeroRelayout_AndMapsMultiBlockGraphemes()
         {
             var textBlock = CreateTextBlock("RevealMetrics", new Vector2(320f, 120f));

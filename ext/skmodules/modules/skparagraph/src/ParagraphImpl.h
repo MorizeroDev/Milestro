@@ -213,6 +213,14 @@ public:
                        float revealedGraphemes,
                        float fadeGraphemes,
                        SkScalar fadeOffsetY) override;
+    void paintRevealed(SkCanvas* canvas,
+                       SkScalar x,
+                       SkScalar y,
+                       const RevealParams& params) override;
+    void paintRevealed(ParagraphPainter* painter,
+                       SkScalar x,
+                       SkScalar y,
+                       const RevealParams& params) override;
     size_t getGraphemeCount() const override;
     bool getGraphemeUtf16Range(size_t graphemeIndex,
                                size_t& startUtf16,
@@ -307,8 +315,7 @@ public:
     size_t getGraphemeIndexAtUtf8(TextIndex utf8Offset) const;
     TextRange getGraphemeUtf8Range(size_t graphemeIndex) const;
     float graphemeRevealWeight(size_t graphemeIndex,
-                               float revealedGraphemes,
-                               float fadeGraphemes) const;
+                               const RevealParams& params) const;
     static bool IsHangingOpeningPunctuation(SkUnichar ch);
     static bool IsHangingClosingPunctuation(SkUnichar ch);
     SkUnichar firstCodePointOfCluster(const Cluster& cluster) const;
@@ -402,9 +409,7 @@ public:
     void paintVerticalRevealed(ParagraphPainter* painter,
                                SkScalar x,
                                SkScalar y,
-                               float revealedGraphemes,
-                               float fadeGraphemes,
-                               SkScalar fadeOffsetY);
+                               const RevealParams& params);
     std::vector<TextBox> getVerticalRectsForRange(unsigned start, unsigned end, bool inlineBox = false);
     PositionWithAffinity getVerticalGlyphPositionAtCoordinate(SkScalar dx, SkScalar dy);
     bool getVerticalGlyphClusterAt(TextIndex codeUnitIndex, GlyphClusterInfo* glyphInfo);

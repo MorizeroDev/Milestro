@@ -51,6 +51,16 @@ namespace Milestro.Components.Internal
 
         void SetRevealState(float revealGraphemes, float revealFadeGraphemes, float revealFadeOffsetY)
         {
+            SetRevealState(revealGraphemes, revealFadeGraphemes, revealFadeOffsetY, 0f, default, 0);
+        }
+
+        void SetRevealState(float revealGraphemes,
+            float revealFadeGraphemes,
+            float revealFadeOffsetY,
+            float revealSettledGraphemes,
+            UnitySkiaRenderTextureSurface.RevealPauseBuffer revealPauses,
+            int revealPauseCount)
+        {
         }
 
         void SetActivePageIndex(int pageIndex)

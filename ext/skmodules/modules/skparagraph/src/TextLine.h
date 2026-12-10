@@ -9,6 +9,7 @@
 #include "include/private/SkTArray.h"
 #include "modules/skparagraph/include/DartTypes.h"
 #include "modules/skparagraph/include/Metrics.h"
+#include "modules/skparagraph/include/Paragraph.h"
 #include "modules/skparagraph/include/ParagraphPainter.h"
 #include "modules/skparagraph/include/ParagraphStyle.h"
 #include "modules/skparagraph/include/TextStyle.h"
@@ -129,9 +130,7 @@ public:
     void paintRevealed(ParagraphPainter* painter,
                        SkScalar x,
                        SkScalar y,
-                       float revealedGraphemes,
-                       float fadeGraphemes,
-                       SkScalar fadeOffsetY);
+                       const Paragraph::RevealParams& params);
     void visit(SkScalar x, SkScalar y);
     void ensureTextBlobCachePopulated();
 

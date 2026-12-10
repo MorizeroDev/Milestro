@@ -54,6 +54,9 @@ namespace Milestro.Skia
             public float RevealedGraphemes;
             public float FadeGraphemes;
             public float FadeOffsetY;
+            public float SettledGraphemes;
+            public int RevealPauseCount;
+            public UnitySkiaRenderTextureSurface.RevealPauseBuffer RevealPauses;
         }
 
         private const int MaxStackAllocRecordedCommands = 32;
@@ -115,7 +118,10 @@ namespace Milestro.Skia
             float contentScale,
             float revealedGraphemes,
             float fadeGraphemes = 0f,
-            float fadeOffsetY = 0f)
+            float fadeOffsetY = 0f,
+            float settledGraphemes = 0f,
+            UnitySkiaRenderTextureSurface.RevealPauseBuffer revealPauses = default,
+            int revealPauseCount = 0)
         {
             if (paragraph == null)
             {
@@ -136,6 +142,9 @@ namespace Milestro.Skia
                 RevealedGraphemes = FloatUtil.IsFinite(revealedGraphemes) ? revealedGraphemes : -1f,
                 FadeGraphemes = FloatUtil.IsFinite(fadeGraphemes) && fadeGraphemes > 0f ? fadeGraphemes : 0f,
                 FadeOffsetY = FloatUtil.IsFinite(fadeOffsetY) ? fadeOffsetY : 0f,
+                SettledGraphemes = FloatUtil.IsFinite(settledGraphemes) ? settledGraphemes : 0f,
+                RevealPauseCount = Mathf.Clamp(revealPauseCount, 0, UnitySkiaRenderTextureSurface.RevealPauseBuffer.MaxCount),
+                RevealPauses = revealPauses,
                 KeepAlive = paragraph
             });
         }
@@ -430,7 +439,10 @@ namespace Milestro.Skia
                     FadeGraphemes = FloatUtil.IsFinite(command.FadeGraphemes) && command.FadeGraphemes > 0f
                         ? command.FadeGraphemes
                         : 0f,
-                    FadeOffsetY = FloatUtil.IsFinite(command.FadeOffsetY) ? command.FadeOffsetY : 0f
+                    FadeOffsetY = FloatUtil.IsFinite(command.FadeOffsetY) ? command.FadeOffsetY : 0f,
+                    SettledGraphemes = FloatUtil.IsFinite(command.SettledGraphemes) ? command.SettledGraphemes : 0f,
+                    RevealPauseCount = Mathf.Clamp(command.RevealPauseCount, 0, UnitySkiaRenderTextureSurface.RevealPauseBuffer.MaxCount),
+                    RevealPauses = command.RevealPauses
                 };
             }
         }

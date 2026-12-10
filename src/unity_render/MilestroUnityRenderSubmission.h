@@ -34,6 +34,13 @@ enum class MilestroUnityRenderSubmissionStatus : int32_t {
     Skipped = 2,
 };
 
+inline constexpr int32_t kMilestroUnityMaxRevealPauses = 8;
+
+struct MilestroUnityRevealPause {
+    float boundary = 0.0f;
+    float extraFade = 0.0f;
+};
+
 struct MilestroUnityDrawCommand {
     int32_t kind = 0;
     void* resource = nullptr;
@@ -54,6 +61,9 @@ struct MilestroUnityDrawCommand {
     float revealedGraphemes = -1.0f;
     float fadeGraphemes = 0.0f;
     float fadeOffsetY = 0.0f;
+    float settledGraphemes = 0.0f;
+    int32_t revealPauseCount = 0;
+    MilestroUnityRevealPause revealPauses[kMilestroUnityMaxRevealPauses] = {};
 };
 
 struct MilestroUnityRenderSubmission {
