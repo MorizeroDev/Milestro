@@ -36,16 +36,27 @@ namespace Milestro.RichTextParser.Css
         {
             if (declarations == null) throw new ArgumentNullException(nameof(declarations));
             var style = CreateDefault();
-            Apply(style, declarations, allowTextCssProperties: false, out _);
+            Apply(style, declarations, allowTextCssProperties: false, out _, out _);
             return style;
         }
 
         internal static void Apply(RubyStyle style, string declarations, bool allowTextCssProperties, out bool explicitPosition)
         {
+            Apply(style, declarations, allowTextCssProperties, out explicitPosition, out _);
+        }
+
+        internal static void Apply(
+            RubyStyle style,
+            string declarations,
+            bool allowTextCssProperties,
+            out bool explicitPosition,
+            out bool explicitSize)
+        {
             if (style == null) throw new ArgumentNullException(nameof(style));
             if (declarations == null) throw new ArgumentNullException(nameof(declarations));
 
             explicitPosition = false;
+            explicitSize = false;
             var parser = new CssDeclarationParser(declarations);
             while (parser.TryRead(out var declaration))
             {
@@ -54,7 +65,7 @@ namespace Milestro.RichTextParser.Css
                     throw new InvalidCastException($"invalid Ruby CSS declaration: {declaration.Raw}");
                 }
 
-                ParseDeclaration(style, declaration, allowTextCssProperties, ref explicitPosition);
+                ParseDeclaration(style, declaration, allowTextCssProperties, ref explicitPosition, ref explicitSize);
             }
         }
 
@@ -62,7 +73,8 @@ namespace Milestro.RichTextParser.Css
             RubyStyle style,
             CssDeclaration declaration,
             bool allowTextCssProperties,
-            ref bool explicitPosition)
+            ref bool explicitPosition,
+            ref bool explicitSize)
         {
             var property = declaration.Property;
             var value = declaration.Value;
@@ -115,6 +127,7 @@ namespace Milestro.RichTextParser.Css
                 }
 
                 style.FontSizeMultiplier = fontSizeMultiplier;
+                explicitSize = true;
             }
             else if (isCustomProperty && property.Equals("--milestro-ruby-gap", StringComparison.Ordinal))
             {

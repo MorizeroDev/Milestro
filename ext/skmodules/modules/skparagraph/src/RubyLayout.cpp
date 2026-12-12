@@ -308,10 +308,8 @@ void ParagraphImpl::prepareRuby() {
         SkScalar wantedAfter = 0;
         if (input.style.overhang == RubyOverhang::Allow && annotationBounds.width() > baseWidth) {
             const SkScalar totalOver = annotationBounds.width() - baseWidth;
-            const SkScalar visualLeftOver = inlineBefore(input.style.alignment, totalOver);
-            const SkScalar visualRightOver = totalOver - visualLeftOver;
-            wantedBefore = leftToRight ? visualLeftOver : visualRightOver;
-            wantedAfter = leftToRight ? visualRightOver : visualLeftOver;
+            wantedBefore = inlineBefore(input.style.alignment, totalOver);
+            wantedAfter = totalOver - wantedBefore;
         }
 
         PreparedRuby item;
@@ -402,9 +400,10 @@ void ParagraphImpl::prepareRuby() {
         }
 
         // Clamp logical-before overhang
-        SkScalar availBefore = sp.wantedBefore;
+        SkScalar availBefore = 0;
         if (sp.wantedBefore > 0 && sp.clusters.start > 0) {
             SkScalar safe = 0;
+            bool resolved = false;
             for (ClusterIndex c = sp.clusters.start; c > 0; --c) {
                 const ClusterIndex prevC = c - 1;
                 const int neighborSpanIdx =
@@ -421,32 +420,39 @@ void ParagraphImpl::prepareRuby() {
                             } else {
                                 availBefore = half;
                             }
+                        } else {
+                            availBefore = sp.wantedBefore;
                         }
                     } else {
                         const SkScalar nbFree =
                                 std::max(0.0f, nb.baseWidth - nb.annotationBounds.width()) * 0.5f;
                         availBefore = std::min(sp.wantedBefore, safe + nbFree);
                     }
+                    resolved = true;
                     break;
                 }
-                if (fClusters[prevC].isHardBreak()) {
-                    break;
-                }
-                if (clusterIntrudesRubyBand(prevC, sp)) {
+                if (fClusters[prevC].isHardBreak() || clusterIntrudesRubyBand(prevC, sp)) {
                     availBefore = safe;
+                    resolved = true;
                     break;
                 }
                 safe += fClusters[prevC].width();
                 if (safe >= sp.wantedBefore) {
+                    availBefore = sp.wantedBefore;
+                    resolved = true;
                     break;
                 }
+            }
+            if (!resolved) {
+                availBefore = safe;
             }
         }
 
         // Clamp logical-after overhang
-        SkScalar availAfter = sp.wantedAfter;
+        SkScalar availAfter = 0;
         if (sp.wantedAfter > 0 && sp.clusters.end < realClusterCount) {
             SkScalar safe = 0;
+            bool resolved = false;
             for (ClusterIndex c = sp.clusters.end; c < realClusterCount; ++c) {
                 const int neighborSpanIdx = findSameSideSpanAt(c, sp.input.style.position, idx);
                 if (neighborSpanIdx >= 0) {
@@ -461,25 +467,31 @@ void ParagraphImpl::prepareRuby() {
                             } else {
                                 availAfter = half;
                             }
+                        } else {
+                            availAfter = sp.wantedAfter;
                         }
                     } else {
                         const SkScalar nbFree =
                                 std::max(0.0f, nb.baseWidth - nb.annotationBounds.width()) * 0.5f;
                         availAfter = std::min(sp.wantedAfter, safe + nbFree);
                     }
+                    resolved = true;
                     break;
                 }
-                if (fClusters[c].isHardBreak()) {
-                    break;
-                }
-                if (clusterIntrudesRubyBand(c, sp)) {
+                if (fClusters[c].isHardBreak() || clusterIntrudesRubyBand(c, sp)) {
                     availAfter = safe;
+                    resolved = true;
                     break;
                 }
                 safe += fClusters[c].width();
                 if (safe >= sp.wantedAfter) {
+                    availAfter = sp.wantedAfter;
+                    resolved = true;
                     break;
                 }
+            }
+            if (!resolved) {
+                availAfter = safe;
             }
         }
 
@@ -495,6 +507,7 @@ void ParagraphImpl::prepareRuby() {
     std::vector<SkScalar> trailing(fClusters.size(), 0);
     std::vector<bool> safetyAppliedBefore(fClusters.size(), false);
     std::vector<bool> safetyAppliedAfter(fClusters.size(), false);
+    std::vector<bool> clusterDistributed(fClusters.size(), false);
 
     std::vector<size_t> order(prepared.size());
     std::iota(order.begin(), order.end(), 0);
@@ -518,36 +531,46 @@ void ParagraphImpl::prepareRuby() {
             safetyAppliedAfter[last - 1] = true;
         }
 
-        SkScalar currentSpanWidth = 0;
-        for (size_t c = first; c < last; ++c) {
-            currentSpanWidth += fClusters[c].width() + leading[c] + trailing[c];
-        }
-        if (sp.desiredWidth <= currentSpanWidth) {
-            continue;
-        }
-        const SkScalar neededExtra = sp.desiredWidth - currentSpanWidth;
-        if (sp.input.style.alignment == RubyAlignment::SpaceBetween && last - first > 1 &&
-            sp.input.style.overhang == RubyOverhang::None) {
-            const SkScalar spacing = neededExtra / static_cast<SkScalar>(last - first - 1);
-            for (size_t c = first; c + 1 < last; ++c) {
-                trailing[c] += spacing;
-            }
-        } else if (sp.input.style.alignment == RubyAlignment::SpaceAround &&
-                   sp.input.style.overhang == RubyOverhang::None) {
-            const SkScalar spacing = neededExtra / static_cast<SkScalar>(last - first);
+        const bool distributeSpaceBetween =
+                sp.input.style.alignment == RubyAlignment::SpaceBetween && last - first > 1 &&
+                sp.input.style.overhang == RubyOverhang::None;
+        const bool distributeSpaceAround =
+                sp.input.style.alignment == RubyAlignment::SpaceAround &&
+                sp.input.style.overhang == RubyOverhang::None;
+
+        if (distributeSpaceBetween || distributeSpaceAround) {
+            SkScalar currentSpanWidth = 0;
             for (size_t c = first; c < last; ++c) {
-                leading[c] += spacing * 0.5f;
-                trailing[c] += spacing * 0.5f;
+                currentSpanWidth += fClusters[c].width() + leading[c] + trailing[c];
+            }
+            if (sp.desiredWidth <= currentSpanWidth) {
+                continue;
+            }
+            const SkScalar neededExtra = sp.desiredWidth - currentSpanWidth;
+            if (distributeSpaceBetween) {
+                const SkScalar spacing = neededExtra / static_cast<SkScalar>(last - first - 1);
+                for (size_t c = first; c + 1 < last; ++c) {
+                    trailing[c] += spacing;
+                }
+            } else {
+                const SkScalar spacing = neededExtra / static_cast<SkScalar>(last - first);
+                for (size_t c = first; c < last; ++c) {
+                    leading[c] += spacing * 0.5f;
+                    trailing[c] += spacing * 0.5f;
+                }
+            }
+            for (size_t c = first; c < last; ++c) {
+                clusterDistributed[c] = true;
             }
         } else {
-            const SkScalar totalPlannedExtra = sp.extraBefore + sp.extraAfter;
-            SkScalar addBefore = neededExtra * 0.5f;
-            if (totalPlannedExtra > 0) {
-                addBefore = neededExtra * (sp.extraBefore / totalPlannedExtra);
+            const SkScalar targetLeading = sp.safetyBefore + sp.extraBefore;
+            const SkScalar targetTrailing = sp.safetyAfter + sp.extraAfter;
+            if (leading[first] < targetLeading) {
+                leading[first] = targetLeading;
             }
-            const SkScalar addAfter = neededExtra - addBefore;
-            leading[first] += addBefore;
-            trailing[last - 1] += addAfter;
+            if (trailing[last - 1] < targetTrailing) {
+                trailing[last - 1] = targetTrailing;
+            }
         }
     }
 
@@ -555,18 +578,18 @@ void ParagraphImpl::prepareRuby() {
         const size_t first = sp.clusters.start;
         const size_t last = sp.clusters.end;
         SkScalar finalWidth = 0;
+        bool baseDistributed = false;
         for (size_t c = first; c < last; ++c) {
             finalWidth += fClusters[c].width() + leading[c] + trailing[c];
+            baseDistributed |= clusterDistributed[c];
         }
         // Compute where the base's visual left edge sits inside `[0, finalWidth]`.
         const SkScalar padBefore = leading[first] - sp.safetyBefore;
         const SkScalar padAfter = trailing[last - 1] - sp.safetyAfter;
         SkScalar baseVisualLeftInCell = 0;
-        if ((sp.input.style.alignment == RubyAlignment::SpaceBetween ||
-             sp.input.style.alignment == RubyAlignment::SpaceAround) &&
-            finalWidth > sp.baseWidth) {
-            // Distributed base glyphs span across `[padBefore, finalWidth - padAfter]`,
-            // so center the annotation over the full cell width.
+        if (baseDistributed && finalWidth > sp.baseWidth) {
+            // Distributed base glyphs span across `[0, finalWidth]`,
+            // so align the annotation over the full cell width.
             const SkScalar annExtra = finalWidth - sp.annotationBounds.width();
             const SkScalar annBefore = inlineBefore(sp.input.style.alignment, annExtra);
             const SkScalar annotationLeft =

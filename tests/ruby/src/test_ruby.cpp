@@ -1017,4 +1017,61 @@ TEST_F(RubyLayoutTest, OverhangAllowClampsBetweenAdjacentRubySpansAndTallNeighbo
     EXPECT_LE(rubyBox.right(), tallBaseBox.left() + 1.0f);
 }
 
+TEST_F(RubyLayoutTest, SpaceAroundAndSpaceBetweenOverhangAllowDoNotCollideOrClipStart) {
+    for (auto alignment : {RubyAlignment::SpaceAround, RubyAlignment::SpaceBetween}) {
+        SCOPED_TRACE(::testing::Message() << "alignment=" << static_cast<int>(alignment));
+        RubyStyle aboveStyle;
+        aboveStyle.position = RubyPosition::Above;
+        aboveStyle.alignment = alignment;
+        aboveStyle.overhang = RubyOverhang::Allow;
+        aboveStyle.fontSizeMultiplier = 0.85f;
+        aboveStyle.gap = 2.0f;
+
+        RubyStyle belowStyle = aboveStyle;
+        belowStyle.position = RubyPosition::Below;
+
+        // "行雲流水" [0,12) + " · " [12,16) + "東京" [16,22) + " (size=0.85, gap=2px)"
+        const std::string text = "行雲流水 · 東京 (size=0.85, gap=2px)";
+        auto paragraph = build(text,
+                               {{{0, 12}, "こううんりゅうすい", aboveStyle},
+                                {{16, 22}, "とうきょう", aboveStyle},
+                                {{16, 22}, "Tokyo", belowStyle}},
+                               1000);
+
+        const auto base0 = ink(*paragraph, false, {0, 12});
+        const auto base1 = ink(*paragraph, false, {16, 22});
+        SkRect above0 = SkRect::MakeEmpty();
+        SkRect above1 = SkRect::MakeEmpty();
+        SkRect below1 = SkRect::MakeEmpty();
+        paragraph->visit([&](int, const Paragraph::VisitorInfo* info) {
+            if (!info || !(info->flags & Paragraph::kRubyAnnotation_VisitorFlag)) {
+                return;
+            }
+            std::vector<SkRect> bounds(info->count);
+            info->font.getBounds({info->glyphs, static_cast<size_t>(info->count)}, bounds, nullptr);
+            for (int i = 0; i < info->count; ++i) {
+                bounds[i].offset(info->origin + info->positions[i]);
+                if (info->utf8Starts[i] < 12) {
+                    above0.join(bounds[i]);
+                } else if (info->utf8Starts[i] >= 16 && info->utf8Starts[i] < 22) {
+                    if (bounds[i].centerY() < base1.centerY()) {
+                        above1.join(bounds[i]);
+                    } else {
+                        below1.join(bounds[i]);
+                    }
+                }
+            }
+        });
+
+        ASSERT_FALSE(above0.isEmpty());
+        ASSERT_FALSE(above1.isEmpty());
+        ASSERT_FALSE(below1.isEmpty());
+        EXPECT_GE(above0.left(), -0.5f);
+        EXPECT_LE(above0.right(), above1.left() + 0.5f);
+        EXPECT_NEAR(above0.centerX(), base0.centerX(), 2.0f);
+        EXPECT_NEAR(above1.centerX(), base1.centerX(), 2.0f);
+        EXPECT_NEAR(below1.centerX(), base1.centerX(), 2.0f);
+    }
+}
+
 } // namespace

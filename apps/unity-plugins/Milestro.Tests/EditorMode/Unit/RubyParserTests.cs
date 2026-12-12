@@ -3,6 +3,7 @@ using Milestro.Extensions;
 using Milestro.RichTextParser;
 using Milestro.Skia.TextLayout;
 using NUnit.Framework;
+using UnityEngine;
 
 namespace Milestro.Tests
 {
@@ -111,11 +112,66 @@ namespace Milestro.Tests
             Assert.Throws<System.InvalidCastException>(() => parser.ConvertToSegments());
         }
 
-        private static ParagraphPayload Parse(string markup)
+        [Test]
+        public void RtFontSizeMapsToMultiplierAndMilestroRubySizeWinsWhenBothPresent()
+        {
+            var inlineEm = Parse("<ruby>漢字<rt style=\"font-size: 0.85em\">かんじ</rt></ruby>");
+            Assert.That(inlineEm.RubyAnnotations[0].Style.FontSizeMultiplier, Is.EqualTo(0.85f).Within(1e-4f));
+
+            var inlinePercent = Parse("<ruby>漢字<rt style=\"font-size: 75%\">かんじ</rt></ruby>");
+            Assert.That(inlinePercent.RubyAnnotations[0].Style.FontSizeMultiplier, Is.EqualTo(0.75f).Within(1e-4f));
+
+            var dualSide = Parse("<ruby>東京<rt style=\"font-size: 0.85em\">とうきょう</rt>" +
+                                 "<rt style=\"font-size: 0.6em\">Tokyo</rt></ruby>");
+            Assert.That(dualSide.RubyAnnotations, Has.Count.EqualTo(2));
+            Assert.That(dualSide.RubyAnnotations[0].Style.FontSizeMultiplier, Is.EqualTo(0.85f).Within(1e-4f));
+            Assert.That(dualSide.RubyAnnotations[1].Style.FontSizeMultiplier, Is.EqualTo(0.6f).Within(1e-4f));
+
+            // Ancestor font-size does not leak into <rt> multiplier.
+            var ancestorSize = Parse("<p style=\"font-size: 2em\"><ruby>漢字<rt>かんじ</rt></ruby></p>");
+            Assert.That(ancestorSize.RubyAnnotations[0].Style.FontSizeMultiplier, Is.EqualTo(0.5f).Within(1e-4f));
+
+            // --milestro-ruby-size on <ruby> wins over <rt style="font-size: ...">.
+            var rubyPropWinsOverRtInline = Parse(
+                "<ruby style=\"--milestro-ruby-size: 0.7\">漢字<rt style=\"font-size: 0.85em\">かんじ</rt></ruby>");
+            Assert.That(rubyPropWinsOverRtInline.RubyAnnotations[0].Style.FontSizeMultiplier,
+                Is.EqualTo(0.7f).Within(1e-4f));
+
+            // --milestro-ruby-size on <rt> wins over font-size on <rt> regardless of order.
+            var rtPropWins = Parse(
+                "<ruby>漢字<rt style=\"--milestro-ruby-size: 0.65; font-size: 0.85em\">かんじ</rt></ruby>");
+            Assert.That(rtPropWins.RubyAnnotations[0].Style.FontSizeMultiplier, Is.EqualTo(0.65f).Within(1e-4f));
+
+            var sheet = ScriptableObject.CreateInstance<MilestroStyleSheet>();
+            try
+            {
+                sheet.SetRule("rt", "font-size: 0.85em");
+                var context = new RichTextParseContext { StyleSheet = sheet };
+
+                var fromSheet = Parse("<ruby>漢字<rt>かんじ</rt></ruby>", context);
+                Assert.That(fromSheet.RubyAnnotations[0].Style.FontSizeMultiplier, Is.EqualTo(0.85f).Within(1e-4f));
+
+                var rubyPropWinsOverSheet = Parse(
+                    "<ruby style=\"--milestro-ruby-size: 0.7\">漢字<rt>かんじ</rt></ruby>", context);
+                Assert.That(rubyPropWinsOverSheet.RubyAnnotations[0].Style.FontSizeMultiplier,
+                    Is.EqualTo(0.7f).Within(1e-4f));
+
+                sheet.SetRule("ruby", "--milestro-ruby-size: 0.6");
+                var sheetRubyPropWinsOverSheetRt = Parse("<ruby>漢字<rt>かんじ</rt></ruby>", context);
+                Assert.That(sheetRubyPropWinsOverSheetRt.RubyAnnotations[0].Style.FontSizeMultiplier,
+                    Is.EqualTo(0.6f).Within(1e-4f));
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(sheet);
+            }
+        }
+
+        private static ParagraphPayload Parse(string markup, RichTextParseContext context = null)
         {
             var parser = new RichTextParser.RichTextParser();
             parser.ParseText(markup);
-            return parser.ConvertToSegments();
+            return context != null ? parser.ConvertToSegments(context) : parser.ConvertToSegments();
         }
 
         private static string PlainText(ParagraphPayload payload)

@@ -1521,6 +1521,7 @@ void ParagraphImpl::prepareVerticalRuby() {
     std::vector<SkScalar> trailing(fClusters.size(), 0);
     std::vector<bool> safetyAppliedBefore(fClusters.size(), false);
     std::vector<bool> safetyAppliedAfter(fClusters.size(), false);
+    std::vector<bool> clusterDistributed(fClusters.size(), false);
 
     std::vector<size_t> order(prepared.size());
     std::iota(order.begin(), order.end(), 0);
@@ -1544,36 +1545,46 @@ void ParagraphImpl::prepareVerticalRuby() {
             safetyAppliedAfter[last - 1] = true;
         }
 
-        SkScalar currentExtent = 0;
-        for (size_t c = first; c < last; ++c) {
-            currentExtent += fClusters[c].width() + leading[c] + trailing[c];
-        }
-        if (sp.desiredExtent <= currentExtent) {
-            continue;
-        }
-        const SkScalar neededExtra = sp.desiredExtent - currentExtent;
-        if (sp.input.style.alignment == RubyAlignment::SpaceAround &&
-            sp.input.style.overhang == RubyOverhang::None) {
-            const SkScalar spacing = neededExtra / static_cast<SkScalar>(last - first);
+        const bool distributeSpaceAround =
+                sp.input.style.alignment == RubyAlignment::SpaceAround &&
+                sp.input.style.overhang == RubyOverhang::None;
+        const bool distributeSpaceBetween =
+                sp.input.style.alignment == RubyAlignment::SpaceBetween && last - first > 1 &&
+                sp.input.style.overhang == RubyOverhang::None;
+
+        if (distributeSpaceAround || distributeSpaceBetween) {
+            SkScalar currentExtent = 0;
             for (size_t c = first; c < last; ++c) {
-                leading[c] += spacing * 0.5f;
-                trailing[c] += spacing * 0.5f;
+                currentExtent += fClusters[c].width() + leading[c] + trailing[c];
             }
-        } else if (sp.input.style.alignment == RubyAlignment::SpaceBetween && last - first > 1 &&
-                   sp.input.style.overhang == RubyOverhang::None) {
-            const SkScalar spacing = neededExtra / static_cast<SkScalar>(last - first - 1);
-            for (size_t c = first; c + 1 < last; ++c) {
-                trailing[c] += spacing;
+            if (sp.desiredExtent <= currentExtent) {
+                continue;
+            }
+            const SkScalar neededExtra = sp.desiredExtent - currentExtent;
+            if (distributeSpaceAround) {
+                const SkScalar spacing = neededExtra / static_cast<SkScalar>(last - first);
+                for (size_t c = first; c < last; ++c) {
+                    leading[c] += spacing * 0.5f;
+                    trailing[c] += spacing * 0.5f;
+                }
+            } else {
+                const SkScalar spacing = neededExtra / static_cast<SkScalar>(last - first - 1);
+                for (size_t c = first; c + 1 < last; ++c) {
+                    trailing[c] += spacing;
+                }
+            }
+            for (size_t c = first; c < last; ++c) {
+                clusterDistributed[c] = true;
             }
         } else {
-            const SkScalar totalPlannedExtra = sp.extraBefore + sp.extraAfter;
-            SkScalar addBefore = neededExtra * 0.5f;
-            if (totalPlannedExtra > 0) {
-                addBefore = neededExtra * (sp.extraBefore / totalPlannedExtra);
+            const SkScalar targetLeading = sp.safetyBefore + sp.extraBefore;
+            const SkScalar targetTrailing = sp.safetyAfter + sp.extraAfter;
+            if (leading[first] < targetLeading) {
+                leading[first] = targetLeading;
             }
-            const SkScalar addAfter = neededExtra - addBefore;
-            leading[first] += addBefore;
-            trailing[last - 1] += addAfter;
+            if (trailing[last - 1] < targetTrailing) {
+                trailing[last - 1] = targetTrailing;
+            }
         }
     }
 
@@ -1581,14 +1592,14 @@ void ParagraphImpl::prepareVerticalRuby() {
         const size_t first = sp.clusters.start;
         const size_t last = sp.clusters.end;
         SkScalar finalExtent = 0;
+        bool baseDistributed = false;
         for (size_t c = first; c < last; ++c) {
             finalExtent += fClusters[c].width() + leading[c] + trailing[c];
+            baseDistributed |= clusterDistributed[c];
         }
         const SkScalar padBefore = leading[first] - sp.safetyBefore;
         SkScalar annotationOffset = 0;
-        if ((sp.input.style.alignment == RubyAlignment::SpaceAround ||
-             sp.input.style.alignment == RubyAlignment::SpaceBetween) &&
-            finalExtent > sp.baseExtent) {
+        if (baseDistributed && finalExtent > sp.baseExtent) {
             annotationOffset =
                     before(sp.input.style.alignment, finalExtent - sp.bounds.height()) -
                     sp.bounds.top();

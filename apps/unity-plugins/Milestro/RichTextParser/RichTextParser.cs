@@ -1585,7 +1585,7 @@ namespace Milestro.RichTextParser
             ValidateRubyElementAttributes(node, "<ruby>");
 
             var baseRubyStyle = RubyCssParser.CreateDefault();
-            ApplyRubyElementStyles(ctx, node, "ruby", state, baseRubyStyle);
+            ApplyRubyElementStyles(ctx, node, "ruby", state, baseRubyStyle, out var baseExplicitRubySize);
 
             var rtNodes = new List<(XmlElementNode Node, int Index)>(2);
             for (var index = 0; index < node.Children.Count; index++)
@@ -1637,7 +1637,13 @@ namespace Milestro.RichTextParser
                 }
 
                 var rtTextStyle = state.Clone();
-                var (rtText, rtRuns) = ReadRubyAnnotation(ctx, rtNode, rtTextStyle, rtRubyStyle);
+                var (rtText, rtRuns) = ReadRubyAnnotation(
+                    ctx,
+                    rtNode,
+                    state,
+                    rtTextStyle,
+                    rtRubyStyle,
+                    baseExplicitRubySize);
                 parsedAnnotations.Add((rtText, rtRubyStyle, rtRuns));
             }
 
@@ -1696,14 +1702,17 @@ namespace Milestro.RichTextParser
             XmlElementNode node,
             string tagName,
             TextStyleState textState,
-            RubyStyle rubyStyle)
+            RubyStyle rubyStyle,
+            out bool explicitRubySize)
         {
+            explicitRubySize = false;
             if (ctx.StyleSheet != null)
             {
                 if (ctx.StyleSheet.TryGetTagCssDeclarations(tagName, out var tagCss))
                 {
                     CssParser.Apply(textState, tagCss, issues: ctx.Issues);
-                    RubyCssParser.Apply(rubyStyle, tagCss, allowTextCssProperties: true, out _);
+                    RubyCssParser.Apply(rubyStyle, tagCss, allowTextCssProperties: true, out _, out var tagExplicitSize);
+                    explicitRubySize |= tagExplicitSize;
                 }
 
                 if (node.Attributes.TryGetValue("class", out var rawClasses) && !string.IsNullOrWhiteSpace(rawClasses))
@@ -1719,7 +1728,8 @@ namespace Milestro.RichTextParser
                         if (ctx.StyleSheet.TryGetClassCssDeclarations(token, out var classCss))
                         {
                             CssParser.Apply(textState, classCss, issues: ctx.Issues);
-                            RubyCssParser.Apply(rubyStyle, classCss, allowTextCssProperties: true, out _);
+                            RubyCssParser.Apply(rubyStyle, classCss, allowTextCssProperties: true, out _, out var classExplicitSize);
+                            explicitRubySize |= classExplicitSize;
                         }
                     }
                 }
@@ -1728,7 +1738,8 @@ namespace Milestro.RichTextParser
             if (node.Attributes.TryGetValue("style", out var inlineCss))
             {
                 CssParser.Apply(textState, inlineCss, issues: ctx.Issues);
-                RubyCssParser.Apply(rubyStyle, inlineCss, allowTextCssProperties: true, out _);
+                RubyCssParser.Apply(rubyStyle, inlineCss, allowTextCssProperties: true, out _, out var inlineExplicitSize);
+                explicitRubySize |= inlineExplicitSize;
             }
         }
 
@@ -1828,8 +1839,10 @@ namespace Milestro.RichTextParser
         private static (string Text, List<RubyTextRun> Runs) ReadRubyAnnotation(
             Context ctx,
             XmlElementNode rtNode,
+            TextStyleState baseState,
             TextStyleState rtState,
-            RubyStyle rtRubyStyle)
+            RubyStyle rtRubyStyle,
+            bool baseExplicitRubySize)
         {
             if (rtNode.IsEmptyElement)
             {
@@ -1837,7 +1850,40 @@ namespace Milestro.RichTextParser
             }
 
             ValidateRubyElementAttributes(rtNode, "<rt>");
-            ApplyRubyElementStyles(ctx, rtNode, "rt", rtState, rtRubyStyle);
+            rtState.FontSize = null;
+            rtState.FontSizeScale = null;
+            ApplyRubyElementStyles(ctx, rtNode, "rt", rtState, rtRubyStyle, out var rtExplicitRubySize);
+            if (!baseExplicitRubySize && !rtExplicitRubySize)
+            {
+                if (rtState.FontSizeScale.HasValue &&
+                    !float.IsNaN(rtState.FontSizeScale.Value) &&
+                    !float.IsInfinity(rtState.FontSizeScale.Value) &&
+                    rtState.FontSizeScale.Value > 0f)
+                {
+                    rtRubyStyle.FontSizeMultiplier = rtState.FontSizeScale.Value;
+                }
+                else if (rtState.FontSize.HasValue &&
+                         !float.IsNaN(rtState.FontSize.Value) &&
+                         !float.IsInfinity(rtState.FontSize.Value) &&
+                         rtState.FontSize.Value > 0f &&
+                         baseState.FontSize.HasValue &&
+                         !float.IsNaN(baseState.FontSize.Value) &&
+                         !float.IsInfinity(baseState.FontSize.Value) &&
+                         baseState.FontSize.Value > 0f)
+                {
+                    var baseScale = baseState.FontSizeScale.HasValue &&
+                                    !float.IsNaN(baseState.FontSizeScale.Value) &&
+                                    !float.IsInfinity(baseState.FontSizeScale.Value) &&
+                                    baseState.FontSizeScale.Value > 0f
+                        ? baseState.FontSizeScale.Value
+                        : 1f;
+                    var ratio = rtState.FontSize.Value / (baseState.FontSize.Value * baseScale);
+                    if (!float.IsNaN(ratio) && !float.IsInfinity(ratio) && ratio > 0f)
+                    {
+                        rtRubyStyle.FontSizeMultiplier = ratio;
+                    }
+                }
+            }
 
             var fullText = new StringBuilder();
             var runs = new List<RubyTextRun>();
