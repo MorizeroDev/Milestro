@@ -127,5 +127,41 @@ namespace Milestro.Tests
             Assert.That(paragraph.GetRectsForPlaceholders(), Is.Empty);
             Assert.That(paragraph.GetRectsForRange(1, 3), Is.Empty);
         }
+
+        [TestCase(WritingMode.HorizontalTb)]
+        [TestCase(WritingMode.VerticalRl)]
+        public void InlineRectsUnifyThicknessAcrossPlaceholderAndSkipPlaceholderForDecorations(WritingMode mode)
+        {
+            var payload = Parse("<a href=\"object\">天<placeholder width=\"64\" height=\"64\"/>地</a>");
+            using var style = new ParagraphStyle { WritingMode = mode };
+            using var textStyle = new TextStyle { FontSize = 20, Height = 1.5f, HeightOverride = true };
+            using var paragraph = payload.ToParagraph(style, textStyle);
+            paragraph.LayoutWithInlineExtent(300);
+
+            var fillRects = paragraph.GetInlineRectsForRange(0, 3, excludePlaceholders: false);
+            var underlineRects = paragraph.GetInlineRectsForRange(0, 3, excludePlaceholders: true);
+            Assert.That(underlineRects, Has.Count.EqualTo(2));
+
+            if (mode == WritingMode.HorizontalTb)
+            {
+                Assert.That(fillRects, Has.Count.EqualTo(1));
+                Assert.That(fillRects[0].height, Is.LessThan(40f));
+                Assert.That(underlineRects[0].yMin, Is.EqualTo(fillRects[0].yMin).Within(0.01f));
+                Assert.That(underlineRects[1].yMin, Is.EqualTo(fillRects[0].yMin).Within(0.01f));
+                Assert.That(underlineRects[1].xMin - underlineRects[0].xMax, Is.EqualTo(64f).Within(0.05f));
+            }
+            else
+            {
+                Assert.That(fillRects, Has.Count.EqualTo(3));
+                foreach (var rect in fillRects)
+                {
+                    Assert.That(rect.width, Is.LessThan(40f));
+                    Assert.That(rect.xMin, Is.EqualTo(fillRects[0].xMin).Within(0.01f));
+                }
+                Assert.That(underlineRects[0].xMin, Is.EqualTo(fillRects[0].xMin).Within(0.01f));
+                Assert.That(underlineRects[1].xMin, Is.EqualTo(fillRects[0].xMin).Within(0.01f));
+                Assert.That(underlineRects[1].yMin - underlineRects[0].yMax, Is.EqualTo(64f).Within(0.05f));
+            }
+        }
     }
 }

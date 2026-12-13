@@ -410,7 +410,13 @@ public:
                                SkScalar x,
                                SkScalar y,
                                const RevealParams& params);
-    std::vector<TextBox> getVerticalRectsForRange(unsigned start, unsigned end, bool inlineBox = false);
+    std::vector<TextBox> getInlineRectsForRange(unsigned start,
+                                                unsigned end,
+                                                bool excludePlaceholders = false);
+    std::vector<TextBox> getVerticalRectsForRange(unsigned start,
+                                                  unsigned end,
+                                                  bool inlineBox = false,
+                                                  bool excludePlaceholders = false);
     PositionWithAffinity getVerticalGlyphPositionAtCoordinate(SkScalar dx, SkScalar dy);
     bool getVerticalGlyphClusterAt(TextIndex codeUnitIndex, GlyphClusterInfo* glyphInfo);
     bool getVerticalClosestGlyphClusterAt(SkScalar dx, SkScalar dy, GlyphClusterInfo* glyphInfo);

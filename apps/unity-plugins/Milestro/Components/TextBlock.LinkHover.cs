@@ -30,6 +30,7 @@ namespace Milestro.Components
         [NonSerialized] private ulong linkHoverRevision;
         [NonSerialized] private TextBlockLinkHoverIndicator? linkHoverIndicator;
         [NonSerialized] private readonly List<Rect> linkHoverFillRects = new List<Rect>();
+        [NonSerialized] private readonly List<Rect> linkHoverUnderlineRects = new List<Rect>();
         [NonSerialized] private Texture2D? defaultLinkHoverCursor;
         [NonSerialized] private Texture2D? appliedLinkHoverCursor;
         [NonSerialized] private Vector2 appliedLinkHoverCursorHotspot;
@@ -177,7 +178,7 @@ namespace Milestro.Components
 
             if (!ProducerComponent().TryHitLink(normalizedPoint, out var hit) ||
                 hit.Generation != generation ||
-                !TryGetLinkLocalHoverRects(geometry, hit.Occurrence, linkHoverFillRects))
+                !TryGetLinkLocalHoverRects(geometry, hit.Occurrence, linkHoverFillRects, linkHoverUnderlineRects))
             {
                 ClearHoveredLink(notify: true);
                 return;
@@ -196,7 +197,7 @@ namespace Milestro.Components
                 linkHoverPointer != pointer ||
                 !TryGetLinkInteractionSnapshot(out content, out geometry, out generation) ||
                 generation != hit.Generation ||
-                !TryGetLinkLocalHoverRects(geometry, hit.Occurrence, linkHoverFillRects))
+                !TryGetLinkLocalHoverRects(geometry, hit.Occurrence, linkHoverFillRects, linkHoverUnderlineRects))
             {
                 return;
             }
@@ -216,6 +217,7 @@ namespace Milestro.Components
             {
                 EnsureLinkHoverIndicator();
                 linkHoverIndicator!.SetPresentation(linkHoverFillRects,
+                    linkHoverUnderlineRects,
                     m_linkHoverColor,
                     m_linkHoverUnderlineColor,
                     m_linkHoverUnderlineThickness,
@@ -321,6 +323,7 @@ namespace Milestro.Components
             hoveredLink = default;
             hoveredContentVersion = 0;
             linkHoverFillRects.Clear();
+            linkHoverUnderlineRects.Clear();
             HideLinkHoverFeedback();
             if (notify && wasHovered)
             {

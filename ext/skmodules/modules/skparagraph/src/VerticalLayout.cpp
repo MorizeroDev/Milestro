@@ -4908,7 +4908,10 @@ int ParagraphImpl::getVerticalPath(int lineNumber, SkPath* dest) {
     return missing;
 }
 
-std::vector<TextBox> ParagraphImpl::getVerticalRectsForRange(unsigned start, unsigned end, bool inlineBox) {
+std::vector<TextBox> ParagraphImpl::getVerticalRectsForRange(unsigned start,
+                                                             unsigned end,
+                                                             bool inlineBox,
+                                                             bool excludePlaceholders) {
     ensureVerticalLayoutReady();
     if (start >= end || fText.isEmpty()) {
         return {};
@@ -5015,8 +5018,24 @@ std::vector<TextBox> ParagraphImpl::getVerticalRectsForRange(unsigned start, uns
             }
             if (run->isPlaceholder()) {
                 flush();
+                if (inlineBox && excludePlaceholders) {
+                    continue;
+                }
                 SkRect cell;
                 if (getVerticalClusterCell(index, &cell) && !cell.isEmpty()) {
+                    if (inlineBox) {
+                        SkFontMetrics fm;
+                        run->font().getMetrics(&fm);
+                        const SkScalar fontThickness = columnInlineThickness > 0
+                                ? columnInlineThickness
+                                : std::max(SkScalar(0), fm.fDescent - fm.fAscent);
+                        if (fontThickness > 0) {
+                            const SkScalar baselineX =
+                                    line.offset().x() + column.blockDescent - run->baselineShift();
+                            cell.fLeft = baselineX - fontThickness * 0.5f;
+                            cell.fRight = baselineX + fontThickness * 0.5f;
+                        }
+                    }
                     boxes.emplace_back(cell, TextDirection::kLtr);
                 }
                 continue;

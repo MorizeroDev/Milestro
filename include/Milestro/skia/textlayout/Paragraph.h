@@ -82,6 +82,7 @@ public:
 
     uint64_t forEachInlineRectInRange(size_t startUtf16,
                                       size_t endUtf16,
+                                      bool excludePlaceholders,
                                       void* context,
                                       MilestroSkiaTextlayoutParagraphRectCallback callback) const;
 

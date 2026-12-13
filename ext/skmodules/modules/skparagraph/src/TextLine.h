@@ -150,6 +150,9 @@ public:
                           RectHeightStyle rectHeightStyle,
                           RectWidthStyle rectWidthStyle,
                           std::vector<TextBox>& boxes) const;
+    void getInlineRectsForRange(TextRange textRange,
+                                bool excludePlaceholders,
+                                std::vector<TextBox>& boxes) const;
     void getRectsForPlaceholders(std::vector<TextBox>& boxes);
     PositionWithAffinity getGlyphPositionAtCoordinate(SkScalar dx);
 

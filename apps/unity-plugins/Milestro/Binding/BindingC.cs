@@ -935,6 +935,7 @@ MilestroCTypes.SkiaTextlayoutParagraphRectCallback callback);
         internal static extern unsafe long SkiaTextlayoutParagraphForEachInlineRectInRange(IntPtr p,
 ulong startUtf16,
 ulong endUtf16,
+int excludePlaceholders,
 IntPtr context,
 MilestroCTypes.SkiaTextlayoutParagraphRectCallback callback);
 

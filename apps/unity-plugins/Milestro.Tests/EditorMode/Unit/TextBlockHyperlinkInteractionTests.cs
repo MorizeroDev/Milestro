@@ -374,6 +374,54 @@ namespace Milestro.Tests
         }
 
         [Test]
+        public void LinkHoverIndicatorSeparatesFillFromPlaceholderSkippedUnderlinesAndMergesAdjacentHorizontalRuns()
+        {
+            var indicatorObject = new GameObject("hover indicator placeholder geometry",
+                typeof(RectTransform),
+                typeof(CanvasRenderer),
+                typeof(TextBlockLinkHoverIndicator));
+            try
+            {
+                var indicator = indicatorObject.GetComponent<TextBlockLinkHoverIndicator>();
+                var fill = new[] { new Rect(10f, 20f, 130f, 22f) };
+                var underline = new[]
+                {
+                    new Rect(10f, 20f, 30f, 22f),
+                    new Rect(40f, 20f, 20f, 22f),
+                    new Rect(92f, 20f, 48f, 22f)
+                };
+                indicator.SetPresentation(fill,
+                    underline,
+                    new Color(0.2f, 0.5f, 1f, 0.1f),
+                    Color.cyan,
+                    2f,
+                    isVerticalLayout: false);
+
+                var helper = new VertexHelper();
+                var populate = typeof(TextBlockLinkHoverIndicator).GetMethod("OnPopulateMesh", DeclaredInstance);
+                Assert.That(populate, Is.Not.Null);
+                populate!.Invoke(indicator, new object[] { helper });
+                var vertices = new List<UIVertex>();
+                helper.GetUIVertexStream(vertices);
+
+                // 1 fill quad (6 verts) + 2 underline quads after merging [10..40] and [40..60] (12 verts) = 18 verts.
+                Assert.That(vertices, Has.Count.EqualTo(18));
+                Assert.That(vertices[6].position.x, Is.EqualTo(10f).Within(0.01f));
+                Assert.That(vertices[8].position.x, Is.EqualTo(60f).Within(0.01f));
+                Assert.That(vertices[6].position.y, Is.EqualTo(20f).Within(0.01f));
+                Assert.That(vertices[7].position.y, Is.EqualTo(22f).Within(0.01f));
+                Assert.That(vertices[12].position.x, Is.EqualTo(92f).Within(0.01f));
+                Assert.That(vertices[14].position.x, Is.EqualTo(140f).Within(0.01f));
+                Assert.That(vertices[12].position.y, Is.EqualTo(20f).Within(0.01f));
+                Assert.That(vertices[13].position.y, Is.EqualTo(22f).Within(0.01f));
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(indicatorObject);
+            }
+        }
+
+        [Test]
         public void HoverRespectsFlowSliceAndIgnoresOtherPointerExits()
         {
             using var fixture = CreateFixture();

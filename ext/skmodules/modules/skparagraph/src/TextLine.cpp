@@ -339,6 +339,10 @@ void TextLine::paint(ParagraphPainter* painter, SkScalar x, SkScalar y) {
         this->iterateThroughVisualRuns(false,
             [painter, x, y, this]
             (const Run* run, SkScalar runOffsetInLine, TextRange textRange, SkScalar* runWidthInLine) {
+                if (run->placeholderStyle() != nullptr) {
+                    *runWidthInLine = run->advance().fX;
+                    return true;
+                }
                 *runWidthInLine = this->iterateThroughSingleRunByStyles(
                 TextAdjustment::GlyphCluster, run, runOffsetInLine, textRange, StyleType::kBackground,
                 [painter, x, y, this](TextRange textRange, const TextStyle& style, const ClipContext& context) {
@@ -352,6 +356,10 @@ void TextLine::paint(ParagraphPainter* painter, SkScalar x, SkScalar y) {
         this->iterateThroughVisualRuns(false,
             [painter, x, y, this]
             (const Run* run, SkScalar runOffsetInLine, TextRange textRange, SkScalar* runWidthInLine) {
+            if (run->placeholderStyle() != nullptr) {
+                *runWidthInLine = run->advance().fX;
+                return true;
+            }
             *runWidthInLine = this->iterateThroughSingleRunByStyles(
                 TextAdjustment::GlyphCluster, run, runOffsetInLine, textRange, StyleType::kShadow,
                 [painter, x, y, this]
@@ -376,6 +384,10 @@ void TextLine::paint(ParagraphPainter* painter, SkScalar x, SkScalar y) {
         this->iterateThroughVisualRuns(false,
             [painter, x, y, this]
             (const Run* run, SkScalar runOffsetInLine, TextRange textRange, SkScalar* runWidthInLine) {
+                if (run->placeholderStyle() != nullptr) {
+                    *runWidthInLine = run->advance().fX;
+                    return true;
+                }
                 *runWidthInLine = this->iterateThroughSingleRunByStyles(
                 TextAdjustment::GlyphCluster, run, runOffsetInLine, textRange, StyleType::kDecorations,
                 [painter, x, y, this]
@@ -2560,6 +2572,132 @@ void TextLine::getRectsForRange(TextRange textRange0,
             r.rect.fTop = littleRound(r.rect.fTop);
             r.rect.fBottom = littleRound(r.rect.fBottom);
         }
+    }
+}
+
+void TextLine::getInlineRectsForRange(TextRange textRange0,
+                                      bool excludePlaceholders,
+                                      std::vector<TextBox>& boxes) const {
+    if (textRange0.empty()) {
+        return;
+    }
+
+    SkScalar textAscent = SK_ScalarMax;
+    SkScalar textDescent = SK_ScalarMin;
+    SkScalar placeholderFontAscent = SK_ScalarMax;
+    SkScalar placeholderFontDescent = SK_ScalarMin;
+
+    this->iterateThroughVisualRuns(true,
+        [textRange0, &textAscent, &textDescent, &placeholderFontAscent, &placeholderFontDescent, this]
+        (const Run* run, SkScalar runOffsetInLine, TextRange textRange, SkScalar* runWidthInLine) {
+            *runWidthInLine = this->iterateThroughSingleRunByStyles(
+                TextAdjustment::GraphemeGluster, run, runOffsetInLine, textRange, StyleType::kNone,
+                [run, textRange0, &textAscent, &textDescent, &placeholderFontAscent, &placeholderFontDescent, this]
+                (TextRange textRange, const TextStyle&, const TextLine::ClipContext&) {
+                    if (run == fEllipsis.get() && fEllipsisPosition != EllipsisPosition::kEnd) {
+                        return;
+                    }
+                    if (fHyphen != nullptr && !run->isEllipsis()) {
+                        textRange = textRange * TextRange(fTextIncludingNewlines.start,
+                                                          fHyphen->fClusterStart);
+                    }
+                    auto intersect = textRange * textRange0;
+                    if (intersect.empty()) {
+                        return;
+                    }
+                    if (run->isPlaceholder()) {
+                        SkFontMetrics fm;
+                        run->font().getMetrics(&fm);
+                        if (SkIsFinite(fm.fAscent) && SkIsFinite(fm.fDescent) && fm.fDescent > fm.fAscent) {
+                            const SkScalar a = fm.fAscent + run->baselineShift();
+                            const SkScalar d = fm.fDescent + run->baselineShift();
+                            placeholderFontAscent = std::min(placeholderFontAscent, a);
+                            placeholderFontDescent = std::max(placeholderFontDescent, d);
+                        }
+                    } else {
+                        const SkScalar a = run->fHeightMultiplier > 0 ? run->ascent() : run->correctAscent();
+                        const SkScalar d = run->fHeightMultiplier > 0 ? run->descent() : run->correctDescent();
+                        textAscent = std::min(textAscent, a);
+                        textDescent = std::max(textDescent, d);
+                    }
+                });
+            return true;
+        });
+
+    const bool hasTextMetrics = textAscent < textDescent;
+    const bool hasPlaceholderFontMetrics = placeholderFontAscent < placeholderFontDescent;
+    const bool hasInlineMetrics = hasTextMetrics || hasPlaceholderFontMetrics;
+    const SkScalar effectiveBaseline = this->offset().fY + this->baseline() + this->sizes().delta();
+    SkScalar inlineTop = 0;
+    SkScalar inlineBottom = 0;
+    if (hasTextMetrics) {
+        inlineTop = effectiveBaseline + textAscent;
+        inlineBottom = effectiveBaseline + textDescent;
+    } else if (hasPlaceholderFontMetrics) {
+        inlineTop = effectiveBaseline + placeholderFontAscent;
+        inlineBottom = effectiveBaseline + placeholderFontDescent;
+    }
+    if (fOwner->getApplyRoundingHack() && hasInlineMetrics) {
+        inlineTop = littleRound(inlineTop);
+        inlineBottom = littleRound(inlineBottom);
+    }
+
+    auto appendSubrange = [&](TextRange subRange) {
+        if (subRange.empty()) {
+            return;
+        }
+        std::vector<TextBox> subBoxes;
+        this->getRectsForRange(subRange, RectHeightStyle::kTight, RectWidthStyle::kTight, subBoxes);
+        const size_t subStartBox = boxes.size();
+        for (auto& box : subBoxes) {
+            if (box.rect.width() <= 0) {
+                continue;
+            }
+            if (hasInlineMetrics) {
+                box.rect.fTop = inlineTop;
+                box.rect.fBottom = inlineBottom;
+            }
+            if (boxes.size() > subStartBox) {
+                auto& prev = boxes.back();
+                if (nearlyEqual(prev.rect.fTop, box.rect.fTop) &&
+                    nearlyEqual(prev.rect.fBottom, box.rect.fBottom) &&
+                    (nearlyEqual(prev.rect.fRight, box.rect.fLeft) ||
+                     nearlyEqual(prev.rect.fLeft, box.rect.fRight))) {
+                    prev.rect.fLeft = std::min(prev.rect.fLeft, box.rect.fLeft);
+                    prev.rect.fRight = std::max(prev.rect.fRight, box.rect.fRight);
+                    continue;
+                }
+            }
+            boxes.push_back(box);
+        }
+    };
+
+    if (!excludePlaceholders) {
+        appendSubrange(textRange0);
+        return;
+    }
+
+    TextIndex cursor = textRange0.start;
+    for (const auto& ph : fOwner->placeholders()) {
+        if (ph.fRange.width() == 0) {
+            continue;
+        }
+        if (ph.fRange.end <= cursor) {
+            continue;
+        }
+        if (ph.fRange.start >= textRange0.end) {
+            break;
+        }
+        if (ph.fRange.start > cursor) {
+            appendSubrange(TextRange(cursor, std::min(ph.fRange.start, textRange0.end)));
+        }
+        cursor = std::max(cursor, ph.fRange.end);
+        if (cursor >= textRange0.end) {
+            break;
+        }
+    }
+    if (cursor < textRange0.end) {
+        appendSubrange(TextRange(cursor, textRange0.end));
     }
 }
 

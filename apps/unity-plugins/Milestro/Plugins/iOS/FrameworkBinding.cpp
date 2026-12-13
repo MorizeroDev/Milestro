@@ -772,9 +772,10 @@ int64_t FrameworkBindingMilestroSkiaTextlayoutParagraphForEachRectInRange (miles
 int64_t FrameworkBindingMilestroSkiaTextlayoutParagraphForEachInlineRectInRange (milestro::skia::textlayout::Paragraph* p,
                                             uint64_t startUtf16,
                                             uint64_t endUtf16,
+                                            int32_t excludePlaceholders,
                                             [[milize::CSharpType("IntPtr")]] void* context,
                                             MilestroSkiaTextlayoutParagraphRectCallback callback) {
-    return MilestroSkiaTextlayoutParagraphForEachInlineRectInRange(p, startUtf16, endUtf16, context, callback);
+    return MilestroSkiaTextlayoutParagraphForEachInlineRectInRange(p, startUtf16, endUtf16, excludePlaceholders, context, callback);
 }
 
 int64_t FrameworkBindingMilestroSkiaTextlayoutParagraphGetRectsForPlaceholders (milestro::skia::textlayout::Paragraph* p,

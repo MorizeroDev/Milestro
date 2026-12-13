@@ -311,10 +311,12 @@ namespace Milestro.Skia.TextLayout
         }
 
         /// <summary>
-        /// Like <see cref="GetRectsForRange(int, int)"/>, but vertical-rl paragraphs report the inline (full column
-        /// thickness) boxes used for hover and highlight painting.
+        /// Like <see cref="GetRectsForRange(int, int)"/>, but reports CSS-style inline boxes (uniform text font
+        /// thickness across the line or vertical column) used for hover and highlight painting. When
+        /// <paramref name="excludePlaceholders"/> is true, atomic inline placeholder slots are omitted while retaining
+        /// the line's unified inline metrics, matching CSS text-decoration skipping of atomic inlines.
         /// </summary>
-        public List<Rect> GetInlineRectsForRange(int startUtf16, int endUtf16)
+        public List<Rect> GetInlineRectsForRange(int startUtf16, int endUtf16, bool excludePlaceholders = false)
         {
             var rects = new List<Rect>();
             if (startUtf16 < 0 || endUtf16 <= startUtf16)
@@ -329,6 +331,7 @@ namespace Milestro.Skia.TextLayout
                 ExitCodeUtil.ThrowIfFailed(BindingC.SkiaTextlayoutParagraphForEachInlineRectInRange(NativePtr,
                     (ulong)startUtf16,
                     (ulong)endUtf16,
+                    excludePlaceholders ? 1 : 0,
                     GCHandle.ToIntPtr(handle),
                     s_collectRectCallback));
             }

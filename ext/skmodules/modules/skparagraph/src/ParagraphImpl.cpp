@@ -2330,6 +2330,50 @@ std::vector<TextBox> ParagraphImpl::getRectsForRange(unsigned start,
     return results;
 }
 
+std::vector<TextBox> ParagraphImpl::getInlineRectsForRange(unsigned start,
+                                                           unsigned end,
+                                                           bool excludePlaceholders) {
+    if (this->isVertical()) {
+        return this->getVerticalRectsForRange(start, end, /*inlineBox=*/true, excludePlaceholders);
+    }
+    std::vector<TextBox> results;
+    if (fText.isEmpty()) {
+        if (start == 0 && end > 0) {
+            results.emplace_back(SkRect::MakeXYWH(0, 0, 0, fHeight), fParagraphStyle.getTextDirection());
+        }
+        return results;
+    }
+
+    this->ensureUTF16Mapping();
+
+    if (start >= end || start > SkToSizeT(fUTF8IndexForUTF16Index.size()) || end == 0) {
+        return results;
+    }
+
+    TextRange text(fText.size(), fText.size());
+    if (start < SkToSizeT(fUTF8IndexForUTF16Index.size())) {
+        auto utf8 = fUTF8IndexForUTF16Index[start];
+        if (start > 0 && fUTF8IndexForUTF16Index[start - 1] == utf8) {
+            utf8 = fUTF8IndexForUTF16Index[start + 1];
+        }
+        text.start = this->findNextGraphemeBoundary(utf8);
+    }
+    if (end < SkToSizeT(fUTF8IndexForUTF16Index.size())) {
+        auto utf8 = this->findPreviousGraphemeBoundary(fUTF8IndexForUTF16Index[end]);
+        text.end = utf8;
+    }
+    for (auto& line : fLines) {
+        auto lineText = line.textWithNewlines();
+        auto intersect = lineText * text;
+        if (intersect.empty() && lineText.start != text.start) {
+            continue;
+        }
+
+        line.getInlineRectsForRange(intersect, excludePlaceholders, results);
+    }
+    return results;
+}
+
 std::vector<TextBox> ParagraphImpl::getRectsForPlaceholders() {
   std::vector<TextBox> boxes;
   if (this->isVertical()) {

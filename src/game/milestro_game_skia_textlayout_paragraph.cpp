@@ -297,6 +297,7 @@ int64_t
 MilestroSkiaTextlayoutParagraphForEachInlineRectInRange(milestro::skia::textlayout::Paragraph* p,
                                                         uint64_t startUtf16,
                                                         uint64_t endUtf16,
+                                                        int32_t excludePlaceholders,
                                                         void* context,
                                                         MilestroSkiaTextlayoutParagraphRectCallback callback) try {
     if (p == nullptr) {
@@ -309,6 +310,7 @@ MilestroSkiaTextlayoutParagraphForEachInlineRectInRange(milestro::skia::textlayo
 
     return p->forEachInlineRectInRange(static_cast<size_t>(startUtf16),
                                        static_cast<size_t>(endUtf16),
+                                       excludePlaceholders != 0,
                                        context,
                                        callback);
 } catch (...) {

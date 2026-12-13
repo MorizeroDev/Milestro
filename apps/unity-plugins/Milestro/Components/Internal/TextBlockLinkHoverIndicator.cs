@@ -6,7 +6,8 @@ namespace Milestro.Components.Internal
 {
     internal sealed class TextBlockLinkHoverIndicator : MaskableGraphic
     {
-        private readonly List<Rect> rects = new List<Rect>();
+        private readonly List<Rect> fillRects = new List<Rect>();
+        private readonly List<Rect> underlineRects = new List<Rect>();
 
         private Color fillColor;
         private Color underlineColor;
@@ -19,12 +20,27 @@ namespace Milestro.Components.Internal
             float thickness,
             bool isVerticalLayout)
         {
+            SetPresentation(source, source, fill, underline, thickness, isVerticalLayout);
+        }
+
+        internal void SetPresentation(IReadOnlyList<Rect> fillSource,
+            IReadOnlyList<Rect> underlineSource,
+            Color fill,
+            Color underline,
+            float thickness,
+            bool isVerticalLayout)
+        {
             var changed = fillColor != fill || underlineColor != underline ||
                           underlineThickness != thickness || vertical != isVerticalLayout ||
-                          rects.Count != source.Count;
-            for (var index = 0; !changed && index < source.Count; ++index)
+                          fillRects.Count != fillSource.Count ||
+                          underlineRects.Count != underlineSource.Count;
+            for (var index = 0; !changed && index < fillSource.Count; ++index)
             {
-                changed = rects[index] != source[index];
+                changed = fillRects[index] != fillSource[index];
+            }
+            for (var index = 0; !changed && index < underlineSource.Count; ++index)
+            {
+                changed = underlineRects[index] != underlineSource[index];
             }
 
             if (!changed)
@@ -36,10 +52,15 @@ namespace Milestro.Components.Internal
             underlineColor = underline;
             underlineThickness = thickness;
             vertical = isVerticalLayout;
-            rects.Clear();
-            for (var index = 0; index < source.Count; ++index)
+            fillRects.Clear();
+            for (var index = 0; index < fillSource.Count; ++index)
             {
-                rects.Add(source[index]);
+                fillRects.Add(fillSource[index]);
+            }
+            underlineRects.Clear();
+            for (var index = 0; index < underlineSource.Count; ++index)
+            {
+                underlineRects.Add(underlineSource[index]);
             }
 
             SetVerticesDirty();
@@ -48,29 +69,16 @@ namespace Milestro.Components.Internal
         protected override void OnPopulateMesh(VertexHelper vh)
         {
             vh.Clear();
-            foreach (var rect in rects)
+            if (fillColor.a > 0f)
             {
-                if (fillColor.a > 0f)
+                foreach (var rect in fillRects)
                 {
                     AddQuad(vh, rect, fillColor);
                 }
             }
 
-            if (underlineThickness <= 0f)
+            if (underlineThickness <= 0f || underlineColor.a <= 0f)
             {
-                return;
-            }
-
-            if (!vertical)
-            {
-                foreach (var rect in rects)
-                {
-                    var underline = Rect.MinMaxRect(rect.xMin,
-                        rect.yMin,
-                        rect.xMax,
-                        Mathf.Min(rect.yMax, rect.yMin + underlineThickness));
-                    AddQuad(vh, underline, underlineColor);
-                }
                 return;
             }
 
@@ -87,7 +95,46 @@ namespace Milestro.Components.Internal
                 mergedUnderline = null;
             }
 
-            foreach (var rect in rects)
+            if (!vertical)
+            {
+                foreach (var rect in underlineRects)
+                {
+                    var underline = Rect.MinMaxRect(rect.xMin,
+                        rect.yMin,
+                        rect.xMax,
+                        Mathf.Min(rect.yMax, rect.yMin + underlineThickness));
+                    if (mergedCells.HasValue)
+                    {
+                        var cells = mergedCells.Value;
+                        var sameLine = cells.yMin < rect.yMax && rect.yMin < cells.yMax;
+                        var adjacent = cells.xMin <= rect.xMax + 0.01f &&
+                                       rect.xMin <= cells.xMax + 0.01f;
+                        if (sameLine && adjacent)
+                        {
+                            var previous = mergedUnderline!.Value;
+                            var bottom = Mathf.Min(previous.yMin, underline.yMin);
+                            mergedCells = Rect.MinMaxRect(Mathf.Min(cells.xMin, rect.xMin),
+                                Mathf.Min(cells.yMin, rect.yMin),
+                                Mathf.Max(cells.xMax, rect.xMax),
+                                Mathf.Max(cells.yMax, rect.yMax));
+                            mergedUnderline = Rect.MinMaxRect(Mathf.Min(previous.xMin, underline.xMin),
+                                bottom,
+                                Mathf.Max(previous.xMax, underline.xMax),
+                                Mathf.Min(mergedCells.Value.yMax, bottom + underlineThickness));
+                            continue;
+                        }
+                    }
+
+                    FlushUnderline();
+                    mergedCells = rect;
+                    mergedUnderline = underline;
+                }
+
+                FlushUnderline();
+                return;
+            }
+
+            foreach (var rect in underlineRects)
             {
                 var underline = Rect.MinMaxRect(rect.xMin,
                     rect.yMin,

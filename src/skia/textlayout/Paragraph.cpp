@@ -141,6 +141,7 @@ uint64_t Paragraph::forEachRectInRange(size_t startUtf16,
 
 uint64_t Paragraph::forEachInlineRectInRange(size_t startUtf16,
                                              size_t endUtf16,
+                                             bool excludePlaceholders,
                                              void* context,
                                              MilestroSkiaTextlayoutParagraphRectCallback callback) const {
     if (callback == nullptr) {
@@ -150,15 +151,10 @@ uint64_t Paragraph::forEachInlineRectInRange(size_t startUtf16,
         return 0;
     }
 
-    const auto boxes = paragraph->isVertical()
-                               ? static_cast<::skia::textlayout::ParagraphImpl*>(paragraph.get())
-                                         ->getVerticalRectsForRange(static_cast<unsigned>(startUtf16),
-                                                                    static_cast<unsigned>(endUtf16),
-                                                                    true)
-                               : paragraph->getRectsForRange(static_cast<unsigned>(startUtf16),
-                                                             static_cast<unsigned>(endUtf16),
-                                                             ::skia::textlayout::RectHeightStyle::kTight,
-                                                             ::skia::textlayout::RectWidthStyle::kTight);
+    const auto boxes = static_cast<::skia::textlayout::ParagraphImpl*>(paragraph.get())
+                               ->getInlineRectsForRange(static_cast<unsigned>(startUtf16),
+                                                        static_cast<unsigned>(endUtf16),
+                                                        excludePlaceholders);
     for (const auto& box: boxes) {
         if (box.rect.width() > 0 && box.rect.height() > 0) {
             callback(context, box.rect.left(), box.rect.top(), box.rect.right(), box.rect.bottom());

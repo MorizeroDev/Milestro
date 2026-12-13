@@ -9,6 +9,7 @@
 
 #include "include/core/SkString.h"
 #include "modules/skparagraph/include/Paragraph.h"
+#include "modules/skparagraph/include/ParagraphPainter.h"
 #include "modules/skunicode/include/SkUnicode.h"
 
 #include <gtest/gtest.h>
@@ -568,4 +569,213 @@ TEST_F(SkiaParagraphHitTest, RubyCAbiAcceptsStyleAndRejectsInvalidEnums) {
                                                                      0,
                                                                      0),
               MILESTRO_API_RET_FAILED);
+}
+
+namespace {
+
+class RecordingDecorationPainter final : public skia_text::ParagraphPainter {
+public:
+    std::vector<SkRect> backgrounds;
+    std::vector<SkRect> decorations;
+    int shadowCount = 0;
+
+    void drawTextBlob(const sk_sp<SkTextBlob>&, SkScalar, SkScalar, const SkPaintOrID&) override {}
+    void drawTextShadow(const sk_sp<SkTextBlob>&, SkScalar, SkScalar, SkColor, SkScalar) override {
+        ++shadowCount;
+    }
+    void drawRect(const SkRect& rect, const SkPaintOrID&) override {
+        backgrounds.push_back(rect.makeOffset(tx, ty));
+    }
+    void drawFilledRect(const SkRect& rect, const DecorationStyle&) override {
+        decorations.push_back(rect.makeOffset(tx, ty));
+    }
+    void drawPath(const SkPath&, const DecorationStyle&) override {}
+    void drawLine(SkScalar x0, SkScalar y0, SkScalar x1, SkScalar y1, const DecorationStyle&) override {
+        decorations.push_back(SkRect::MakeLTRB(x0, y0, x1, y1).makeOffset(tx, ty));
+    }
+    void clipRect(const SkRect&) override {}
+    void translate(SkScalar dx, SkScalar dy) override {
+        tx += dx;
+        ty += dy;
+    }
+    void scale(SkScalar, SkScalar) override {}
+    void rotate(SkScalar) override {}
+    void save() override { stack.emplace_back(tx, ty); }
+    void restore() override {
+        if (!stack.empty()) {
+            tx = stack.back().first;
+            ty = stack.back().second;
+            stack.pop_back();
+        }
+    }
+
+private:
+    SkScalar tx = 0;
+    SkScalar ty = 0;
+    std::vector<std::pair<SkScalar, SkScalar>> stack;
+};
+
+std::vector<SkRect> CollectInlineRects(milestro_text::Paragraph* paragraph,
+                                       uint64_t startUtf16,
+                                       uint64_t endUtf16,
+                                       bool excludePlaceholders) {
+    std::vector<SkRect> rects;
+    EXPECT_EQ(MilestroSkiaTextlayoutParagraphForEachInlineRectInRange(
+                      paragraph,
+                      startUtf16,
+                      endUtf16,
+                      excludePlaceholders ? 1 : 0,
+                      &rects,
+                      [](const void* context, float left, float top, float right, float bottom) -> uint64_t {
+                          auto* out = static_cast<std::vector<SkRect>*>(const_cast<void*>(context));
+                          out->push_back(SkRect::MakeLTRB(left, top, right, bottom));
+                          return 0;
+                      }),
+              MILESTRO_API_RET_OK);
+    return rects;
+}
+
+} // namespace
+
+TEST_F(SkiaParagraphGeometry, HorizontalPaintSkipsPlaceholderDecorationsBackgroundsAndShadows) {
+    milestro_text::TextStyle textStyle;
+    textStyle.setFontFamilies({SkString("Source Han Sans VF")});
+    textStyle.setFontSize(19.0f);
+    textStyle.setLocale(SkString("en"));
+    textStyle.setColor(SK_ColorGREEN);
+    textStyle.setBackgroundColor(SK_ColorBLUE);
+    textStyle.setDecoration(skia_text::TextDecoration::kUnderline);
+    textStyle.setDecorationColor(SK_ColorGREEN);
+    textStyle.addShadow(SK_ColorBLACK, {1.0f, 1.0f}, 2.0);
+
+    milestro_text::ParagraphStyle paragraphStyle;
+    paragraphStyle.setTextStyle(&textStyle);
+
+    milestro_text::ParagraphBuilder builder(&paragraphStyle);
+    builder.pushStyle(&textStyle);
+    const std::string left = "Reward [";
+    const std::string right = "] claim";
+    builder.addText(left.data(), left.size());
+    builder.addPlaceholder(32.0f, 32.0f, skia_text::PlaceholderAlignment::kMiddle, skia_text::TextBaseline::kAlphabetic, 0.0f);
+    builder.addText(right.data(), right.size());
+    std::unique_ptr<milestro_text::Paragraph> paragraph(builder.build());
+    paragraph->layout(600.0f);
+
+    const auto placeholders = paragraph->unwrap()->getRectsForPlaceholders();
+    ASSERT_EQ(placeholders.size(), 1u);
+    const SkRect phRect = placeholders[0].rect;
+
+    RecordingDecorationPainter painter;
+    paragraph->unwrap()->paint(&painter, 0.0f, 0.0f);
+
+    ASSERT_EQ(painter.decorations.size(), 2u);
+    EXPECT_NEAR(painter.decorations[0].top(), painter.decorations[1].top(), 0.01f);
+    EXPECT_NEAR(painter.decorations[0].bottom(), painter.decorations[1].bottom(), 0.01f);
+    EXPECT_LE(painter.decorations[0].right(), phRect.left() + 0.05f);
+    EXPECT_GE(painter.decorations[1].left(), phRect.right() - 0.05f);
+
+    ASSERT_EQ(painter.backgrounds.size(), 2u);
+    EXPECT_LE(painter.backgrounds[0].right(), phRect.left() + 0.05f);
+    EXPECT_GE(painter.backgrounds[1].left(), phRect.right() - 0.05f);
+    EXPECT_EQ(painter.shadowCount, 2);
+}
+
+TEST_F(SkiaParagraphGeometry, InlineRectsUnifyTextHeightAcrossPlaceholdersAndSkipPlaceholderWhenRequested) {
+    milestro_text::TextStyle textStyle;
+    textStyle.setFontFamilies({SkString("Source Han Sans VF")});
+    textStyle.setFontSize(19.0f);
+    textStyle.setHeight(1.55f);
+    textStyle.setHeightOverride(true);
+    textStyle.setLocale(SkString("en"));
+    textStyle.setColor(SK_ColorWHITE);
+
+    milestro_text::ParagraphStyle paragraphStyle;
+    paragraphStyle.setTextStyle(&textStyle);
+
+    milestro_text::ParagraphBuilder builder(&paragraphStyle);
+    builder.pushStyle(&textStyle);
+    const std::string prefix = "Tall box: [";
+    const std::string mid = "] / ";
+    const std::string linkLeft = "Reward [";
+    const std::string linkRight = "] claim";
+    builder.addText(prefix.data(), prefix.size());
+    builder.addPlaceholder(24.0f, 64.0f, skia_text::PlaceholderAlignment::kMiddle, skia_text::TextBaseline::kAlphabetic, 0.0f);
+    builder.addText(mid.data(), mid.size());
+    const uint64_t linkStart = Utf16Length(prefix) + 1 + Utf16Length(mid);
+    builder.addText(linkLeft.data(), linkLeft.size());
+    const uint64_t phIndex = linkStart + Utf16Length(linkLeft);
+    builder.addPlaceholder(32.0f, 32.0f, skia_text::PlaceholderAlignment::kMiddle, skia_text::TextBaseline::kAlphabetic, 0.0f);
+    builder.addText(linkRight.data(), linkRight.size());
+    const uint64_t linkEnd = phIndex + 1 + Utf16Length(linkRight);
+
+    std::unique_ptr<milestro_text::Paragraph> paragraph(builder.build());
+    paragraph->layout(800.0f);
+
+    const auto placeholders = paragraph->unwrap()->getRectsForPlaceholders();
+    ASSERT_EQ(placeholders.size(), 2u);
+    const SkRect rewardPh = placeholders[1].rect;
+    ASSERT_FLOAT_EQ(rewardPh.width(), 32.0f);
+    ASSERT_FLOAT_EQ(rewardPh.height(), 32.0f);
+
+    // Hit-testing retains the full 32x32 placeholder bounds, including its top/bottom overhang.
+    EXPECT_TRUE(paragraph->hitTestRange(linkStart, linkEnd, rewardPh.centerX(), rewardPh.top() + 1.0f));
+    EXPECT_TRUE(paragraph->hitTestRange(linkStart, linkEnd, rewardPh.centerX(), rewardPh.bottom() - 1.0f));
+
+    // Fill inline rects span continuously at uniform 19px text height (not 32px or 64px).
+    const auto fillRects = CollectInlineRects(paragraph.get(), linkStart, linkEnd, false);
+    ASSERT_EQ(fillRects.size(), 1u);
+    EXPECT_LT(fillRects[0].height(), 30.0f);
+    EXPECT_GT(fillRects[0].top(), rewardPh.top() + 1.0f);
+    EXPECT_LT(fillRects[0].bottom(), rewardPh.bottom() - 1.0f);
+
+    // Decoration inline rects omit the placeholder slot while sharing the exact same top and bottom.
+    const auto underlineRects = CollectInlineRects(paragraph.get(), linkStart, linkEnd, true);
+    ASSERT_EQ(underlineRects.size(), 2u);
+    EXPECT_NEAR(underlineRects[0].top(), fillRects[0].top(), 0.01f);
+    EXPECT_NEAR(underlineRects[0].bottom(), fillRects[0].bottom(), 0.01f);
+    EXPECT_NEAR(underlineRects[1].top(), fillRects[0].top(), 0.01f);
+    EXPECT_NEAR(underlineRects[1].bottom(), fillRects[0].bottom(), 0.01f);
+    EXPECT_NEAR(underlineRects[0].left(), fillRects[0].left(), 0.01f);
+    EXPECT_NEAR(underlineRects[0].right(), rewardPh.left(), 0.05f);
+    EXPECT_NEAR(underlineRects[1].left(), rewardPh.right(), 0.05f);
+    EXPECT_NEAR(underlineRects[1].right(), fillRects[0].right(), 0.01f);
+
+    // Placeholder-only link range still yields a non-empty inline strut box for hover fill, and 0 decoration boxes.
+    const auto objectOnlyFill = CollectInlineRects(paragraph.get(), phIndex, phIndex + 1, false);
+    ASSERT_EQ(objectOnlyFill.size(), 1u);
+    EXPECT_NEAR(objectOnlyFill[0].width(), 32.0f, 0.05f);
+    EXPECT_LT(objectOnlyFill[0].height(), 30.0f);
+    const auto objectOnlyUnderline = CollectInlineRects(paragraph.get(), phIndex, phIndex + 1, true);
+    EXPECT_TRUE(objectOnlyUnderline.empty());
+
+    // Vertical writing mode normalizes placeholder thickness to column inline font thickness and skips when requested.
+    milestro_text::TextStyle verticalTextStyle;
+    verticalTextStyle.setFontFamilies({SkString("Source Han Sans VF")});
+    verticalTextStyle.setFontSize(30.0f);
+    verticalTextStyle.setLocale(SkString("zh-Hans"));
+    milestro_text::ParagraphStyle verticalParaStyle;
+    verticalParaStyle.setTextStyle(&verticalTextStyle);
+    verticalParaStyle.setWritingMode(skia_text::WritingMode::kVerticalRl);
+    milestro_text::ParagraphBuilder verticalBuilder(&verticalParaStyle);
+    verticalBuilder.pushStyle(&verticalTextStyle);
+    const std::string cjkA = "\xE5\xA4\xA9";
+    const std::string cjkB = "\xE5\x9C\xB0";
+    verticalBuilder.addText(cjkA.data(), cjkA.size());
+    verticalBuilder.addPlaceholder(70.0f, 20.0f, skia_text::PlaceholderAlignment::kMiddle, skia_text::TextBaseline::kAlphabetic, 0.0f);
+    verticalBuilder.addText(cjkB.data(), cjkB.size());
+    std::unique_ptr<milestro_text::Paragraph> verticalParagraph(verticalBuilder.build());
+    verticalParagraph->layoutWithInlineExtent(200.0f);
+
+    const auto verticalFill = CollectInlineRects(verticalParagraph.get(), 0, 3, false);
+    ASSERT_EQ(verticalFill.size(), 3u);
+    for (const auto& rect : verticalFill) {
+        EXPECT_NEAR(rect.left(), verticalFill[0].left(), 0.01f);
+        EXPECT_NEAR(rect.right(), verticalFill[0].right(), 0.01f);
+        EXPECT_LT(rect.width(), 50.0f);
+    }
+    const auto verticalUnderline = CollectInlineRects(verticalParagraph.get(), 0, 3, true);
+    ASSERT_EQ(verticalUnderline.size(), 2u);
+    EXPECT_NEAR(verticalUnderline[0].left(), verticalFill[0].left(), 0.01f);
+    EXPECT_NEAR(verticalUnderline[1].left(), verticalFill[0].left(), 0.01f);
+    EXPECT_NEAR(verticalUnderline[1].top() - verticalUnderline[0].bottom(), 20.0f, 0.05f);
 }

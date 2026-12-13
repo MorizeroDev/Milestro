@@ -652,33 +652,83 @@ namespace Milestro.Components
             int occurrence,
             List<Rect> results)
         {
-            if (!ProducerComponent().isVerticalLayout)
-            {
-                return TryGetLinkLocalRects(snapshot, occurrence, results);
-            }
+            return TryGetLinkLocalHoverRects(snapshot, occurrence, results, null);
+        }
 
-            results.Clear();
+        internal bool TryGetLinkLocalHoverRects(TextBlockLinkGeometrySnapshot snapshot,
+            int occurrence,
+            List<Rect> fillResults,
+            List<Rect>? underlineResults)
+        {
+            fillResults.Clear();
+            underlineResults?.Clear();
             if (!snapshot.TryGetGeometry(occurrence, out var linkGeometry))
             {
                 return false;
             }
 
+            if (snapshot.Paragraphs == null || snapshot.Paragraphs.Count == 0 || linkGeometry.BlockRanges.Count == 0)
+            {
+                if (!TryGetLinkLocalRects(snapshot, occurrence, fillResults))
+                {
+                    return false;
+                }
+
+                if (underlineResults != null)
+                {
+                    for (var index = 0; index < fillResults.Count; ++index)
+                    {
+                        underlineResults.Add(fillResults[index]);
+                    }
+                }
+
+                return true;
+            }
+
+            var hasPlaceholders = snapshot.Placeholders != null && snapshot.Placeholders.Count > 0;
             foreach (var blockRange in linkGeometry.BlockRanges)
             {
+                if ((uint)blockRange.BlockIndex >= (uint)snapshot.Paragraphs.Count)
+                {
+                    continue;
+                }
+
                 var paragraph = snapshot.Paragraphs[blockRange.BlockIndex];
                 foreach (var rect in paragraph.GetInlineRectsForRange(blockRange.StartUtf16,
-                             blockRange.EndUtf16))
+                             blockRange.EndUtf16,
+                             excludePlaceholders: false))
                 {
                     var positioned = new Rect(rect.position + blockRange.FrameOffset, rect.size);
                     var outputRect = OffsetRect(ScaleRect(positioned, snapshot.FitScale), snapshot.PaintPosition);
                     if (TryClipRect(outputRect, snapshot.ClipRect, out var clippedRect))
                     {
-                        results.Add(OutputRectToLocal(clippedRect, snapshot.VisibleOutputSize, snapshot.FlowStartY));
+                        var localRect = OutputRectToLocal(clippedRect, snapshot.VisibleOutputSize, snapshot.FlowStartY);
+                        fillResults.Add(localRect);
+                        if (underlineResults != null && !hasPlaceholders)
+                        {
+                            underlineResults.Add(localRect);
+                        }
+                    }
+                }
+
+                if (underlineResults != null && hasPlaceholders)
+                {
+                    foreach (var rect in paragraph.GetInlineRectsForRange(blockRange.StartUtf16,
+                                 blockRange.EndUtf16,
+                                 excludePlaceholders: true))
+                    {
+                        var positioned = new Rect(rect.position + blockRange.FrameOffset, rect.size);
+                        var outputRect = OffsetRect(ScaleRect(positioned, snapshot.FitScale), snapshot.PaintPosition);
+                        if (TryClipRect(outputRect, snapshot.ClipRect, out var clippedRect))
+                        {
+                            underlineResults.Add(
+                                OutputRectToLocal(clippedRect, snapshot.VisibleOutputSize, snapshot.FlowStartY));
+                        }
                     }
                 }
             }
 
-            return results.Count > 0;
+            return fillResults.Count > 0;
         }
 
         internal bool EnsureLinkVisible(long contentVersion, int occurrence)
