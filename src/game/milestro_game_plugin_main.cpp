@@ -1,6 +1,7 @@
 #include <IUnityLog.h>
 #include <Milestro/game/milestro_game_interface.h>
 #include <Milestro/log/log.h>
+#include <Milestro/skia/AvifCodec.h>
 
 #include "milestro_game_unity_render.h"
 
@@ -12,6 +13,7 @@ UNITY_INTERFACE_EXPORT void UNITY_INTERFACE_API
 UnityPluginLoad(IUnityInterfaces *unityInterfacesPtr) {
     unityLogPtr = unityInterfacesPtr->Get<IUnityLog>();
     milestro::log::MilestroLogger::initWithUnity(unityLogPtr);
+    milestro::skia::EnsureAvifCodecRegistered();
     milestro::game::unity_render::Load(unityInterfacesPtr);
     MILESTROLOG_DEBUG ("Milestro Launched");
 }

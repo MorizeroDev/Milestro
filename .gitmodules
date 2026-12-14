@@ -19,3 +19,12 @@
 [submodule "ext/markdig"]
 	path = ext/markdig
 	url = https://github.com/xoofx/markdig.git
+[submodule "ext/dav1d"]
+	path = ext/dav1d
+	url = https://github.com/videolan/dav1d.git
+[submodule "ext/libavif"]
+	path = ext/libavif
+	url = https://github.com/AOMediaCodec/libavif.git
+[submodule "ext/libyuv"]
+	path = ext/libyuv
+	url = https://chromium.googlesource.com/libyuv/libyuv

@@ -2,6 +2,12 @@ name: Linux Native
 
 on:
   workflow_call:
+    inputs:
+      enable_avif:
+        description: "Enable AVIF image decoding support"
+        required: false
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -62,6 +68,7 @@ jobs:
             -DCMAKE_BUILD_TYPE=Release \
             -DMILESTRO_ENABLE_CLI=OFF \
             -DMILESTRO_ENABLE_TESTS=OFF \
+            -DMILESTRO_ENABLE_AVIF=${{ inputs.enable_avif && 'ON' || 'OFF' }} \
             -DMILESTRO_BUILD_SHARED_LIBS=ON \
             -DMILESTRO_ENABLE_DESKTOP_OPENGL_RENDER=ON \
             -DMILESTRO_ENABLE_DESKTOP_VULKAN_RENDER=ON \

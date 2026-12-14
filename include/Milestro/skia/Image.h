@@ -8,6 +8,7 @@
 #include <include/core/SkStream.h>
 #include <include/core/SkAlphaType.h>
 #include <include/core/SkImage.h>
+#include "Milestro/skia/AvifCodec.h"
 #include "Milestro/util/milestro_class.h"
 #include "Milestro/log/log.h"
 
@@ -34,6 +35,7 @@ public:
             throw std::runtime_error("failed to read encoded image data");
         }
 
+        EnsureAvifCodecRegistered();
         skImage = SkImages::DeferredFromEncodedData(imageStream, SkAlphaType::kUnpremul_SkAlphaType);
 
         if (!skImage) {

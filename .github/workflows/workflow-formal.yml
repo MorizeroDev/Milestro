@@ -9,6 +9,12 @@ on:
       - "v*"
   pull_request:
   workflow_dispatch:
+    inputs:
+      enable_avif:
+        description: "Enable AVIF image decoding support"
+        required: false
+        type: boolean
+        default: true
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref || github.run_id }}
@@ -21,22 +27,32 @@ jobs:
   build-windows-amd64:
     name: Windows amd64
     uses: ./.github/workflows/build-windows.yml
+    with:
+      enable_avif: ${{ github.event_name != 'workflow_dispatch' || inputs.enable_avif }}
 
   build-linux-amd64:
     name: Linux amd64
     uses: ./.github/workflows/build-linux.yml
+    with:
+      enable_avif: ${{ github.event_name != 'workflow_dispatch' || inputs.enable_avif }}
 
   build-android-arm64:
     name: Android arm64
     uses: ./.github/workflows/build-android.yml
+    with:
+      enable_avif: ${{ github.event_name != 'workflow_dispatch' || inputs.enable_avif }}
 
   build-macos-arm64:
     name: macOS arm64
     uses: ./.github/workflows/build-macos.yml
+    with:
+      enable_avif: ${{ github.event_name != 'workflow_dispatch' || inputs.enable_avif }}
 
   build-ios-arm64:
     name: iOS arm64
     uses: ./.github/workflows/build-ios.yml
+    with:
+      enable_avif: ${{ github.event_name != 'workflow_dispatch' || inputs.enable_avif }}
 
   build-markdig:
     name: Markdig netstandard2.1

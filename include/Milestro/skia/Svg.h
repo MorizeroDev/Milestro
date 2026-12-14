@@ -10,6 +10,7 @@
 #include "Milestro/util/milestro_class.h"
 #include "Milestro/util/milestro_serializerable.h"
 #include "Milestro/common/milestro_export_macros.h"
+#include "Milestro/skia/AvifCodec.h"
 #include "Canvas.h"
 #include "FontRegistry.h"
 
@@ -18,6 +19,7 @@ namespace milestro::skia {
 class MILESTRO_API Svg {
 public:
     explicit Svg(std::unique_ptr<SkMemoryStream> data) {
+        EnsureAvifCodecRegistered();
         this->data = std::move(data);
         auto fontMgr = GetFontRegistry()->GetRegisteredFontMgr();
         this->svg = SkSVGDOM::Builder()

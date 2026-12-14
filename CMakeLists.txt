@@ -11,6 +11,7 @@ option(MILESTRO_REMAP_SOURCE_PATHS "Remap absolute source and build paths in rel
 option(MILESTRO_ENABLE_ANDROID_VULKAN_RENDER "Build the Android Unity Vulkan backends (requires API 24+)" ON)
 option(MILESTRO_ENABLE_DESKTOP_OPENGL_RENDER "Enable experimental Unity OpenGLCore RenderTexture backend" OFF)
 option(MILESTRO_ENABLE_DESKTOP_VULKAN_RENDER "Enable experimental Unity Vulkan RenderTexture backend" OFF)
+option(MILESTRO_ENABLE_AVIF "Enable AVIF image decoding support" OFF)
 option(MILESTRO_RENDER_DEBUG_LOG "Enable Unity render-flow debug logs" OFF)
 
 set(MILESTRO_REMAP_SOURCE_PREFIX "Milestro" CACHE STRING "Logical source root used in release debug info and __FILE__ remapping")
@@ -219,6 +220,37 @@ add_subdirectory("ext/skia-cmake" "ext/skia" EXCLUDE_FROM_ALL)
 add_subdirectory("ext/skttbshaper" EXCLUDE_FROM_ALL)
 add_subdirectory("ext/skmodules" EXCLUDE_FROM_ALL)
 
+if (MILESTRO_ENABLE_AVIF)
+    add_subdirectory("ext/dav1d-cmake" EXCLUDE_FROM_ALL)
+    add_subdirectory("ext/libyuv-cmake" EXCLUDE_FROM_ALL)
+
+    set(AVIF_CODEC_AOM "OFF" CACHE STRING "" FORCE)
+    set(AVIF_CODEC_DAV1D "SYSTEM" CACHE STRING "" FORCE)
+    set(AVIF_CODEC_LIBGAV1 "OFF" CACHE STRING "" FORCE)
+    set(AVIF_CODEC_RAV1E "OFF" CACHE STRING "" FORCE)
+    set(AVIF_CODEC_SVT "OFF" CACHE STRING "" FORCE)
+    set(AVIF_CODEC_AVM "OFF" CACHE STRING "" FORCE)
+    set(AVIF_LIBYUV "SYSTEM" CACHE STRING "" FORCE)
+    set(AVIF_LIBSHARPYUV "OFF" CACHE STRING "" FORCE)
+    set(AVIF_LIBXML2 "OFF" CACHE STRING "" FORCE)
+    set(AVIF_JPEG "OFF" CACHE STRING "" FORCE)
+    set(AVIF_ZLIBPNG "OFF" CACHE STRING "" FORCE)
+    set(AVIF_BUILD_APPS OFF CACHE BOOL "" FORCE)
+    set(AVIF_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
+    set(AVIF_BUILD_TESTS OFF CACHE BOOL "" FORCE)
+    set(AVIF_ENABLE_WERROR OFF CACHE BOOL "" FORCE)
+    set(SKIP_INSTALL_ALL ON CACHE BOOL "" FORCE)
+    add_subdirectory("ext/libavif" EXCLUDE_FROM_ALL)
+
+    get_target_property(MILESTRO_AVIF_OBJ_DEFS avif_obj COMPILE_DEFINITIONS)
+    if (NOT MILESTRO_AVIF_OBJ_DEFS MATCHES "AVIF_CODEC_DAV1D=1")
+        message(FATAL_ERROR "libavif failed to enable dav1d backend")
+    endif ()
+    if (NOT MILESTRO_AVIF_OBJ_DEFS MATCHES "AVIF_LIBYUV_ENABLED=1")
+        message(FATAL_ERROR "libavif failed to enable libyuv fast path")
+    endif ()
+endif ()
+
 if (APPLE AND CMAKE_GENERATOR STREQUAL "Ninja")
     if(IOS)
         set(APPLE_SDK_PLATFORM "iphoneos")
@@ -358,12 +390,18 @@ set(MILESTRO_DEFINITIONS "MILESTRO_BUILDING_ENV")
 if (MILESTRO_USE_FONTCONFIG)
     set(MILESTRO_DEFINITIONS ${MILESTRO_DEFINITIONS} "MILESTRO_USE_FONTCONFIG")
 endif ()
+if (MILESTRO_ENABLE_AVIF)
+    set(MILESTRO_DEFINITIONS ${MILESTRO_DEFINITIONS} "MILESTRO_ENABLE_AVIF")
+endif ()
 set(MILESTRO_CLI_DEFINITIONS "MILESTRO_BUILDING_ENV")
 
 set(MILESTRO_INCLUDES ${PROJECT_PLATFORM_INCLUDES})
 set(MILESTRO_CLI_INCLUDES ${PROJECT_PLATFORM_INCLUDES} "${PROJECT_SOURCE_DIR}/ext/json/include")
 
 set(MILESTRO_LIBRARIES ${PROJECT_PLATFORM_LIBRARIES})
+if (MILESTRO_ENABLE_AVIF)
+    list(APPEND MILESTRO_LIBRARIES avif)
+endif ()
 set(MILESTRO_CLI_LIBRARIES ${PROJECT_PLATFORM_LIBRARIES})
 
 if (MILESTRO_ENABLE_CLI)
@@ -411,9 +449,14 @@ set(
 )
 
 if (APPLE)
+        list(APPEND MILESTRO_CORE_FILE
+                src/ime/ImeSession_ios.mm
+                src/ime/ImeSession_macos.mm)
+endif ()
+
+if (MILESTRO_ENABLE_AVIF)
     list(APPEND MILESTRO_CORE_FILE
-            src/ime/ImeSession_ios.mm
-            src/ime/ImeSession_macos.mm)
+            src/skia/AvifCodec.cpp)
 endif ()
 
 set(

@@ -2,6 +2,12 @@ name: Windows Native
 
 on:
   workflow_call:
+    inputs:
+      enable_avif:
+        description: "Enable AVIF image decoding support"
+        required: false
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -27,6 +33,10 @@ jobs:
         uses: actions/setup-python@v7.1.0
         with:
           python-version: "3.x"
+
+      - name: Set up NASM
+        if: ${{ inputs.enable_avif }}
+        uses: ilammy/setup-nasm@v1.5.2
 
       - name: Set up MSVC environment
         uses: ilammy/msvc-dev-cmd@v1.13.0
@@ -74,6 +84,7 @@ jobs:
             -DCMAKE_SHARED_LINKER_FLAGS_RELWITHDEBINFO="/DEBUG /PDBALTPATH:%%_PDB%%" ^
             -DMILESTRO_ENABLE_CLI=OFF ^
             -DMILESTRO_ENABLE_TESTS=OFF ^
+            -DMILESTRO_ENABLE_AVIF=${{ inputs.enable_avif && 'ON' || 'OFF' }} ^
             -DMILESTRO_BUILD_SHARED_LIBS=ON ^
             -DCMAKE_INSTALL_PREFIX="./%MILESTRO_INSTALL_DIR%"
 

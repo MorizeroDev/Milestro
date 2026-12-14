@@ -2,6 +2,12 @@ name: Android Native
 
 on:
   workflow_call:
+    inputs:
+      enable_avif:
+        description: "Enable AVIF image decoding support"
+        required: false
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -97,6 +103,7 @@ jobs:
             -DCMAKE_BUILD_TYPE=Release \
             -DMILESTRO_ENABLE_CLI=OFF \
             -DMILESTRO_ENABLE_TESTS=OFF \
+            -DMILESTRO_ENABLE_AVIF=${{ inputs.enable_avif && 'ON' || 'OFF' }} \
             -DMILESTRO_BUILD_SHARED_LIBS=ON \
             -DCMAKE_TOOLCHAIN_FILE="${ANDROID_NDK_HOME}/build/cmake/android.toolchain.cmake" \
             -DCMAKE_SYSTEM_NAME=Android \

@@ -3,6 +3,7 @@
 #include "Milestro/skia/textlayout/ParagraphBuilder.h"
 #include "Milestro/util/milestro_encoding.h"
 #include "Milestro/util/milestro_time.h"
+#include <algorithm>
 #include <filesystem>
 #include <gtest/gtest.h>
 #include <iostream>
@@ -125,29 +126,90 @@ protected:
 TEST_F(ReadFontTest, DrawSimpleImage) {
     TestDrawSimpleImage("a_reincarnation_of_a_scattering_spring.jpg");
     TestDrawSimpleImage("bg_day_character.png");
+#if defined(MILESTRO_ENABLE_AVIF)
+    TestDrawSimpleImage("test-large.avif");
+    TestDrawSimpleImage("test-small.avif");
+#endif
 }
 
 TEST_F(ReadFontTest, DrawImage) {
     TestDrawImage("a_reincarnation_of_a_scattering_spring.jpg");
     TestDrawImage("bg_day_character.png");
+#if defined(MILESTRO_ENABLE_AVIF)
+    TestDrawImage("test-large.avif");
+    TestDrawImage("test-small.avif");
+#endif
 }
 
 TEST_F(ReadFontTest, DrawSimpleImageYFlipped) {
     TestDrawSimpleImageYFlipped("a_reincarnation_of_a_scattering_spring.jpg");
     TestDrawSimpleImageYFlipped("bg_day_character.png");
+#if defined(MILESTRO_ENABLE_AVIF)
+    TestDrawSimpleImageYFlipped("test-large.avif");
+    TestDrawSimpleImageYFlipped("test-small.avif");
+#endif
 }
 
 TEST_F(ReadFontTest, SpeedCompareTest) {
     milestro::util::time::StopWatch([&]() {
         TestDrawSimpleImage("a_reincarnation_of_a_scattering_spring.jpg");
         TestDrawSimpleImage("bg_day_character.png");
+#if defined(MILESTRO_ENABLE_AVIF)
+        TestDrawSimpleImage("test-large.avif");
+        TestDrawSimpleImage("test-small.avif");
+#endif
     }, "normal");
     milestro::util::time::StopWatch([&]() {
         TestDrawSimpleImageYFlipped("a_reincarnation_of_a_scattering_spring.jpg");
         TestDrawSimpleImageYFlipped("bg_day_character.png");
+#if defined(MILESTRO_ENABLE_AVIF)
+        TestDrawSimpleImageYFlipped("test-large.avif");
+        TestDrawSimpleImageYFlipped("test-small.avif");
+#endif
     }, "yflipped");
 }
 
+#if defined(MILESTRO_ENABLE_AVIF)
+TEST_F(ReadFontTest, AvifDecodeReadRgbaAndRejectCorrupt) {
+    for (const char* name : {"test-large.avif", "test-small.avif"}) {
+#if defined(WIN32) || defined(_WIN32) || defined(__WIN32__) || defined(__NT__)
+        auto data = milestro::io::readFile(milestro::util::encoding::WStringToString((imageDir / name).wstring()));
+#else
+        auto data = milestro::io::readFile(imageDir / name);
+#endif
+        ASSERT_FALSE(data.empty());
+        milestro::skia::Image* image = nullptr;
+        ASSERT_GE(MilestroSkiaImageCreate(image, data.data(), data.size()), 0);
+        ASSERT_NE(image, nullptr);
+
+        int32_t width = 0;
+        int32_t height = 0;
+        ASSERT_GE(MilestroSkiaImageGetWidth(image, width), 0);
+        ASSERT_GE(MilestroSkiaImageGetHeight(image, height), 0);
+        ASSERT_GT(width, 0);
+        ASSERT_GT(height, 0);
+
+        std::vector<uint8_t> rgba(static_cast<size_t>(width) * static_cast<size_t>(height) * 4, 0);
+        EXPECT_GE(MilestroSkiaImageReadRgba(image, rgba.data(), rgba.size()), 0);
+
+        bool hasNonZeroPixel = false;
+        for (uint8_t byte : rgba) {
+            if (byte != 0) {
+                hasNonZeroPixel = true;
+                break;
+            }
+        }
+        EXPECT_TRUE(hasNonZeroPixel);
+        EXPECT_GE(MilestroSkiaImageDestroy(image), 0);
+
+        // Truncated AVIF header/payload must fail cleanly without crashing.
+        std::vector<uint8_t> truncated(data.begin(), data.begin() + std::min<size_t>(data.size(), 24));
+        milestro::skia::Image* badImage = nullptr;
+        EXPECT_LT(MilestroSkiaImageCreate(badImage, truncated.data(), truncated.size()), 0);
+        EXPECT_GE(MilestroSkiaImageDestroy(badImage), 0);
+    }
+}
+#else
 TEST_F(ReadFontTest, AvifDecodeIsUnsupported) {
     for (const char* name : {"test-large.avif", "test-small.avif"}) {
 #if defined(WIN32) || defined(_WIN32) || defined(__WIN32__) || defined(__NT__)
@@ -161,6 +223,7 @@ TEST_F(ReadFontTest, AvifDecodeIsUnsupported) {
         EXPECT_GE(MilestroSkiaImageDestroy(image), 0);
     }
 }
+#endif
 
 TEST_F(ReadFontTest, RenderSvg) {
     TestRenderSvg("RectSvg.svg");
