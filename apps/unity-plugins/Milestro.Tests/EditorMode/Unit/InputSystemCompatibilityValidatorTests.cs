@@ -13,9 +13,9 @@ namespace Milestro.Tests
         [TestCase(true, "1.17.0-pre.1", HybridInputSystemPackageStatus.Supported)]
         [TestCase(true, "1.17.0+ci-42", HybridInputSystemPackageStatus.Supported)]
         [TestCase(true, "1.19.7", HybridInputSystemPackageStatus.Supported)]
-        [TestCase(true, "2.0.0-0", HybridInputSystemPackageStatus.Unsupported)]
-        [TestCase(true, "2.0.0-pre.1", HybridInputSystemPackageStatus.Unsupported)]
-        [TestCase(true, "2.0.0", HybridInputSystemPackageStatus.Unsupported)]
+        [TestCase(true, "2.0.0-0", HybridInputSystemPackageStatus.Supported)]
+        [TestCase(true, "2.0.0-pre.1", HybridInputSystemPackageStatus.Supported)]
+        [TestCase(true, "2.0.0", HybridInputSystemPackageStatus.Supported)]
         [TestCase(true, "garbage", HybridInputSystemPackageStatus.Unsupported)]
         public void ClassifierCoversSupportedRangeAndInvalidStates(bool present,
             string? version,
@@ -72,13 +72,15 @@ namespace Milestro.Tests
             Assert.That(decision.BlocksBuild, Is.EqualTo(expectedBuildBlock));
         }
 
-        [Test]
-        public void SupportedPackageNeverWarnsOrBlocks()
+        [TestCase("1.16.0")]
+        [TestCase("6.7.0")]
+        [TestCase("7.0.0")]
+        public void SupportedPackageNeverWarnsOrBlocks(string version)
         {
             foreach (InputHandlingMode mode in System.Enum.GetValues(typeof(InputHandlingMode)))
             {
                 var decision = InputSystemCompatibilityPolicy.Decide(
-                    InputSystemPackageSnapshot.Present("1.16.0"),
+                    InputSystemPackageSnapshot.Present(version),
                     mode);
 
                 Assert.That(decision.Severity, Is.EqualTo(InputSystemValidationSeverity.None));
@@ -89,8 +91,6 @@ namespace Milestro.Tests
 
         [TestCase(false, null)]
         [TestCase(true, "1.14.2")]
-        [TestCase(true, "2.0.0")]
-        [TestCase(true, "2.0.0-pre.1")]
         [TestCase(true, "garbage")]
         public void PureInputSystemErrorNamesCurrentMinimumAndAllFixes(bool present,
             string? version)

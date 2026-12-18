@@ -12,7 +12,7 @@ TextInput 注册私有帧接收端，只有焦点所有者接收文本。提供�
 | 模块 | Provider ID | 可用条件 |
 | --- | --- | --- |
 | StandaloneInputModule | legacy | ENABLE_LEGACY_INPUT_MANAGER |
-| InputSystemUIInputModule | input-system | Input System 为 [1.16.0,2.0.0-0) |
+| InputSystemUIInputModule | input-system | Input System 版本不低于 `1.16.0` |
 | InputSystemUIInputModule | legacy DeltaOnly 回退 | Both 且包不在支持范围 |
 
 无匹配、多个活动 EventSystem 或同等级冲突时拒绝选择。
@@ -58,14 +58,14 @@ Unsupported 会关闭并收敛视觉 Elastic，不影响普通受限滚动。见
 
 ## 可选 Input System 程序集
 
-核心 Milestro 不引用 Unity.InputSystem；Milestro.InputSystem 用版本 define 按范围启用。
+核心 Milestro 不引用 Unity.InputSystem；Milestro.InputSystem 用版本 define 按最低版本启用。
 无包时核心仍可编译并在旧输入系统可用时选择 legacy，但不能获得严格 TextInput 焦点。
 
-Both 模式下包缺失、低于 1.16.0（含其 prerelease）、无法解析或达到 2.0.0-0 时，
+Both 模式下包缺失、版本低于 `1.16.0`（含其预发布版本）或无法解析时，
 精确匹配的 InputSystemUIInputModule 只得到 legacy DeltaOnly 滚动路线，Editor 给警告。
 New-only 的相同情况为 Editor 错误并阻止 Player 构建。
 解决方式是升级兼容包、改 Both 或改旧输入系统；后两者仍不提供严格编辑会话。
-Legacy-only 不接收此警告。范围按 Unity 比较规则，超过下限的合法 1.x prerelease 可编译选择，
+Legacy-only 不接收此警告。范围按 Unity 比较规则，超过下限的合法 prerelease 可编译选择，
 不代表逐个认证其运行内容；稳定 1.x 版本用于认证矩阵。
 
 ## 文本与组合顺序

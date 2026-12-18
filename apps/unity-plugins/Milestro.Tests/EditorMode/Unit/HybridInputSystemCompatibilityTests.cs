@@ -40,11 +40,9 @@ namespace Milestro.Tests
         }
 
         [Test]
-        public void SupportedRangeConstantsMatchAssemblyVersionDefines()
+        public void MinimumVersionIsOneSixteen()
         {
             Assert.That(HybridInputSystemCompatibility.MinimumVersion, Is.EqualTo("1.16.0"));
-            Assert.That(HybridInputSystemCompatibility.MaximumVersionExclusive,
-                Is.EqualTo("2.0.0-0"));
         }
     }
 }

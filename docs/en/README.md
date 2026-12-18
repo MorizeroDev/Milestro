@@ -100,7 +100,7 @@ see the [developer documentation](development/README.md).
   newer and the built-in `com.unity.modules.accessibility` module.
 - `party.para.util.colors` and `party.para.util.unitynative` in
   `Packages/manifest.json`.
-- `com.unity.inputsystem` in `[1.16.0,2.0.0-0)` for editable `TextInput` focus
+- `com.unity.inputsystem` `1.16.0` or later for editable `TextInput` focus
   and `InputSystemUIInputModule`.
 - A native plugin binary for the platform and architecture you run. The release
   package includes the targets listed in [Install](getting-started/install.md).

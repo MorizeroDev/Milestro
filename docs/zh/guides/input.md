@@ -4,7 +4,7 @@
 
 `TextInput` 是可编辑文字组件，负责文字输入、光标、选区和 IME。
 最小场景见[第一个输入框](../getting-started/first-input.md)。
-需要唯一活动 EventSystem、`InputSystemUIInputModule`、`[1.16.0,2.0.0-0)` Input System，
+需要唯一活动 EventSystem、`InputSystemUIInputModule`、Input System `1.16.0` 或更高版本，
 以及 New/Both 的 Active Input Handling。`StandaloneInputModule` 可以用于普通 uGUI 导航，
 但不能让 Milestro 输入框进入编辑状态。
 

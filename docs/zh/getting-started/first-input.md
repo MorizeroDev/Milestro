@@ -9,7 +9,7 @@
 ## 1. 配置 EventSystem
 
 场景中只保留一个活动 `EventSystem`，输入模块使用 `InputSystemUIInputModule`。
-安装 `[1.16.0,2.0.0-0)` 范围内的 `com.unity.inputsystem`，将 Active Input Handling 设为
+安装 `1.16.0` 或更高版本的 `com.unity.inputsystem`，将 Active Input Handling 设为
 **Input System Package (New)** 或 **Both**。
 
 `StandaloneInputModule` 无法提供可编辑 `TextInput` 所需的严格焦点会话。

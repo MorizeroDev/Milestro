@@ -73,7 +73,7 @@ disables Milestro's automatic initialization. See
 1. Check that the scene contains exactly one active `EventSystem`.
 2. Check which input module is active. Use `InputSystemUIInputModule` for
    editable text.
-3. Check that `com.unity.inputsystem` is in `[1.16.0,2.0.0-0)`.
+3. Check that `com.unity.inputsystem` is `1.16.0` or later.
 4. Check that Active Input Handling is **Input System Package (New)** or
    **Both**.
 5. Inspect `HybridInputRuntime.Diagnostics` and read `SelectionStatus`,

@@ -62,8 +62,8 @@ required by the Milestro assemblies.
 
 Continue with [Render your first text](first-text.md).
 
-For editable `TextInput`, you also need `com.unity.inputsystem` in the range
-`[1.16.0,2.0.0-0)` and an `InputSystemUIInputModule`. The setup is covered in
+For editable `TextInput`, you also need `com.unity.inputsystem`
+`1.16.0` or later and an `InputSystemUIInputModule`. The setup is covered in
 [Add your first input field](first-input.md).
 
 The prebuilt archive includes native binaries for Windows x86-64, Linux x86-64,

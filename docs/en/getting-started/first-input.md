@@ -16,7 +16,7 @@ The scene must contain exactly one active `EventSystem`:
 
 - **GameObject** → **UI** → **Event System**.
 - Add or replace the input module with `InputSystemUIInputModule`.
-- Install `com.unity.inputsystem` in the version range `[1.16.0,2.0.0-0)`.
+- Install `com.unity.inputsystem` `1.16.0` or later.
 
 With Active Input Handling set to **Input System Package (New)** or **Both**,
 this module gives `TextInput` the strict focus session it needs. A legacy

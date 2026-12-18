@@ -62,7 +62,7 @@ Milestro 通过原生 Skia 管线在 Unity 中渲染文本。无需从源码构�
 
 使用 Unity 6。屏幕阅读器支持还需要 Unity 6000.3+ 及内置 `com.unity.modules.accessibility`。
 核心程序集依赖 `party.para.util.colors` 和 `party.para.util.unitynative`。
-可编辑 `TextInput` 需要 `[1.16.0,2.0.0-0)` 的 `com.unity.inputsystem` 与
+可编辑 `TextInput` 需要 `1.16.0` 或更高版本的 `com.unity.inputsystem` 与
 `InputSystemUIInputModule`。运行平台和架构必须有配套原生插件；托管与原生文件必须来自同一修订。
 
 其他入口：[项目 README](../../readme.zh-CN.md)、

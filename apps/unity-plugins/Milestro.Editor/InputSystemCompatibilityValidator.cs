@@ -99,9 +99,7 @@ namespace Milestro.Editor
             {
                 return HybridInputSystemPackageStatus.BelowMinimum;
             }
-            return major == 1
-                ? HybridInputSystemPackageStatus.Supported
-                : HybridInputSystemPackageStatus.Unsupported;
+            return HybridInputSystemPackageStatus.Supported;
         }
 
         internal static InputSystemValidationDecision Decide(
@@ -119,16 +117,17 @@ namespace Milestro.Editor
             }
 
             var currentVersion = CurrentVersionDescription(snapshot);
-            var fixes = "Upgrade com.unity.inputsystem to a compatible version in [1.16.0,2.0.0-0), " +
-                        "change Active Input Handling to Both, or change Active Input Handling " +
-                        "to Input Manager (Old).";
+            const string minimum = HybridInputSystemCompatibility.MinimumVersion;
+            const string fixes = "Upgrade com.unity.inputsystem to " + minimum + " or later, " +
+                                 "change Active Input Handling to Both, or change Active Input Handling " +
+                                 "to Input Manager (Old).";
             if (mode == InputHandlingMode.Both)
             {
                 return new InputSystemValidationDecision(packageStatus,
                     InputSystemValidationSeverity.Warning,
                     false,
                     "Milestro Input System provider is unavailable (current: " + currentVersion +
-                    "; minimum: 1.16.0). InputSystemUIInputModule will use the legacy " +
+                    $"; minimum: {minimum}). InputSystemUIInputModule will use the legacy " +
                     "delta-only scroll fallback; strict TextInput focus remains unavailable. " + fixes);
             }
 
@@ -137,7 +136,7 @@ namespace Milestro.Editor
                 true,
                 "Milestro cannot build with Input System Package (New) because the Input System " +
                 "provider is unavailable (current: " + currentVersion +
-                "; minimum: 1.16.0). " + fixes);
+                $"; minimum: {minimum}). " + fixes);
         }
 
         private static bool TryParseSemanticVersion(string value,

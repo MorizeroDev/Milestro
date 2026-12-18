@@ -49,7 +49,7 @@ Markdown 模块包含 `Plugins/Markdig.dll` 和 `license.txt`。使用此模块�
 ## 4. 运行与升级
 
 继续阅读 [第一段文本](first-text.md)。可编辑 `TextInput` 还要求版本范围
-`[1.16.0,2.0.0-0)` 的 `com.unity.inputsystem` 和 `InputSystemUIInputModule`，
+`1.16.0` 或更高版本的 `com.unity.inputsystem` 和 `InputSystemUIInputModule`，
 见 [第一个输入框](first-input.md)。
 
 归档包含 Windows x86-64、Linux x86-64、macOS arm64、Android arm64-v8a、iOS arm64 原生库。

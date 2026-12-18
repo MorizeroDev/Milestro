@@ -12,7 +12,7 @@ minimal scene setup. This page covers the parameters and behavior.
 
 - Exactly one active `EventSystem` in the scene.
 - `InputSystemUIInputModule` for editable focus.
-- `com.unity.inputsystem` in `[1.16.0,2.0.0-0)`.
+- `com.unity.inputsystem` `1.16.0` or later.
 - Active Input Handling set to **Input System Package (New)** or **Both**.
 
 Use `InputSystemUIInputModule` for editing. `StandaloneInputModule` can provide
