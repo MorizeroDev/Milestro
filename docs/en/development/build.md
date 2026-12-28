@@ -66,11 +66,6 @@ desktop OpenGL (`MILESTRO_ENABLE_DESKTOP_OPENGL_RENDER`) and Vulkan
 are discovered through Fontconfig (`libfontconfig1-dev`) and fall back to scanning
 `/usr/share/fonts`, `/usr/local/share/fonts`, `~/.local/share/fonts`, and
 `~/.fonts` when Fontconfig is unavailable.
-The build environment provides glibc 2.39 and targets glibc 2.35 compatibility.
-CI checks the resulting shared library's ELF version requirements and emits an
-error annotation when they exceed the glibc 2.35 compatibility target, for
-pre-release review, while the build and artifact upload complete as usual. This
-check covers glibc only.
 
 Useful targets:
 

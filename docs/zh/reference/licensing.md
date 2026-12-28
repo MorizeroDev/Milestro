@@ -9,7 +9,8 @@
 
 ## 主要第三方组件
 
-Milestro 使用或链接了以下主要第三方组件；原生库实际静态链入的组件集合取决于目标平台与构建配置。
+Milestro 使用或链接了以下主要第三方组件；预编译包内组件的完整版权声明与许可全文见仓库根目录
+[THIRD-PARTY-NOTICES](../../../THIRD-PARTY-NOTICES)，原生库实际静态链入的组件集合取决于目标平台与构建配置。
 
 | 组件 | 许可证 | 使用位置 |
 | --- | --- | --- |
@@ -23,10 +24,8 @@ Milestro 使用或链接了以下主要第三方组件；原生库实际静态�
 | Markdig（`Markdig.dll`） | BSD-2-Clause | 可选 `Milestro.RichText.Markdown` 模块（模块内含 `license.txt`） |
 | `spdlog`、`nlohmann/json` | MIT | 原生日志与 JSON 工具（源码构建与工具） |
 | `CLI11`、`googletest` | BSD-3-Clause | CLI 与 C++ 测试目标（仅源码构建） |
-| 仓库测试字体（`tests/data/font/`） | SIL Open Font License 1.1（含 [`LiberationSans-Bold.LICENSE.txt`](../../../tests/data/font/LiberationSans-Bold.LICENSE.txt)） | 仅用于仓库测试，不随 Unity 插件包分发 |
+| 仓库测试字体（`tests/data/font/`） | SIL Open Font License 1.1（见 [`tests/data/font/`](../../../tests/data/font/) 中各字体旁的 `*.LICENSE.txt`） | 仅用于仓库测试，不随 Unity 插件包分发 |
 
 ## 分发提示
 
 随应用分发 Milestro 时，请保留 Milestro 与实际分发组件对应的版权声明及许可全文。
-目前 `Milestro.RichText.Markdown` 模块内附有 Markdig 的 `license.txt`，原生库则会静态链入
-Skia 及其启用的第三方依赖；对外发布前请核实实际归档已附齐所分发组件的第三方许可文本。

@@ -29,6 +29,9 @@ jobs:
       - name: Test Linux runtime compatibility check
         run: python -m unittest discover -s tests -p test_linux_glibc.py
 
+      - name: Test third-party notices and font licenses
+        run: python -m unittest discover -s tests -p test_third_party_notices.py
+
       - name: Check clang-format
         run: |
           git ls-files -z -- '*.h' '*.hh' '*.hpp' '*.c' '*.cc' '*.cpp' '*.cxx' '*.mm' \

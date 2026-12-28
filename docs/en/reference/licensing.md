@@ -9,9 +9,11 @@ License**. See the root [LICENSE](../../../LICENSE) file for the full text.
 
 ## Third-party components
 
-Milestro builds on or interoperates with the following third-party components.
-The exact set linked into a native binary depends on the target platform and
-build configuration.
+Milestro builds on or interoperates with the following third-party components;
+see [THIRD-PARTY-NOTICES](../../../THIRD-PARTY-NOTICES) for the copyright
+notices and license texts of the components included in prebuilt packages. The
+exact set linked into a native binary depends on the target platform and build
+configuration.
 
 | Component | License | Where used |
 | --- | --- | --- |
@@ -25,13 +27,10 @@ build configuration.
 | Markdig (`Markdig.dll`) | BSD-2-Clause | Optional `Milestro.RichText.Markdown` module (includes `license.txt`) |
 | `spdlog`, `nlohmann/json` | MIT | Native logging / JSON utilities (source builds & tools) |
 | `CLI11`, `googletest` | BSD-3-Clause | CLI & C++ test targets (source builds only) |
-| Test fonts (`tests/data/font/`) | SIL Open Font License 1.1 (see [`LiberationSans-Bold.LICENSE.txt`](../../../tests/data/font/LiberationSans-Bold.LICENSE.txt)) | Repository tests only; not shipped in the Unity plugin package |
+| Test fonts (`tests/data/font/`) | SIL Open Font License 1.1 (see `*.LICENSE.txt` alongside each font in [`tests/data/font/`](../../../tests/data/font/)) | Repository tests only; not shipped in the Unity plugin package |
 
 ## Distribution note
 
 When shipping an application built with Milestro, preserve the applicable
 copyright notices and license texts for Milestro and the third-party components
-included in your distribution. Currently, `Milestro.RichText.Markdown` bundles
-Markdig's `license.txt`, while native plugins statically link Skia and its
-configured dependencies; verify that your release archive includes all required
-third-party license texts for the components you distribute.
+included in your distribution.

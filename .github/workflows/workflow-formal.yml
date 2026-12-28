@@ -83,23 +83,12 @@ jobs:
           java-version: "25"
           cache: gradle
 
-      - name: Package Unity C# assets
-        run: ./gradlew --no-daemon packageUnityPlugin -PmilestroUnityPluginOutputDir="$GITHUB_WORKSPACE/build/unity-plugins"
-
-      - name: Generate Unity bindings in package
-        run: |
-          mkdir -p build/unity-plugins/Milestro/Binding
-          mkdir -p build/unity-plugins/Milestro/Plugins/iOS
-          ./gradlew --no-daemon h2cs \
-            -PmilestroH2csCsharpBindingOutputPath="$GITHUB_WORKSPACE/build/unity-plugins/Milestro/Binding/BindingC.cs" \
-            -PmilestroH2csCppFrameworkBindingOutputPath="$GITHUB_WORKSPACE/build/unity-plugins/Milestro/Plugins/iOS/FrameworkBinding.cpp"
-
       - name: Download build artifacts
         uses: actions/download-artifact@v8.0.2
         with:
           path: downloaded-artifacts
 
-      - name: Assemble Unity plugin binaries and licenses
+      - name: Extract build artifacts and generate THIRD-PARTY-NOTICES
         run: |
           set -euo pipefail
 
@@ -109,6 +98,40 @@ jobs:
           tar -xzf downloaded-artifacts/milestro-native-macos-arm64/milestro-native-macos-arm64.tar.gz -C extracted/macos
           tar -xzf downloaded-artifacts/milestro-native-ios-arm64/milestro-native-ios-arm64.tar.gz -C extracted/ios
           unzip -q downloaded-artifacts/milestro-native-windows-amd64/milestro-native-windows-amd64.zip -d extracted/windows
+
+          python3 scripts/collect_third_party_notices.py generate \
+            --repo-root . \
+            --enable-avif "${{ github.event_name != 'workflow_dispatch' || inputs.enable_avif }}" \
+            --markdig-license downloaded-artifacts/markdig-netstandard2.1/license.txt \
+            --native-manifest extracted/android/milestro-native-android-arm64/notices/native-notices.json \
+            --native-manifest extracted/linux/milestro-native-linux-amd64/notices/native-notices.json \
+            --native-manifest extracted/macos/milestro-native-macos-arm64/notices/native-notices.json \
+            --native-manifest extracted/ios/milestro-native-ios-arm64/notices/native-notices.json \
+            --native-manifest extracted/windows/milestro-native-windows-amd64/notices/native-notices.json \
+            --output build/THIRD-PARTY-NOTICES
+
+          python3 scripts/collect_third_party_notices.py verify \
+            --notices build/THIRD-PARTY-NOTICES \
+            --enable-avif "${{ github.event_name != 'workflow_dispatch' || inputs.enable_avif }}" \
+            --check-fonts tests/data/font
+
+      - name: Package Unity C# assets
+        run: |
+          ./gradlew --no-daemon packageUnityPlugin \
+            -PmilestroUnityPluginOutputDir="$GITHUB_WORKSPACE/build/unity-plugins" \
+            -PmilestroThirdPartyNoticesPath="$GITHUB_WORKSPACE/build/THIRD-PARTY-NOTICES"
+
+      - name: Generate Unity bindings in package
+        run: |
+          mkdir -p build/unity-plugins/Milestro/Binding
+          mkdir -p build/unity-plugins/Milestro/Plugins/iOS
+          ./gradlew --no-daemon h2cs \
+            -PmilestroH2csCsharpBindingOutputPath="$GITHUB_WORKSPACE/build/unity-plugins/Milestro/Binding/BindingC.cs" \
+            -PmilestroH2csCppFrameworkBindingOutputPath="$GITHUB_WORKSPACE/build/unity-plugins/Milestro/Plugins/iOS/FrameworkBinding.cpp"
+
+      - name: Assemble Unity plugin binaries and licenses
+        run: |
+          set -euo pipefail
 
           install -D extracted/android/milestro-native-android-arm64/lib/libMilestro.so \
             build/unity-plugins/Milestro/Plugins/Android/arm64-v8a/libMilestro.so
@@ -141,10 +164,22 @@ jobs:
           tar -czf milestro-symbols-all.tar.gz milestro-symbols-all
 
       - name: Package complete Unity plugins
-        run: tar -czf milestro-unity-plugins.tar.gz -C build unity-plugins
+        run: |
+          set -euo pipefail
+          install -m 0644 LICENSE build/LICENSE
+          test -s build/LICENSE
+          test -s build/THIRD-PARTY-NOTICES
+          test -s build/unity-plugins/LICENSE
+          test -s build/unity-plugins/THIRD-PARTY-NOTICES
+          tar -czf milestro-unity-plugins.tar.gz -C build unity-plugins LICENSE THIRD-PARTY-NOTICES
 
       - name: Package Unity demo project
-        run: python3 scripts/package_unity_demo.py --plugins build/unity-plugins --output milestro-unity-demo.zip --revision "$GITHUB_SHA"
+        run: |
+          python3 scripts/package_unity_demo.py \
+            --plugins build/unity-plugins \
+            --notices build/THIRD-PARTY-NOTICES \
+            --output milestro-unity-demo.zip \
+            --revision "$GITHUB_SHA"
 
       - name: Upload Unity demo project artifact
         uses: actions/upload-artifact@v7.0.2

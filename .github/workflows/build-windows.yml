@@ -116,6 +116,15 @@ jobs:
             --manifest milestro-symbols/manifest.json `
             --source-root "$env:GITHUB_WORKSPACE"
 
+      - name: Collect native third-party notices
+        shell: pwsh
+        run: |
+          python scripts/collect_third_party_notices.py collect-native `
+            --platform "$env:MILESTRO_TARGET_OS-$env:MILESTRO_TARGET_ARCH" `
+            --skia-dir ext/skia `
+            --skia-out build_native/ext/skia `
+            --output "$env:MILESTRO_INSTALL_DIR/notices/native-notices.json"
+
       - name: Package native artifact
         shell: pwsh
         run: Compress-Archive -Path "$env:MILESTRO_INSTALL_DIR" -DestinationPath "milestro-native-$env:MILESTRO_TARGET_OS-$env:MILESTRO_TARGET_ARCH.zip" -Force

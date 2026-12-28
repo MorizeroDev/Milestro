@@ -40,9 +40,6 @@ Linux 发布产物直接在 Ubuntu 24.04 上使用 LLVM 23 构建，并启用桌
 （`MILESTRO_ENABLE_DESKTOP_OPENGL_RENDER`）与 Vulkan（`MILESTRO_ENABLE_DESKTOP_VULKAN_RENDER`）
 渲染后端。系统字体通过 Fontconfig（`libfontconfig1-dev`）发现；Fontconfig 不可用时回退为扫描
 `/usr/share/fonts`、`/usr/local/share/fonts`、`~/.local/share/fonts` 与 `~/.fonts`。
-构建环境提供 glibc 2.39，产物以 glibc 2.35 为兼容目标。
-CI 检查最终动态库的 ELF 版本依赖，高于目标时输出 error 注解，供发布前核对；
-构建与产物上传照常完成。这项检查只覆盖 glibc。
 
 | 目标/选项 | 作用 |
 | --- | --- |

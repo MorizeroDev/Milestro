@@ -35,6 +35,10 @@ val normalizedUnityPluginPackageOutputDir = unityPluginPackageOutputDir.map {
 }
 val canonicalUnityPluginPackageOutputDir = normalizedUnityPluginPackageOutputDir.map { it.canonicalFile }
 val icuDataFile = file("ext/icu-cmake/common/icudtl.dat")
+val licenseFile = file("LICENSE")
+val thirdPartyNoticesFile = providers.gradleProperty("milestroThirdPartyNoticesPath")
+    .map { file(it) }
+    .getOrElse(file("THIRD-PARTY-NOTICES"))
 val unityPackageSourceRoots = listOf(
     "Milestro",
     "Milestro.Editor",
@@ -55,7 +59,11 @@ val unityPackageSourceFiles = fileTree(unityPluginSourceDir) {
     include(unityPackageSourceIncludes)
     exclude(unityPackageSourceExcludes)
 }
-val generatedUnityPackageFiles = setOf("Resources/Milestro/icudtl.dat.bytes")
+val generatedUnityPackageFiles = setOf(
+    "Resources/Milestro/icudtl.dat.bytes",
+    "LICENSE",
+    "THIRD-PARTY-NOTICES",
+)
 
 fun unityPackageOutputSentinel(outputDir: File) =
     outputDir.parentFile.resolve(".${outputDir.name}.milestro-unity-package-output")
@@ -115,6 +123,14 @@ tasks {
                         "(configured '$configuredOutputDir', canonical '$outputDir'): $unsafeReason.",
                 )
             }
+            if (!licenseFile.isFile || licenseFile.length() == 0L) {
+                throw GradleException("Required license file is missing or empty: ${licenseFile.path}")
+            }
+            if (!thirdPartyNoticesFile.isFile || thirdPartyNoticesFile.length() == 0L) {
+                throw GradleException(
+                    "Required third-party notices file is missing or empty: ${thirdPartyNoticesFile.path}",
+                )
+            }
             if (outputDir.exists() && !outputDir.deleteRecursively()) {
                 throw GradleException(
                     "Could not rebuild Unity package output directory " +
@@ -126,6 +142,12 @@ tasks {
         from(icuDataFile) {
             into("Resources/Milestro")
             rename { "icudtl.dat.bytes" }
+        }
+        from(licenseFile) {
+            rename { "LICENSE" }
+        }
+        from(thirdPartyNoticesFile) {
+            rename { "THIRD-PARTY-NOTICES" }
         }
         into(canonicalUnityPluginPackageOutputDir)
 
@@ -225,6 +247,13 @@ tasks {
                     }
                 }.trimEnd()
                 throw GradleException(details)
+            }
+
+            listOf("LICENSE", "THIRD-PARTY-NOTICES").forEach { noticeName ->
+                val packagedNotice = outputDir.resolve(noticeName)
+                if (!packagedNotice.isFile || packagedNotice.length() == 0L) {
+                    throw GradleException("Packaged Unity notice file is missing or empty: $noticeName")
+                }
             }
 
             logger.lifecycle("Verified ${actualFiles.size} allowlisted Unity package files and ${metaFiles.size} unique GUIDs.")
