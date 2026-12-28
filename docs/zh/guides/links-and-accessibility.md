@@ -10,17 +10,17 @@ TextBlock 提供链接点击与悬停；可选无障碍组件补充导航和屏�
 阅读<a href="help" id="help-link">使用说明</a>。
 ```
 
-`href` 必需且非空；`id` 可选，提供时不能空。只接受这两个属性，不能嵌套链接。
+`<a>` 的 `href` 必填；`id`、`class`、`style` 可选；链接不能嵌套。
 目标按原样作为应用数据返回，Milestro 不打开或解释 URL。
 
 ```csharp
-using Milestro.Components.Internal;
+using Milestro.Components;
 using Milestro.Events;
 using UnityEngine;
 
 var producer = textBlock.GetComponent<TextBlockRenderTextureProducer>();
 producer.richTextParserId = Milestro.RichTextParser.XmlRichTextParser.Id;
-producer.content = "阅读<a href=\"help\">帮助</a>。";
+textBlock.Text = "阅读<a href=\"help\">帮助</a>。";
 textBlock.onLinkClicked.AddListener((LinkClickedEventArgs args) => Debug.Log(args.Href));
 textBlock.onLinkHoverChanged.AddListener((LinkHoverEventArgs args) => Debug.Log(args.Hovered));
 ```
@@ -35,7 +35,6 @@ Link Hover 组控制颜色、下划线、手型光标；应用自管光标时可
 Left/Up 到前一个链接，Right/Down 到后一个，Submit 触发同一 onLinkClicked，Cancel 清除选择。
 到列表边缘后交还 uGUI 导航，不循环。焦点框按链接各行几何绘制，固定视口可自动滚入可见范围。
 可配置 Focus Color、Focus Thickness、Link Hint、Screen Reader Enabled。
-这些是 uGUI 导航映射；不代表 TextInput 或下拉框已有完整手柄适配。
 
 ## 屏幕阅读器
 

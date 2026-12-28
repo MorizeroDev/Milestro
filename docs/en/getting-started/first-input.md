@@ -2,28 +2,30 @@
 
 [English](first-input.md) | [简体中文](../../zh/getting-started/first-input.md)
 
-`Milestro.Components.TextInput` is the editable uGUI component. It handles
-caret, selection, composition text, clipboard shortcuts, scrolling, and the
-mobile soft keyboard. Its keyboard and IME events come from one process-wide
-HybridInput dispatcher.
+> **Prerequisites checklist (not needed for `TextBlock`, required for editable `TextInput`):**
+> 1. Install `com.unity.inputsystem` **`1.16.0` or later**;
+> 2. Keep exactly one active `EventSystem` in the scene using **`InputSystemUIInputModule`**;
+> 3. Set **Player Settings → Active Input Handling** to **Input System Package (New)** or **Both**.
 
-Add `TextInput`, not an `EditableText`. The native `EditableText` is the low-level
-editing model owned by `TextInput`, not a scene component.
+`Milestro.Components.TextInput` is the editable uGUI input component. It owns
+the caret, selection, IME composition, clipboard shortcuts, scrolling, and
+mobile soft keyboard. Add `TextInput` directly; `EditableText` is its internal
+editing object, not a scene component.
 
-## 1. Configure an EventSystem
+## 1. Configure and verify the EventSystem
 
-The scene must contain exactly one active `EventSystem`:
+1. If the scene does not have an `EventSystem` yet, create one with
+   **GameObject → UI → Event System**.
+2. Select the `EventSystem` and confirm it uses **`InputSystemUIInputModule`**:
+   - If it still has the legacy `StandaloneInputModule`, click **Replace with
+     InputSystemUIInputModule** in the Inspector (`TextInput` cannot focus and
+     receive typing under `StandaloneInputModule`).
+3. Confirm no duplicate active `EventSystem` exists in the scene.
 
-- **GameObject** → **UI** → **Event System**.
-- Add or replace the input module with `InputSystemUIInputModule`.
-- Install `com.unity.inputsystem` `1.16.0` or later.
-
-With Active Input Handling set to **Input System Package (New)** or **Both**,
-this module gives `TextInput` the strict focus session it needs. A legacy
-`StandaloneInputModule` is not enough for editable `TextInput` focus.
-
-For provider details and migration from the old input components, see
-[Hybrid input](../development/hybrid-input.md).
+If you cannot type after completing the steps below, check `InputSystemUIInputModule`
+and the checklist above first. For advanced focus diagnostics, see
+[Troubleshooting: `TextInput` cannot receive focus or typing](troubleshoot.md#textinput-focus);
+for underlying architecture, see [Hybrid input](../development/hybrid-input.md).
 
 ## 2. Create the input field
 
@@ -142,7 +144,7 @@ input opens the soft keyboard. `shouldHideMobileInput` defaults to `true`, so
 the keyboard edits the Unity-rendered field directly while the extra native
 input box stays hidden. Set it to `false` to use the platform-native input box.
 
-Use `onTouchScreenKeyboardStatusChanged` to observe the keyboard session. The
-soft keyboard is ordinary platform text input; strict native composition
-cancellation remains platform-limited. See
-[Known limitations](../reference/limitations.md#hybridinput-ime-composition-and-session-control).
+Use `onTouchScreenKeyboardStatusChanged` to observe the keyboard session.
+Platform behavior when switching focus during active IME composition varies by
+OS; see
+[Known limitations: IME composition and session control](../reference/limitations.md#hybridinput-ime-composition-and-session-control).

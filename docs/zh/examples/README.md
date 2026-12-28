@@ -2,60 +2,89 @@
 
 [English](../../en/examples/README.md) | [简体中文](README.md)
 
-以下 XML 文件可直接作为 TextBlockRenderTextureProducer.content，两种手册共用同一份素材。
-请选择 **Milestro Rich Text**（`milestro_rich_text`）解析器。
+`docs/examples/` 下的 3 份 XML 是 **Milestro Rich Text** 的完整功能清单（`milestro_rich_text` 语法），每项能力一条编号；下方预览图由 Milestro 原生 Skia + ICU 引擎实渲，展示同一套能力的精选片段。
 
-| 文件 | 书写模式 | 内容 |
-| --- | --- | --- |
-| [横排展示](../../examples/horizontal-example.xml) | `HorizontalTb` | 行内样式、双向段落、对齐、边距、OpenType、可变字体轴、描边/阴影、装饰线、软连字符、自动微间距、BudouX 语义断行、`balance`/`pretty` 断行、标点悬挂、`text-box-trim`、`<code>`、链接、富文本与双侧 Ruby、染色内联图片、占位符、`<action>` 按键提示、打字机标签与 `<page/>` 分页 |
-| [日文竖排](../../examples/vertical-rl-ja-example.xml) | `VerticalRl` / `VerticalLr` | 方向、手动与 `digits` 自动纵中横、列对齐、缩进、描边/阴影、完整竖排装饰线（含 `overline` 傍线与 `double`/`dotted`/`dashed`/`wavy`）、可变字体轴、右/左侧及双侧 Ruby、BudouX 语义断行、`balance`/`pretty` 断行、标点悬挂、染色内联图片、占位符、`<action>` 按键提示与叙事/分页标签 |
-| [繁体中文竖排](../../examples/vertical-rl-zh-Hant-example.xml) | `VerticalRl` / `VerticalLr` | 同类竖排排版能力与读音注释 |
+> **想先用 1 行代码/文案判断 Unity 接入是否成功？** 建议先做[显示第一段文本：纯 Inspector 1 行小实验](../getting-started/first-text.md#mini-experiments)，或在独立 Demo（`Assets/Scenes/Demo.unity`）进入 Play Mode 打开**多语言排版与文本渲染概览**页，拨动**全角标点挤压**开关即可直接观察 `chws` 实时变化。
 
-## 显示素材
+## 复现设置
 
-按 [入门](../getting-started/first-text.md) 创建 Canvas TextBlock，固定非零尺寸，例如 1000 × 800，使用深色背景。
-将 XML 全文复制到 Content，或将 XML 放入 Assets，导入为 TextAsset 后赋给脚本的 showcaseAsset。
-XML 不设置书写模式，组件必须手动选择：
+- **字体**：XML 按族名请求 `Google Sans`、`Source Han Sans VF` 与 `Noto Color Emoji`；插件包不带字体文件，未注册时按回退链落到系统字体，可变字重与彩色 Emoji 的外观会随之变化——按[字体注册与回退](../guides/fonts.md)注册项目字体即可。
+- **组件**：`RectTransform` 建议 `1000 × 800`（配深色背景）、**Rich Text Parser** = **Milestro Rich Text**、**Text Style → Size** = `32`（关闭 **Auto Font Size**）、**Paragraph Style → Paragraph Spacing** = `12`、**Text Overflow** = `Overflow`。
+- **书写模式**：按各节标注设置 **Paragraph Style → Writing Mode**（`HorizontalTb` / `VerticalRl` / `VerticalLr`）；XML 本身不切换书写模式。
+- **显示范围**：预览图只展示部分效果，完整 XML 超过一屏，可滚动或改用 `TextOverflow.Page` 分页查看；未绑定图片时 `<placeholder>` 括号间留白，点击链接触发 `TextBlock.onLinkClicked`。
+
+## 1. 横排富文本展示
+
+![Milestro 横排富文本真实渲染效果](../../assets/preview-horizontal-zh.png)
+
+- **XML 源文件**：[`docs/examples/horizontal-example.xml`](../../examples/horizontal-example.xml)（英文原文，对应相同排版能力）
+- **书写模式**：`WritingMode.HorizontalTb`
+- **重点观察**：中日英与 Emoji 混排回退、带样式的 Ruby 注音、描边/发光/装饰线、可变字重、段落边距、链接与内联占位符。
+
+## 2. 日文竖排展示
+
+![Milestro 日文竖排真实渲染效果](../../assets/preview-vertical-rl-ja.png)
+
+- **XML 源文件**：[`docs/examples/vertical-rl-ja-example.xml`](../../examples/vertical-rl-ja-example.xml)
+- **书写模式**：`WritingMode.VerticalRl`（从右向左进列）或 `WritingMode.VerticalLr`（从左向右进列）
+- **重点观察**：汉字直立、西文侧转、日期纵中横、竖排单双侧 Ruby、标点挤压与悬挂、竖排折列。
+
+## 3. 繁体中文竖排展示
+
+![Milestro 繁体中文竖排真实渲染效果](../../assets/preview-vertical-rl-zh-hant.png)
+
+- **XML 源文件**：[`docs/examples/vertical-rl-zh-Hant-example.xml`](../../examples/vertical-rl-zh-Hant-example.xml)
+- **书写模式**：`WritingMode.VerticalRl` 或 `WritingMode.VerticalLr`
+- **重点观察**：繁体中文（`lang="zh-Hant"`）竖排字形与标点、以 Ruby 呈现的注音符号与英文双侧读音、纵中横日期与竖排边距。
+
+## 在 Unity 中复现
+
+1. 按[显示第一段文本](../getting-started/first-text.md)在 Canvas 下创建 `TextBlock`，按上方「复现设置」设置 `RectTransform` 与 `TextBlockRenderTextureProducer` 参数。
+2. 加载 XML 内容（二选一）：
+   - **直接粘贴**：将目标 XML 全文粘贴到 `TextBlockRenderTextureProducer` 的 **Content** 中。
+   - **脚本加载**：将 XML 放入 `Assets/` 导入为 `TextAsset`，把下面的 `LoadShowcaseXml.cs` 挂到同一 `TextBlock` 对象上，在 Inspector 中拖入 **Showcase Asset**，保持设好的 **Writing Mode**，进入 Play Mode：
 
 ```csharp
-using Milestro.Components.Internal;
+using Milestro.Components;
 using Milestro.Model;
 using UnityEngine;
 
-var producer = textBlock.GetComponent<TextBlockRenderTextureProducer>();
-producer.richTextParserId = Milestro.RichTextParser.XmlRichTextParser.Id;
-producer.enableAutoFontSize = false;
-producer.textStyle.size = 32f;
-producer.textStyle.textColor = Color.white;
-producer.paragraphStyle.singleLine = false;
-producer.paragraphStyle.textDirection = TextDirection.Ltr;
-producer.paragraphStyle.textAlign = TextAlign.Start;
-producer.paragraphStyle.paragraphSpacing = 12f;
-producer.paragraphStyle.writingMode = WritingMode.HorizontalTb;
-producer.wrapMode = TextBlockWrapMode.Wrap;
-producer.textOverflow = TextOverflow.Overflow;
-producer.content = showcaseAsset.text;
+[RequireComponent(typeof(TextBlock))]
+public sealed class LoadShowcaseXml : MonoBehaviour
+{
+    [SerializeField] private TextAsset showcaseAsset;
+
+    private void Start()
+    {
+        if (showcaseAsset == null)
+        {
+            Debug.LogError("Assign a showcase XML TextAsset to LoadShowcaseXml.", this);
+            return;
+        }
+
+        var textBlock = GetComponent<TextBlock>();
+        var producer = textBlock.GetComponent<TextBlockRenderTextureProducer>();
+        producer.richTextParserId = Milestro.RichTextParser.XmlRichTextParser.Id;
+        producer.enableAutoFontSize = false;
+        producer.textStyle.size = 32f;
+        producer.textStyle.textColor = Color.white;
+        producer.paragraphStyle.singleLine = false;
+        producer.paragraphStyle.textDirection = TextDirection.Ltr;
+        producer.paragraphStyle.textAlign = TextAlign.Start;
+        producer.paragraphStyle.paragraphSpacing = 12f;
+        producer.wrapMode = TextBlockWrapMode.Wrap;
+        producer.textOverflow = TextOverflow.Overflow;
+        textBlock.Text = showcaseAsset.text;
+    }
+}
 ```
 
-显示任一竖排示例时，将 `writingMode` 改为 `WritingMode.VerticalRl`（从右向左进列）或 `WritingMode.VerticalLr`（从左向右进列）；Canvas `TextBlock`（含 `TextHeightMode.Auto`）与 `WorldSpaceTextBlock` 均支持竖排。若将 `textOverflow` 切换为 `TextOverflow.Page`，可直接体验 `<page/>` 显式分页与视口自动分页。
-内容超过一屏：横排向下滚，竖排向左看后续列。指针交互需 EventSystem，可用 TextScrollbar，见
-[滚动](../guides/scrolling.md)。比较字号和偏移时保持 auto font size 关闭。
-外层 font size=32 与组件字号一致，使块边距 em 采用相同参考。
-横排改宽度观察换行，竖排改高度观察换列。
+- 浏览超出视口的内容：横排向下滚动，`VerticalRl` 向左滚动，`VerticalLr` 向右滚动（配合 `EventSystem` 与 `TextScrollbar`，见[滚动与滚动条](../guides/scrolling.md)）；体验 `<page/>` 显式分页可将 `textOverflow` 改为 `TextOverflow.Page`。
 
-## 预期结果与限制
+## 补充注意事项
 
-- 请求的 Google Sans、Source Han Sans VF、Noto Color Emoji 等不随包附带；字形、字重、地区替换取决于实际字体。
-- 链接只返回应用数据，不自动打开浏览器。
-- `placeholder` 仅保留几何占位，可挂载 `TextBlockPrefabHost` 按 `key` 自动池化绑定交互式 UI Prefab，或通过 `TryGetPlaceholderGeometrySnapshot` 自行放置视觉对象；未接入时留白正常。`<action name="..." fallback="..."/>` 通过 `InputPromptService`（及 `InputSystemPromptBinder`）动态解析当前控制方案图标或文本，未注册时回退显示 `fallback`。
-- `<wait/>`、`<speed/>`、`<event/>` 为零宽叙事时间轴标签，静态渲染不产生额外空隙，配合 `TextBlockTypewriter` 可驱动零重排逐字揭示与事件回调；`<page/>` 在 `Overflow` 模式下作为普通新段落连续显示，在 `Page` / `Linked` 模式下触发显式分页。
-- 横排相邻段落上下边距折叠。竖排上下边距是物理垂直 inset，右左边距折叠后与 `paragraphSpacing` 一起控制段间水平距离。
-- 竖排示例标题的 `margin-right`/`left` 分别设置块前、块后间距。
-- 竖排正基线偏移向右、负偏移向左；首列缩进沿 Y。竖排 Ruby `over` 位于列右侧，`under` 位于列左侧，单个 `<ruby>` 内提供两个 `<rt>` 时同时渲染左右双侧注音；竖排装饰线完整支持 `underline`、`overline`（傍线）与 `line-through` 及 `solid`/`double`/`dotted`/`dashed`/`wavy` 线型。
-- 竖排示例排除尚不支持的负字距、RTL 与 `text-autospace`；描边目前不作用于纵中横与 Ruby；中文注释使用 Ruby，不意味着另有独立注音符号排版引擎。
-- 描边、发光与阴影不扩展纹理边界，可能被布局矩形裁切，请保留足够边距。
-- font-feature-settings: normal 清空包含默认 chws 的全部继承特性，不恢复预设列表。
-- 如需在运行时查询展示文本的字素簇、词、行与命中测试，可使用 `TextBlock` 几何查询 API（`TryGetTextBoxes`、`TryGetGraphemeClusterAt`、`TryHitTestPoint`、`TryGetWordRange`、`TryGetLines`）。
+- **竖排显示成横排**：检查 `TextBlockRenderTextureProducer` 的 **Paragraph Style → Writing Mode** 是否已切换为 `VerticalRl` 或 `VerticalLr`。
+- **`<placeholder>` 与交互标签**：自动挂载 UI Prefab 可用 `TextBlockPrefabHost`（见[组件索引](../reference/components.md)），自定义绘制见[内联占位符](../reference/markup.md#inline-placeholders)；点击链接回调见[链接与无障碍](../guides/links-and-accessibility.md)；`<wait/>`/`<speed/>`/`<event/>` 需挂载 `TextBlockTypewriter`（完整脚本见[制作视觉小说对话框](../guides/typewriter-dialogue.md)）；`<action name="..." fallback="..."/>` 在未注册图标时显示 `fallback` 文本。
+- **装饰边界**：描边、发光与阴影绘制在字形框外且不扩大渲染纹理，请留出足够边距避免贴边裁切；描边目前不作用于纵中横与 Ruby；`font-feature-settings: normal` 会清空包含默认 `chws` 在内的继承特性。
 
-继续阅读 [富文本](../guides/text.md#rich-text)、[竖排](../guides/text.md#vertical-writing)、
-[Ruby](../reference/ruby-layout.md)。
+继续阅读：[Milestro Markup 语法参考](../reference/markup.md) · [Ruby 注音指南](../guides/ruby.md) · [竖排与纵中横](../guides/vertical-writing.md) · [字体注册与回退](../guides/fonts.md)。

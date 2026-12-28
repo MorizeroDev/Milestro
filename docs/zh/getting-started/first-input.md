@@ -2,18 +2,21 @@
 
 [English](../../en/getting-started/first-input.md) | [简体中文](first-input.md)
 
-`Milestro.Components.TextInput` 是可编辑 uGUI 组件，自行处理光标、选区、组合文本、剪贴板快捷键、
-滚动和移动软键盘。键盘与 IME 事件经由进程级 HybridInput 分发器传递。
-应添加 `TextInput`；`EditableText` 是它拥有的底层编辑模型，不是场景组件。
+> **前置检查清单（普通 `TextBlock` 不需要，仅可编辑 `TextInput` 必需）：**
+> 1. 已安装 `com.unity.inputsystem` **`1.16.0` 或更高版本**；
+> 2. 场景中有且仅有一个启用的 `EventSystem`，且使用 **`InputSystemUIInputModule`**；
+> 3. **Player Settings → Active Input Handling** 设为 **Input System Package (New)** 或 **Both**。
 
-## 1. 配置 EventSystem
+`Milestro.Components.TextInput` 是可编辑 uGUI 输入框组件，自带光标、选区、输入法组合、剪贴板快捷键、滚动和移动软键盘。直接添加 `TextInput` 即可；`EditableText` 是它内部使用的编辑对象，不是场景组件。
 
-场景中只保留一个活动 `EventSystem`，输入模块使用 `InputSystemUIInputModule`。
-安装 `1.16.0` 或更高版本的 `com.unity.inputsystem`，将 Active Input Handling 设为
-**Input System Package (New)** 或 **Both**。
+## 1. 配置并检查 EventSystem
 
-`StandaloneInputModule` 无法提供可编辑 `TextInput` 所需的严格焦点会话。
-提供者选择和迁移见 [HybridInput 开发文档](../development/hybrid-input.md)。
+1. 如果场景里还没有 `EventSystem`，执行 **GameObject → UI → Event System** 创建一个。
+2. 选中 `EventSystem`，在 Inspector 中确认挂载的是 **`InputSystemUIInputModule`**：
+   - 如果仍是旧版 `StandaloneInputModule`，点击 Inspector 里的 **Replace with InputSystemUIInputModule** 按钮替换（使用旧模块时 `TextInput` 无法正常聚焦打字）。
+3. 确认场景内没有多余的启用状态 `EventSystem`。
+
+如果完成后面步骤后点击输入框仍无法打字，优先核对上述三项和页首检查清单；进阶焦点诊断见[排查问题：`TextInput` 无法聚焦或无法打字](troubleshoot.md#textinput-focus)，底层架构见 [HybridInput 开发文档](../development/hybrid-input.md)。
 
 ## 2. 创建组件
 
@@ -96,5 +99,5 @@ input.SetTextWithoutNotify("静默更新");
 `shouldHideMobileInput` 默认 `true`，隐藏额外的原生输入框，直接编辑 Unity 内的文本；
 设为 `false` 使用平台原生输入框。用 `onTouchScreenKeyboardStatusChanged` 观察会话。
 
-普通平台文字输入不等于严格控制原生组合取消；后者仍受平台限制，见
-[已知限制](../reference/limitations.md#hybridinput-ime-composition-and-session-control)。
+不同移动平台在切换焦点时的输入法组合行为存在系统差异，详见
+[已知限制：输入法组合与会话控制](../reference/limitations.md#hybridinput-ime-composition-and-session-control)。

@@ -88,7 +88,6 @@ EnableAtlas=false 请求独立纹理；详见 [渲染](rendering.md)。
 ## 世界空间材质
 
 默认 `WorldSpaceTextBlock.DefaultMaterialResourcePath` 为 `Milestro/TextBlockDefaultMaterial`。
-资源路径中的 Meterial 拼写属于现有路径，引用时必须原样保留。
 
 ## ICU
 

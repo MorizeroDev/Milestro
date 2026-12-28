@@ -5,7 +5,9 @@ writing, editable input, and world-space text.
 
 ## Run the demo
 
-1. Download and extract `milestro-unity-demo.zip`.
+1. Download and extract `milestro-unity-demo.zip` from **GitHub Releases** or
+   from a successful **GitHub Actions** run's **Artifacts** (Actions downloads
+   require signing in to GitHub).
 2. Add the extracted project to Unity Hub and open it with **Unity 6000.3.27f2**.
 3. Open `Assets/Scenes/Demo.unity` and enter Play mode.
 

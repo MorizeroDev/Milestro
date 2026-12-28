@@ -12,9 +12,9 @@ both manuals. Select **Milestro Rich Text** (`milestro_rich_text`) to render the
 | [Japanese vertical / 日文竖排](vertical-rl-ja-example.xml) | `VerticalRl` / `VerticalLr` |
 | [Traditional Chinese vertical / 繁体中文竖排](vertical-rl-zh-Hant-example.xml) | `VerticalRl` / `VerticalLr` |
 
-For setup, demonstrated markup, geometry queries, and rendering notes, see:
+For setup, demonstrated markup, and rendering notes, see:
 
-运行方式、展示标记、几何查询及渲染注意事项见：
+运行方式、展示标记及渲染注意事项见：
 
 - [English instructions](../en/examples/README.md)
 - [简体中文说明](../zh/examples/README.md)

@@ -64,7 +64,7 @@ Line-final whitespace follows the paragraph direction at the visual line end
 runs. SkUnicode's hardcoded character properties use the upstream range tables;
 Milestro continues to select its own ICU backend.
 
-See [Ruby layout](../../docs/en/reference/ruby-layout.md) and
+See [Ruby layout](../../docs/en/development/ruby-layout.md) and
 [the layout engine](../../docs/en/reference/layout-engine.md) for public behavior.
 
 ## Native C++ ownership
@@ -136,7 +136,7 @@ remain vendored references; Milestro's CMake regression tests live under `tests/
 
 Verify Unity with managed sources and the native library from the same Milestro
 revision. Exercise EditMode and PlayMode, including rendering with a graphics
-context. See [build and packaging](../../docs/en/reference/build.md).
+context. See [build and packaging](../../docs/en/development/build.md).
 
 Finally, inspect the diff and run the vendor script in dry-run mode again. Local
 overlays must remain intact and non-overlay module contents must match upstream.

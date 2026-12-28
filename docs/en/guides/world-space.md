@@ -4,9 +4,10 @@
 
 Milestro has two world-space presentation paths:
 
-- `WorldSpaceTextBlock` for paragraph text, rich text, links, sizing, and the
-  same producer settings as UI `TextBlock`.
-- `WorldSpaceTextLabel` for a single-line, lightweight label.
+- `WorldSpaceTextBlock` for paragraph text, rich text, vertical writing
+  (`vertical-rl` and `vertical-lr`), links, sizing, and the same producer
+  settings as UI `TextBlock`.
+- `WorldSpaceTextLabel` for a horizontal single-line, lightweight label.
 
 Both render into a texture and present it with a generated mesh. They do not
 use a Canvas.
@@ -21,7 +22,6 @@ The producer is the same `TextBlockRenderTextureProducer` used by UI text:
 
 ```csharp
 using Milestro.Components;
-using Milestro.Components.Internal;
 using UnityEngine;
 
 public sealed class WorldParagraph : MonoBehaviour
@@ -31,7 +31,7 @@ public sealed class WorldParagraph : MonoBehaviour
     private void Start()
     {
         var producer = label.GetComponent<TextBlockRenderTextureProducer>();
-        producer.content = "A paragraph rendered in world space.";
+        label.Text = "A paragraph rendered in world space.";
         producer.textStyle.size = 32f;
         producer.textStyle.textColor = Color.white;
         producer.wrapMode = Milestro.Model.TextBlockWrapMode.Wrap;

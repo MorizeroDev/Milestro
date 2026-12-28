@@ -2,142 +2,186 @@
 
 [English](troubleshoot.md) | [简体中文](../../zh/getting-started/troubleshoot.md)
 
-Start with the symptom. Each section points to the smallest check that rules out
-the common cause first.
+Find the symptom you see first, run the numbered checks in order, and only then
+adjust layout or styling.
 
-## Nothing renders
+<a id="nothing-renders"></a>
+## Nothing renders on screen
 
-1. Confirm the GameObject has an active `Milestro` → **Text Block** component.
-2. Confirm the `RectTransform` has a non-zero width and height.
-3. Confirm the producer has non-empty content:
+**Common cause:** The component is inactive, the box has zero size, the content
+is empty, white text is sitting on a light background, or the native plugin
+failed to load.
+
+**Check in order:**
+
+1. Confirm the GameObject has an active **Milestro → Text Block** component
+   under an enabled Canvas.
+2. Confirm `RectTransform` **Width** and **Height** are non-zero and not
+   clipped by a parent `Mask` or `RectMask2D`.
+3. Confirm the **Content** field on `TextBlockRenderTextureProducer` is not
+   empty (`producer.content` in C#):
 
    ```csharp
    var producer = textBlock.GetComponent<TextBlockRenderTextureProducer>();
    Debug.Log(producer != null ? producer.content : "No producer");
    ```
 
-4. Confirm the object is under an enabled Canvas and is not clipped by a parent
-   mask.
-5. Check the Console for `DllNotFoundException` or ICU errors before changing
-   text settings.
+4. Check contrast: the default text color is white. On a light background,
+   change **Text Style → Text Color** on `TextBlockRenderTextureProducer` to a
+   dark color (`producer.textStyle.textColor = Color.black`).
+5. Check the Unity Console for `DllNotFoundException` or ICU startup errors
+   before tuning style settings.
 
-## Text is white on a white background
+**Still stuck:** Re-check the minimal setup in [Render your first text](first-text.md).
 
-The default `textStyle.textColor` is white. Set it explicitly:
+## Console reports a missing native library (`DllNotFoundException: libMilestro`)
 
-```csharp
-producer.textStyle.textColor = Color.black;
-```
+**Common cause:** Managed C# scripts imported, but the native library for your
+current platform or CPU architecture could not be loaded.
 
-## `DllNotFoundException: libMilestro`
+**Check in order:**
 
-Milestro found the managed assembly but not the native library for the current
-Platform and Architecture.
+1. Verify `Milestro/Plugins/<platform>/<library>` exists under `Assets/`
+   (usually `Assets/unity-plugins/Milestro/Plugins/`).
+2. Compare your build target against
+   [Supported platforms](install.md#platforms) and inspect the native plugin's
+   Unity Inspector platform import settings.
+3. Make sure managed C# sources and native binaries come from the same build
+   revision; do not mix builds.
+4. On iOS, verify `FrameworkBinding.cpp` and `Milestro.framework` are included
+   in the exported Xcode project.
 
-- Check that the extracted package contains
-  `Milestro/Plugins/<platform>/<library>` somewhere under `Assets/`, usually
-  `Assets/unity-plugins/Milestro/Plugins/`.
-- Confirm the build target matches the binary. The release package includes
-  Windows x86-64, Linux x86-64, macOS arm64, Android arm64-v8a, and iOS arm64.
-- Do not mix managed files from one build with native binaries from another.
-  Rebuild both from the same source revision when you update either side.
-- On iOS, make sure `FrameworkBinding.cpp` and the Milestro framework are part
-  of the generated Xcode project.
+**Still stuck:** See [Install](install.md) or [Build from source](../development/build.md).
 
-## ICU startup error
+## Text fails to initialize or Console reports an ICU startup error
 
-The package contains:
+**Common cause:** The ICU data file is missing or its `Resources/` directory
+was renamed.
 
-```text
-Resources/Milestro/icudtl.dat.bytes
-```
+**Check in order:**
 
-With the default extraction this is
-`Assets/unity-plugins/Resources/Milestro/icudtl.dat.bytes`. Unity recognizes a
-`Resources` folder at any depth under `Assets/`, so the intermediate directory
-name does not matter.
+1. Confirm `Resources/Milestro/icudtl.dat.bytes` exists under `Assets/`
+   (default path `Assets/unity-plugins/Resources/Milestro/icudtl.dat.bytes`;
+   `Resources` can sit at any depth under `Assets/`, but its folder name must
+   stay `Resources`).
+2. Confirm the `.bytes` extension is intact so Unity imports it as a
+   `TextAsset` loaded under key `Milestro/icudtl.dat`.
+3. If the file is missing, re-extract the prebuilt package (or generate ICU
+   data per [Build from source](../development/build.md) when building from
+   source).
+4. Define `MILESTRO_NO_ICU_INIT` only if your own bootstrap initializes ICU
+   (see [Runtime configuration](../reference/configuration.md)).
 
-The prebuilt package includes this file. If you use the repository source tree
-directly, create it from
-`ext/icu-cmake/common/icudtl.dat` or run `./gradlew packageUnityPlugin`.
+**Still stuck:** See [Install](install.md) and [Runtime configuration](../reference/configuration.md).
 
-The resource is loaded as `Milestro/icudtl.dat` without the `.bytes` suffix.
-The `.bytes` extension is what makes Unity import it as a `TextAsset`.
-
-If ICU is initialized by your own bootstrap, the `MILESTRO_NO_ICU_INIT` define
-disables Milestro's automatic initialization. See
-[Runtime configuration](../reference/configuration.md).
-
+<a id="textinput-focus"></a>
 ## `TextInput` cannot receive focus or typing
 
-1. Check that the scene contains exactly one active `EventSystem`.
-2. Check which input module is active. Use `InputSystemUIInputModule` for
-   editable text.
-3. Check that `com.unity.inputsystem` is `1.16.0` or later.
-4. Check that Active Input Handling is **Input System Package (New)** or
-   **Both**.
-5. Inspect `HybridInputRuntime.Diagnostics` and read `SelectionStatus`,
-   `ProviderId`, and `LastDiagnostic`.
+**Common cause:** The scene is not using Unity's new Input System UI module, or
+`com.unity.inputsystem` is older than `1.16.0`.
 
-A `StandaloneInputModule` may still provide ordinary UI navigation, but it does
-not provide the strict focus session required by `TextInput`. See
-[Hybrid input](../development/hybrid-input.md).
+**Check in order:**
 
-## Input focus works, but the IME behaves differently
+1. Confirm the scene has exactly one active `EventSystem`.
+2. Confirm the `EventSystem` uses `InputSystemUIInputModule` (if it still uses
+   legacy `StandaloneInputModule`, click **Replace with
+   InputSystemUIInputModule** in the Inspector).
+3. Confirm `com.unity.inputsystem` is `1.16.0` or later and **Player Settings →
+   Active Input Handling** is **Input System Package (New)** or **Both**.
+4. For deeper diagnostics, inspect `HybridInputRuntime.Diagnostics`
+   (`SelectionStatus`, `ProviderId`, and `LastDiagnostic`).
 
-Ordinary composition and committed text are supported. Strict cancellation and
-owner transfer of an active platform composition are platform-limited. In
-particular, macOS can leave a system candidate window visible after a handoff,
-and iOS/Android cannot strictly cancel the host editor's composition.
+**Still stuck:** See [Add your first input field](first-input.md) and [Hybrid input](../development/hybrid-input.md).
 
-Read the platform notes in
-[Known limitations](../reference/limitations.md#hybridinput-ime-composition-and-session-control)
-before building a custom focus handoff.
+## Focus works, but IME candidate UI or focus switching behaves differently
 
-## `Render Error` appears instead of rich text
+**Common cause:** At focus handoff, the platform IME may still hold the
+uncommitted composition; Milestro invalidates the old session and filters its
+callbacks, while the candidate window's dismissal timing stays with the
+platform.
 
-If XML tags appear literally, select **Milestro Rich Text** in the producer's
-**Rich Text Parser** field, or set
-`producer.richTextParserId = Milestro.RichTextParser.XmlRichTextParser.Id`.
-The default is plain text. For Markdown, select **Markdown** (`markdown`);
-the module must be installed and its provider registered. An unknown parser id
-produces an error instead of falling back to plain text.
+**Check in order:**
 
-The editor reports parser details as visible error text; player builds fall back
-to `Render Error`. Check the Console, then inspect the markup against the
-supported tag and attribute set in [Text, fonts, and rich text](../guides/text.md#rich-text).
+1. Reproduce on the target device: move focus out of the field, wait briefly,
+   and see whether the system candidate window closes on its own.
+2. Type into another field and confirm the old composition is not committed
+   into the new focus.
+3. If you need strict cancellation (discard uncommitted text on focus loss),
+   check the platform boundary in the known limitations below.
 
-Common causes are an unknown tag, malformed XML, nested `<a>`, multiple `<rt>`
-elements, or empty rich-text values that the current parser does not accept.
+**Still stuck:** See [Known limitations: IME composition and session control](../reference/limitations.md#hybridinput-ime-composition-and-session-control).
 
-## Text is clipped or unexpectedly small
+<a id="rich-text-tags"></a>
+## Rich-text tags show literally, or `Render Error` appears
 
-These settings interact:
+**Common cause:** Rich-text parsing is off by default (literal tags), or the
+markup violates XML rules (`Render Error`).
 
-- `wrapMode` controls line breaking.
-- `paragraphStyle.singleLine` forces a single line.
-- `textOverflow` chooses clipping, ellipsis, or overflow.
-- `TextBlockLayoutElement` can make the box shrink to content.
-- `enableAutoFontSize` can reduce the font to fit a fixed box.
+**Check in order:**
 
-Change one at a time and inspect the inspector. The exact rules are in
-[Layout and sizing](../guides/layout.md) and
-[Layout engine parameters](../reference/layout-engine.md).
+1. If tags such as `<ruby>` or `<b>` show literally, open
+   `TextBlockRenderTextureProducer` and set **Rich Text Parser** to **Milestro
+   Rich Text** (`producer.richTextParserId = Milestro.RichTextParser.XmlRichTextParser.Id`).
+   For Markdown or TMPro tags, choose **Markdown** (`"markdown"`) or **TMPro**
+   (`Milestro.RichText.TMPro.TMProRichTextParser.Id`) and confirm the optional
+   module is imported.
+2. Passing an unknown non-empty `richTextParserId` produces an error rather
+   than falling back to plain text.
+3. If the Editor shows a parser error (or a Player build falls back to
+   `Render Error`), inspect the Console for unescaped `&` (must be `&amp;`),
+   unknown tags, nested `<a>`, nested `<ruby>`, more than two `<rt>` elements
+   (or two `<rt>` on the same side), empty attributes, or mismatched XML tags.
 
-## Missing ParaParty assembly
+**Still stuck:** See [Rich text and parsers](../guides/rich-text.md) and [Milestro Markup reference: XML parser rules](../reference/markup.md#xml-parser-rules).
 
-If Unity reports missing `Paraparty.Colors` or `Paraparty.UnityNative`, verify
-both Git dependencies are present in `Packages/manifest.json` exactly as shown
-in [Install](install.md). Package resolution requires Git and network access;
-wait for Unity's Package Manager to finish resolving before entering Play Mode.
+## Text is clipped, unexpectedly small, or does not wrap
 
-## Rendering works in the editor but fails in a player
+**Common cause:** Wrapping, single-line mode, overflow, margins, auto font
+size, and layout sizing components interact.
 
-- Confirm the native plugin is included for the target architecture.
-- Confirm the graphics API is supported by the selected render backend.
-- Rebuild the managed package and native binaries from the same revision.
-- Check that render targets are not using unsupported MSAA or a backend-specific
-  format.
+**Check in order:**
 
-See [Rendering, batching, and backends](../reference/rendering.md) for backend
-selection and its constraints.
+1. On `TextBlockRenderTextureProducer`, expand **Paragraph Style** and confirm
+   **Single Line** (`paragraphStyle.singleLine`) is off (it overrides
+   wrapping), then check **Wrap Mode** (`wrapMode`) and **Text Overflow**
+   (`textOverflow`).
+2. Check **Margin** (`margin`) and `RectTransform` size to ensure the content
+   box is not too small.
+3. Expand **Auto Font Size** and inspect **Enabled** (`enableAutoFontSize`),
+   **Font Size Min** (`fontSizeMin`), and **Font Size Max** (`fontSizeMax`); if
+   `TextBlockLayoutElement` is attached, inspect its width/height modes and
+   `ContentSizeFitter`.
+
+**Still stuck:** See [Layout and sizing](../guides/layout.md) and [Layout engine parameters](../reference/layout-engine.md).
+
+## Compile error: missing ParaParty assembly
+
+**Common cause:** Required Git dependencies are missing from
+`Packages/manifest.json` or Unity Package Manager has not finished resolving
+them.
+
+**Check in order:**
+
+1. Follow [Install](install.md) to verify both `party.para.util.colors` and
+   `party.para.util.unitynative` are present in `Packages/manifest.json`.
+2. Confirm Git and network access are available, and wait for Unity Package
+   Manager to finish resolving and compiling before entering Play Mode.
+
+**Still stuck:** See [Install](install.md).
+
+## Rendering works in the Editor but fails in a Player build
+
+**Common cause:** The target architecture's native plugin was not packaged, the
+active graphics API does not match an enabled backend, or the render target
+uses an unsupported format.
+
+**Check in order:**
+
+1. Confirm the native plugin for the target platform and CPU architecture is
+   included and comes from the same revision as the managed C# sources.
+2. Confirm the active graphics API matches a supported render backend (desktop
+   OpenGL and Vulkan are experimental build options).
+3. Confirm render targets do not use unsupported MSAA, and OpenGL ES does not
+   use `BGRA32`.
+
+**Still stuck:** See [Rendering, batching, and backends](../reference/rendering.md) and [Known limitations](../reference/limitations.md).

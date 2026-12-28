@@ -2,114 +2,118 @@
 
 [English](README.md) | [简体中文](../../zh/examples/README.md)
 
-These XML files are ready-to-paste `TextBlockRenderTextureProducer.content`
-for **Milestro Markup** (`milestro_rich_text`).
+The three XML files under `docs/examples/` are **full feature checklists** for
+**Milestro Rich Text** (`milestro_rich_text`), one numbered item per
+capability. The previews below were rendered by Milestro's native Skia + ICU
+engine and show curated excerpts of the same capabilities.
 
-| File | Writing mode | Focus |
-| --- | --- | --- |
-| [Horizontal showcase](../../examples/horizontal-example.xml) | `WritingMode.HorizontalTb` | Inline styles, bidirectional paragraphs, alignment, margins, OpenType features, variable font axes, stroke/shadow, decorations, soft hyphens, autospace, BudouX phrase breaking, `balance`/`pretty` wrapping, hanging punctuation, `text-box-trim`, `<code>`, links, styled & dual-side Ruby, tinted inline images, placeholders, `<action>` prompts, typewriter hooks, and `<page/>` breaks |
-| [Japanese vertical showcase](../../examples/vertical-rl-ja-example.xml) | `WritingMode.VerticalRl` / `WritingMode.VerticalLr` | Japanese content, vertical orientation, manual & `digits` tate-chu-yoko, column alignment, indent, stroke/shadow, full vertical decorations (`overline`, `double`, `dotted`, `dashed`, `wavy`), variable font axes, right/left & dual-side Ruby, BudouX phrase breaking, `balance`/`pretty` wrapping, hanging punctuation, tinted inline images, placeholders, `<action>` prompts, and narrative/page tags |
-| [Traditional Chinese vertical showcase](../../examples/vertical-rl-zh-Hant-example.xml) | `WritingMode.VerticalRl` / `WritingMode.VerticalLr` | Traditional Chinese content with the same vertical feature coverage and reading annotations |
+> **Looking for a one-line check to confirm Unity integration works?** Start
+> with the [Inspector-only mini-experiments](../getting-started/first-text.md#mini-experiments),
+> or open the standalone Demo (`Assets/Scenes/Demo.unity`), enter Play Mode on
+> **Multilingual Typography & Text Rendering**, and toggle **Punctuation
+> Compression** to observe live `chws` changes.
 
-## Display a showcase
+## Reproduction settings
 
-1. Create a Canvas `TextBlock` as described in [First text](../getting-started/first-text.md).
-2. Give its `RectTransform` a fixed, nonzero size, for example `1000 × 800`.
-   Use a dark background for the showcase colors.
-3. Copy the entire XML file into the producer's Content field, or copy the file
-   into the Unity project's `Assets/` directory and assign it as a `TextAsset`
-   to a script that sets `producer.content = showcaseAsset.text`.
-4. Apply the settings below. The XML does not set the writing mode.
+- **Fonts:** The XML requests `Google Sans`, `Source Han Sans VF`, and
+  `Noto Color Emoji` by family name; the plugin archive ships without font
+  files, so unregistered families fall back through the chain to system fonts
+  and variable weights or color emoji look different — register your fonts via
+  [Fonts and fallback](../guides/fonts.md).
+- **Component:** Use a `RectTransform` around `1000 × 800` over a dark
+  background, **Rich Text Parser** = **Milestro Rich Text**, **Text Style →
+  Size** = `32` (**Auto Font Size** off), **Paragraph Style → Paragraph
+  Spacing** = `12`, and **Text Overflow** = `Overflow`.
+- **Writing mode:** Set **Paragraph Style → Writing Mode** as noted in each
+  section (`HorizontalTb` / `VerticalRl` / `VerticalLr`); the XML itself leaves
+  writing mode unchanged.
+- **Scope:** Each preview shows a subset of the features; the full XML exceeds
+  one viewport and scrolls or paginates with `TextOverflow.Page`. Unbound
+  `<placeholder>` tags leave a gap between their brackets, and links raise
+  `TextBlock.onLinkClicked`.
 
-With `textBlock` referencing the Canvas `TextBlock` and `showcaseAsset` referencing
-the imported XML asset:
+## 1. Horizontal rich-text showcase
+
+![Milestro horizontal rich-text showcase](../../assets/preview-horizontal.png)
+
+- **XML file:** [`docs/examples/horizontal-example.xml`](../../examples/horizontal-example.xml)
+- **Writing mode:** `WritingMode.HorizontalTb`
+- **What to look for:** Multilingual and emoji font fallback, styled Ruby,
+  strokes/glows/decorations, variable font weights, paragraph margins, links,
+  and inline placeholders.
+
+## 2. Japanese vertical showcase
+
+![Milestro rendering Japanese vertical writing, Ruby, and tate-chu-yoko](../../assets/preview-vertical-rl-ja.png)
+
+- **XML file:** [`docs/examples/vertical-rl-ja-example.xml`](../../examples/vertical-rl-ja-example.xml)
+- **Writing mode:** `WritingMode.VerticalRl` (columns advance right to left) or
+  `WritingMode.VerticalLr` (left to right)
+- **What to look for:** Upright CJK, sideways Latin, tate-chu-yoko dates,
+  single- and dual-side vertical Ruby, punctuation compression/hanging, and
+  vertical line breaking.
+
+## 3. Traditional Chinese vertical showcase
+
+![Milestro rendering Traditional Chinese vertical writing, Ruby, and tate-chu-yoko](../../assets/preview-vertical-rl-zh-hant.png)
+
+- **XML file:** [`docs/examples/vertical-rl-zh-Hant-example.xml`](../../examples/vertical-rl-zh-Hant-example.xml)
+- **Writing mode:** `WritingMode.VerticalRl` or `WritingMode.VerticalLr`
+- **What to look for:** Traditional Chinese (`lang="zh-Hant"`) vertical glyphs
+  and punctuation, Bopomofo and English dual-side readings rendered via the
+  Ruby engine, tate-chu-yoko dates, and vertical margins.
+
+## Run a showcase in Unity
+
+1. Create a Canvas `TextBlock` as shown in [Render your first text](../getting-started/first-text.md) and apply the `RectTransform` and `TextBlockRenderTextureProducer` settings listed under **Reproduction settings** above.
+2. Load the XML content (choose either option):
+   - **Paste directly:** Paste the XML file into **Content** on `TextBlockRenderTextureProducer`.
+   - **Load via script:** Import the XML file into `Assets/` as a `TextAsset`, attach `LoadShowcaseXml.cs` below to the same `TextBlock` GameObject, assign the XML asset to **Showcase Asset** in the Inspector (keeping your **Writing Mode** setting), and press **Play**:
 
 ```csharp
-using Milestro.Components.Internal;
+using Milestro.Components;
 using Milestro.Model;
 using UnityEngine;
 
-var producer = textBlock.GetComponent<TextBlockRenderTextureProducer>();
-producer.richTextParserId = Milestro.RichTextParser.XmlRichTextParser.Id;
-producer.enableAutoFontSize = false;
-producer.textStyle.size = 32f;
-producer.textStyle.textColor = Color.white;
-producer.paragraphStyle.singleLine = false;
-producer.paragraphStyle.textDirection = TextDirection.Ltr;
-producer.paragraphStyle.textAlign = TextAlign.Start;
-producer.paragraphStyle.paragraphSpacing = 12f;
-producer.paragraphStyle.writingMode = WritingMode.HorizontalTb;
-// For either vertical showcase, use WritingMode.VerticalRl (or WritingMode.VerticalLr).
-producer.wrapMode = TextBlockWrapMode.Wrap;
-producer.textOverflow = TextOverflow.Overflow;
-// Switch to TextOverflow.Page to step through explicit <page/> and viewport breaks.
-producer.content = showcaseAsset.text;
+[RequireComponent(typeof(TextBlock))]
+public sealed class LoadShowcaseXml : MonoBehaviour
+{
+    [SerializeField] private TextAsset showcaseAsset;
+
+    private void Start()
+    {
+        if (showcaseAsset == null)
+        {
+            Debug.LogError("Assign a showcase XML TextAsset to LoadShowcaseXml.", this);
+            return;
+        }
+
+        var textBlock = GetComponent<TextBlock>();
+        var producer = textBlock.GetComponent<TextBlockRenderTextureProducer>();
+        producer.richTextParserId = Milestro.RichTextParser.XmlRichTextParser.Id;
+        producer.enableAutoFontSize = false;
+        producer.textStyle.size = 32f;
+        producer.textStyle.textColor = Color.white;
+        producer.paragraphStyle.singleLine = false;
+        producer.paragraphStyle.textDirection = TextDirection.Ltr;
+        producer.paragraphStyle.textAlign = TextAlign.Start;
+        producer.paragraphStyle.paragraphSpacing = 12f;
+        producer.wrapMode = TextBlockWrapMode.Wrap;
+        producer.textOverflow = TextOverflow.Overflow;
+        textBlock.Text = showcaseAsset.text;
+    }
+}
 ```
 
-The examples are longer than one viewport. Scroll down in the horizontal
-showcase and toward later columns on the left in either vertical showcase. Add an
-EventSystem for pointer interaction and a `TextScrollbar` for visible scroll
-controls; see [Scrolling](../guides/scrolling.md).
+- Scroll to view content beyond one viewport: down in horizontal mode, left in
+  `VerticalRl`, or right in `VerticalLr` (add an `EventSystem` and optional
+  `TextScrollbar`; see [Scrolling and scrollbars](../guides/scrolling.md)).
+  Switch `textOverflow` to `TextOverflow.Page` to step through `<page/>` breaks.
 
-Keep auto font size disabled when comparing the labeled sizes and offsets.
-The outer `<font size="32">` sets the run size; setting the component size to
-32 as well makes the block-margin `em` examples use the same reference size.
-Resize the width for horizontal wrapping and the height for vertical wrapping.
-The vertical XML files set the inherited locale to `ja` or `zh-Hant`; individual
-multilingual samples override it locally. Reading annotations use the same Ruby
-layout in both files; the Chinese sample does not imply a separate Bopomofo
-layout engine.
+## Additional notes
 
-Horizontal section headings declare `margin-top: 64px` and
-`margin-bottom: 6px`. Vertical section headings declare `margin-right: 64px`
-and `margin-left: 6px`, placing the larger margin on the side of the preceding
-paragraph. Adjacent right/left margins collapse in vertical layout and combine
-with `paragraphSpacing`; top/bottom margins inset the column's inline extent.
+- **Vertical showcase renders horizontally:** Confirm `Paragraph Style → Writing Mode` on `TextBlockRenderTextureProducer` is set to `VerticalRl` or `VerticalLr`.
+- **`<placeholder>` and interactive tags:** Attach `TextBlockPrefabHost` to pool and bind UI prefabs automatically (see [Components](../reference/components.md)), or position custom visuals via [Inline placeholders](../reference/markup.md#inline-placeholders). Handle links via `TextBlock.onLinkClicked` ([Links and accessibility](../guides/links-and-accessibility.md)); attach `TextBlockTypewriter` for `<wait/>`, `<speed/>`, and `<event/>` (see [Build a visual-novel dialogue box](../guides/typewriter-dialogue.md)); `<action name="..." fallback="..."/>` displays `fallback` until prompts are registered in `InputPromptService`.
+- **Decoration bounds:** Strokes, glows, and shadows paint outside glyph boxes without expanding the render texture, so leave margin around styled text. Text strokes currently do not apply to tate-chu-yoko or Ruby runs, and `font-feature-settings: normal` clears inherited features including default `chws`.
 
-## What to expect
-
-- Font families such as Google Sans, Source Han Sans VF, and Noto Color Emoji
-  are requests, not bundled fonts. Register fonts as needed; fallback, weight,
-  width, slant, locale-sensitive glyphs, and OpenType substitutions depend on
-  the available faces. See [Fonts](../guides/text.md#fonts).
-- Links supply application data through `TextBlock` events. They do not open a
-  browser automatically. See [Links](../guides/links-and-accessibility.md).
-- `<placeholder/>` leaves an empty inline box. Attach `TextBlockPrefabHost` to
-  bind and pool interactive UI prefabs by `key`, or draw custom visuals using
-  `TryGetPlaceholderGeometrySnapshot`; an empty gap is the expected result
-  without either integration. `<action name="..." fallback="..."/>` resolves
-  live control-scheme icons or text through `InputPromptService` (and
-  `InputSystemPromptBinder`), falling back to `fallback` when no prompt is
-  registered. See [Inline placeholders](../guides/text.md#inline-placeholders).
-- Zero-width narrative tags (`<wait/>`, `<speed/>`, `<event/>`) add no visible
-  spacing in static rendering and drive progressive reveal timing and callbacks
-  when `TextBlockTypewriter` is attached. `<page/>` starts a new block in
-  continuous `Overflow` mode and forces an explicit page boundary when
-  `textOverflow` is set to `TextOverflow.Page` or `TextOverflow.Linked`.
-- Horizontal paragraph margins collapse between adjacent blocks. In
-  `vertical-rl` and `vertical-lr`, top/bottom margins are physical vertical
-  insets for each paragraph; collapsed right/left margins combine with
-  `paragraphSpacing` to supply the horizontal gap between blocks. Both Canvas
-  `TextBlock` (including `TextHeightMode.Auto`) and `WorldSpaceTextBlock`
-  support vertical modes.
-- Vertical positive baseline shifts move right; negative shifts move left.
-  `text-indent` moves the first column down or up. Ruby `over` is placed on the
-  right side of the column and `under` is placed on the left side; two `<rt>`
-  elements on one `<ruby>` render dual-side annotations simultaneously. Vertical
-  decorations support `underline`, `overline` (sideline), and `line-through`
-  across `solid`, `double`, `dotted`, `dashed`, and `wavy` styles. Negative
-  letter spacing, RTL paragraphs, and `text-autospace` are excluded from the
-  vertical showcases because they are unsupported in vertical layout; text
-  strokes do not apply to tate-chu-yoko or Ruby runs.
-- Text stroke, glow, and shadow are clipped to the layout bounds rather than
-  expanding the render texture; leave margin or headroom around styled text.
-- `font-feature-settings: normal` clears all inherited feature settings,
-  including the default `chws`. It does not restore a preset feature list.
-- For runtime grapheme, word, line, and hit-test queries on rendered showcases,
-  use the `TextBlock` geometry query APIs (`TryGetTextBoxes`,
-  `TryGetGraphemeClusterAt`, `TryHitTestPoint`, `TryGetWordRange`,
-  `TryGetLines`).
-
-For supported syntax and limits, see [Rich text](../guides/text.md#rich-text),
-[Vertical writing](../guides/text.md#vertical-writing), and
-[Ruby layout](../reference/ruby-layout.md).
+Continue with: [Milestro Markup reference](../reference/markup.md) · [Ruby annotations](../guides/ruby.md) · [Vertical writing](../guides/vertical-writing.md) · [Fonts and fallback](../guides/fonts.md).

@@ -59,7 +59,7 @@ producer. For more control, access the producer with
 `GetComponent<TextLabelRenderTextureProducer>()`:
 
 ```csharp
-using Milestro.Components.Internal;
+using Milestro.Components;
 using Milestro.Model;
 using UnityEngine;
 
@@ -83,7 +83,8 @@ the [rendering reference](../reference/rendering.md#experimental-glyph-meshes).
 the same bare-keyword and quoted-exact syntax as rich-text `face`. Missing
 codepoints fall back across the candidate list and, when
 `TextLabelRenderTextureProducer.fallbackToSystemFont` is enabled, through
-`FontCollection` system fallback.
+`FontCollection` system fallback. Use `TextBlock` when you need complex-script
+shaping, ZWJ emoji sequences, or RTL bidi reordering.
 
 New components default to `Microsoft YaHei UI` in the Windows Editor,
 `PingFang SC` in the macOS Editor, and `Noto Sans CJK SC` in the Linux Editor;
@@ -188,13 +189,5 @@ public sealed class CountLabel : MonoBehaviour
 buffer overload validates the range and copies the bytes into the producer's
 reusable storage. String interpolation still allocates in the example above; if
 that matters, write the number into the byte buffer with an allocation-free
-formatter such as `Utf8Formatter`.
-
-## What TextLabel does not do
-
-- It does not parse `<b>`, `<a>`, Ruby, or other rich-text tags.
-- It does not wrap or scroll.
-- It does not expose paragraph direction or `TextAlign.Justify`.
-- It uses codepoint-level font fallback without HarfBuzz complex-script shaping, ZWJ emoji sequences, or RTL bidi reordering.
-
-If you need any of those features, switch to `TextBlock`.
+formatter such as `Utf8Formatter`. This path keeps the configured `fontSize`
+instead of refitting auto font size on each update.

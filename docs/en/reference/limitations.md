@@ -1,130 +1,107 @@
-# Known limitations
+# Known limitations and feature boundaries
 
 [English](limitations.md) | [简体中文](../../zh/reference/limitations.md)
 
-This page records stable, user-visible limitations caused by external platform
-or provider contracts. It does not track temporary test gaps or diagnostic
-experiments.
+This page starts with the component capability matrix and user-visible
+behaviors so you can evaluate fit quickly. Platform and provider internals are
+in the collapsible technical notes at the bottom. For prebuilt platforms and
+architectures, see
+[Supported platforms in the install guide](../getting-started/install.md#platforms).
 
-## HybridInput Scroll (DeltaOnly)
+## Component capability matrix
 
-These limitations apply when the selected provider reports
-`HybridScrollCapability.DeltaOnly`. Unity Input System and uGUI remain the sole
-production source of scroll delta.
+The table below reflects current source capabilities; additional dependencies
+and constraints are listed below.
 
-### Delayed Elastic Release
+| Capability | `TextBlock` | `TextLabel` | `TextInput` | `WorldSpaceTextBlock` | `WorldSpaceTextLabel` | `MilestroDropdown` |
+| --- | --- | --- | --- | --- | --- | --- |
+| Horizontal text | Supported | Supported | Supported | Supported | Supported | Supported (via inner text components) |
+| Vertical writing (`VerticalRl` / `VerticalLr`) | Supported (no strong RTL) | Not supported | Not supported | Supported (no strong RTL) | Not supported | Not supported |
+| Rich text and Ruby | Supported | Not supported | Not supported (plain text) | Supported | Not supported | — |
+| IME text editing | — | — | Supported (requires Input System `1.16.0+`) | — | — | — |
+| World Space Canvas | Supported | Supported | Supported (pending device testing) | 3D mesh (no Canvas required) | 3D mesh (no Canvas required) | Not supported |
+| Dedicated gamepad editing / navigation | Optional link navigation via `TextBlockAccessibility` | — | Not yet implemented | — | — | Not yet implemented |
 
-**Observable behavior:** Elastic overscroll starts returning after the
-owner-local idle delay (80 ms by default) following the last valid non-zero
-scroll delta. The content can therefore appear to remain stretched briefly
-after a wheel or trackpad gesture has ended.
+- **Additional Unity packages:** Editable `TextInput` requires
+  `com.unity.inputsystem` `1.16.0+` and `InputSystemUIInputModule`. Screen-reader
+  support requires Unity `6000.3+` and `com.unity.modules.accessibility`.
+- **Rendering and packaging constraints:** Managed sources and native plugins
+  must come from the same revision; MSAA render targets are not supported;
+  OpenGL ES does not accept `BGRA32`; desktop OpenGL/Vulkan backends remain
+  experimental (see [Rendering, batching, and backends](rendering.md)).
+- **Markdown tables:** The optional Markdown module does not include 2D table
+  layout; table syntax remains plain text (see
+  [Rich text and parsers](../guides/rich-text.md)).
+- **Screen-reader editing:** Structured caret, selection, and assistive
+  technology direct edits are constrained by Unity's accessibility module (see
+  [TextInput accessibility design](../development/accessibility-design.md)).
 
-**Cause:** Delta-only input has no gesture ID, gesture phase, or momentum phase.
-Zero-delta Input Action callbacks can be interleaved with later non-zero
-callbacks, so zero is not treated as gesture end.
+## What you may notice
 
-**Workaround:** Applications can tune the owner-local release delay, maximum
-overscroll, and return duration, or disable scroll Elastic for that owner. Such
-tuning is an experience tradeoff rather than a reliable gesture-end signal.
+| Scenario | What you may see | Current recommendation |
+| --- | --- | --- |
+| Trackpad or wheel overscroll | Stretched content pauses briefly (default 80 ms idle delay) before springing back | Tune Elastic release delay, max offset, and duration, or disable Elastic on that component |
+| Switching scroll direction quickly | Momentum from the previous scroll can delay or block a perpendicular scroll until momentum stops | Wait for momentum to stop, then pause briefly before switching direction |
+| Switching input fields on macOS | The system IME candidate window can stay visible briefly after focus moves | The managed layer filters stale session callbacks; verify candidate UI and commit behavior on the target device |
+| Switching focus during active IME on iOS / Android | Active platform composition cannot be strictly cancelled on focus handoff | Same as above |
 
-**Resolution requirement:** Immediate release requires real phase metadata with
-a deterministic association to the uGUI scroll event.
+## Why this happens (technical causes and platform contracts)
 
-Milestro intentionally does not infer gesture end from zero delta, frame or
-timestamp proximity, or delta ratio and direction. Native delta is not used as
-a second production input source.
+These notes explain the underlying platform and input-provider contracts for
+developers evaluating custom integrations.
 
-### Orthogonal Gesture During Residual Momentum
+<a id="hybridinput-scroll-deltaonly"></a>
+<details>
+<summary>Expand: Delta-only scrolling (DeltaOnly) — delayed Elastic release and momentum interference</summary>
 
-**Observable behavior:** After axis A has been committed, residual momentum on
-A can delay or suppress a new orthogonal gesture on axis B until an idle gap
-resets the axis lock.
+When the active input provider reports only scroll deltas
+(`HybridScrollCapability.DeltaOnly`) without input metadata indicating gesture
+start, gesture end, momentum phase, or gesture ID, the two behaviors above
+occur. Unity Input System and uGUI remain the sole scroll-delta source;
+Milestro does not read a second scroll-delta stream from the OS.
 
-**Cause:** Without gesture identity, the axis lock cannot distinguish a new
-orthogonal gesture from drift within the existing gesture. Residual momentum
-continues to refresh the gesture timeout.
+- **Delayed Elastic release:** Zero-delta Input Action callbacks can interleave
+  with later non-zero callbacks and cannot signal gesture end, so Elastic waits
+  for a local idle delay (80 ms default) after the last non-zero delta. Tuning
+  release delay or offset is an experience tradeoff rather than a true
+  gesture-end signal.
+- **Perpendicular momentum interference:** Without gesture identity, the axis
+  lock cannot distinguish a new perpendicular gesture from residual momentum on
+  the previous axis, so ongoing momentum keeps refreshing the timeout. Axis
+  locking runs before Elastic is checked, so disabling Elastic or shortening
+  the release delay does not clear an active axis lock, and Milestro does not
+  guess axis switches from single-frame ratios or timing proximity.
+- **Resolution requirement:** Deterministic release and axis switching require
+  real gesture IDs or gesture/momentum phase metadata reliably associated with
+  uGUI scroll events.
 
-**Workaround:** There is no reliable automatic workaround in delta-only mode.
-Axis-lock retargeting based on dominance, accumulated distance, or hysteresis
-would be an explicit heuristic with different diagonal-scroll tradeoffs.
+</details>
 
-**Resolution requirement:** A deterministic fix requires source gesture
-identity or reliably associated gesture and momentum phases.
+<a id="hybridinput-ime-composition-and-session-control"></a>
+<details>
+<summary>Expand: macOS, iOS, and Android strict IME composition cancellation boundaries</summary>
 
-Milestro intentionally does not switch axes from a single-frame dominance
-ratio, and shortening the Elastic idle delay does not end an axis lock while
-residual non-zero momentum continues.
+These limitations apply only to strict native cancellation and ownership
+transfer of an active composition; ordinary platform IME input works as usual,
+so verify actual behavior on target devices. On mobile, `TouchScreenKeyboard`
+opens/closes the soft keyboard and mirrors text and selection, while Unity
+keeps ownership of the native text input view.
 
-## HybridInput IME Composition And Session Control
+- **macOS candidate UI residue:** Milestro can discard marked text through
+  `NSTextInputContext`, but does not own Unity's actual `NSTextInputClient`
+  context controlling the candidate popup. The old managed ownership token is
+  invalidated before cancellation so the managed layer filters stale callbacks;
+  dismissing the candidate UI requires a verified integration with Unity's
+  actual `NSTextInputClient` owner context.
+- **iOS strict cancellation:** Unity's native `UITextInput` first responder is
+  not integrated yet, so Milestro cannot command UIKit to discard marked text
+  directly; a strict cancellation request returns `Unsupported` until Unity
+  reports an empty composition.
+- **Android strict cancellation:** Milestro lacks a bridge to Unity's active
+  text-receiving view (served `View`) and live `InputConnection`. The current
+  path does not send a native cancellation request (`IsRequired=false`);
+  managed session tracking (session generations) filters stale callbacks while
+  composition completion and cancellation otherwise follow Unity and Android
+  behavior.
 
-These limitations apply to strict cancellation and ownership transfer of an
-active platform composition. They do not mean that ordinary platform IME text
-input is unsupported. `TextInput`'s mobile `TouchScreenKeyboard` session is
-ordinary platform input: it opens and closes the soft keyboard and mirrors
-text and selection, but it does not own Unity's native `UITextInput` or
-`InputConnection` owner, so it does not change the strict cancellation
-behavior below.
-
-### macOS Candidate UI Residue
-
-**Affected capability:** macOS strict composition cancellation during a text
-owner handoff.
-
-**Observable behavior:** The old composition does not enter either text owner,
-pressing Space does not flush it, and the new owner remains usable. The system
-candidate window can nevertheless remain visible after the handoff.
-
-**Cause:** Milestro can discard marked text through the current
-`NSTextInputContext`, but it does not own Unity's actual `NSTextInputClient`
-context that controls the candidate UI.
-
-**Current behavior:** The old managed ownership token is invalidated before
-native cancellation, so stale callbacks cannot write into the old or new
-owner. The remaining candidate window is a system UI residue rather than live
-Milestro composition state.
-
-**Resolution requirement:** Dismissing the candidate UI requires a verified
-integration with Unity's actual `NSTextInputClient` owner context.
-
-### iOS Strict Composition Control Is Unsupported
-
-**Affected capability:** iOS strict native cancellation of an active
-composition during a text owner handoff.
-
-**Observable behavior:** When strict cancellation is required, the native
-cancellation result is `Unsupported`. The ownership boundary remains
-fail-closed until Unity reports a real empty-composition acknowledgement.
-
-**Cause:** Milestro has not integrated Unity's actual `UITextInput` owner and
-first responder, so it cannot safely command UIKit to discard marked text.
-
-**Current behavior:** Milestro invalidates stale managed ownership before the
-cancellation attempt and waits for the platform acknowledgement. Ordinary iOS
-IME input is not classified as unsupported by this result.
-
-**Resolution requirement:** Strict cancellation requires a verified owner seam
-to Unity's active `UITextInput` first responder, or a mobile text-session model
-with an equivalent ownership boundary.
-
-### Android Strict Composition Control Is Unsupported
-
-**Affected capability:** Android strict cancellation of the served editor's
-active composition during a text owner handoff.
-
-**Observable behavior:** Milestro cannot guarantee that pending marked text is
-actively discarded through Android's served editor when ownership changes.
-This limitation does not classify ordinary Android IME or Unity
-`TouchScreenKeyboard` input as unsupported.
-
-**Cause:** Milestro does not have a bridge to Unity's served `View` and live
-`InputConnection` owner.
-
-**Current behavior:** The current Android provider path does not issue a native
-cancellation request (`IsRequired=false`). Managed session generations reject
-stale callbacks so old-session input is not assigned to a new owner. Completion
-or cancellation of pending platform composition otherwise follows Unity and
-Android behavior.
-
-**Resolution requirement:** Strict cancellation requires a verified served
-`View`/`InputConnection` owner bridge, or a mobile text-session model with an
-equivalent no-cross-owner boundary.
+</details>

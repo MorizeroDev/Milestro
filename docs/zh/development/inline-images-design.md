@@ -5,7 +5,7 @@
 `<img>` 通过资源 Provider 加载图片，由 TextBlock 的 uGUI Overlay 显示。
 `<placeholder>` 只排版并提供几何，应用拥有其视觉对象。XML `<sprite>` 从 Provider 借用 Unity Sprite，
 与 img 共享排版及 Overlay；不接收 GameObject 或 Prefab。
-旧版不带 src 的 img 必须迁移为 placeholder。
+不带 src 的 img 应使用 placeholder。
 
 ## 资源入口
 
@@ -14,7 +14,7 @@ Register 拒绝重复；Replace 要求已有注册；Unregister 返回是否移�
 scheme 使用 `[A-Za-z][A-Za-z0-9+.-]*`，不区分大小写。
 
 仅字符串开头的 `scheme://` 选择显式 Provider，未知 scheme 抛出异常。
-其余输入原样交给默认 Provider，不判断绝对/相对路径，不裁剪空白或解码 URI。
+其余输入原样交给默认 Provider：路径按书写原样解释，空白与 URI 编码保留。
 默认 Provider 记录错误并返回 null。图片入口额外识别标准 `data:` URI，
 路由到注册的 data Provider；通用 Router 的规则保持不变。
 
@@ -29,18 +29,18 @@ public interface IImageResourceProvider
 ```
 
 成功时返回 `InlineResourceBorrow.Create(new ImageResource(sprite), returnResource)`；null 表示没有资源，异常表示失败。
-`ImageRequest.Source` 保留原始来源字符串，不裁剪或解码。`ImageResources.BorrowAsync(source)`
+`ImageRequest.Source` 保留原始来源字符串，空白与 URI 编码原样传给 Provider。`ImageResources.BorrowAsync(source)`
 仍是字符串便捷入口，路由之后创建 ImageRequest 交给 Provider。
 图片与精灵 Provider 分别接收 ImageRequest 和 SpriteRequest，同一个类可自然重载两个接口方法。
-Provider 自行清理获取失败前的部分资源。归还回调捕获 owner 的句柄，Milestro 不接触底层句柄。
+Provider 自行清理获取失败前的部分资源。归还回调捕获 owner 的句柄，句柄始终由 Provider 持有和释放。
 注册、获取和释放在 Unity 主线程调用；异步 I/O 不改变 Unity 对象的线程要求。
-跨 TextBlock 缓存由 Provider 实现，管理器不自动缓存或销毁底层资源。
+跨 TextBlock 缓存与底层资源的销毁都由 Provider 负责。
 
 ## 租约与生命周期
 
 ### Sprite Provider
 
-应用设置 `SpriteResources.Provider`，实现以下接口。Milestro 不规定资产格式、名称或索引协议：
+应用设置 `SpriteResources.Provider`，实现以下接口；资产格式、名称与索引协议由项目自定：
 
 ```csharp
 public interface ISpriteResourceProvider
@@ -57,60 +57,53 @@ public interface ISpriteResourceProvider
 ```
 
 `SpriteRequest.Attributes` 是全部属性的只读副本，属性实体已解码；包含 Milestro 消费的排版属性。
-自定义属性原样传递，`src` 也不会在这里触发图片 Provider 路由。
+自定义属性原样透传给 Sprite Provider；即便带有 `src` 属性也按普通属性保留，仅 `<img>` 走图片 Provider 路由。
 `Content` 是不含外层标签的 XML 片段，保留嵌套元素、文本、空白、注释和 CDATA。
-XML reader 可能规范化引号、实体表示和换行，因此不保证源码逐字节一致。
-内部内容只由 Provider 消费，不参与正文排版、不产生嵌套资源请求，也不作为失败替代文字。
+XML reader 可能规范化引号、实体表示和换行，因此 `Content` 是等价表示，比较时请按解析后的含义。
+内部片段仅交给 Sprite Provider；排版引擎把整个标签视作一个对象，不递归请求内部资源，也不把它用作失败替代文字。
 空元素和显式空内容均可用，整个 sprite 占一个正文对象位置。
 
 两个 Provider 保留不同的请求接口，共同返回 `InlineResourceBorrow`；应用可用一个类实现两个接口。
 `InlineResourceBorrow` 是抽象基类，常规用法通过 `Create(resource, onReturn)` 创建默认实现。
-需要封装状态时可继承它，通过 `base(resource)` 提供资源并重写 `ReturnCore()`；
-不需要自己实现 Dispose。基类在归还之前标记 IsDisposed，保证异常和重入时也只执行一次。
+需要封装状态时可继承它，通过 `base(resource)` 提供资源并重写 `ReturnCore()`。
+`InlineResourceBorrow` 的 `Dispose` 由基类实现：归还前标记 `IsDisposed`，每次借用只执行一次归还回调。
 借用对象的 `Resource` 是只读 `ImageResource`，包含 Sprite、固有尺寸和建议排版尺寸。
 Sprite 在成功返回时必须可用；它是资源对象，不需要 Awake。
-Provider 始终是资源 owner，Milestro 不销毁 Sprite、Texture 或底层 handle。
 `SpriteResources.BorrowAsync` 返回 `InlineResourceBorrow`；每次成功借用必须创建独立的借用对象，
-即使共享同一个 Sprite/handle，也分别归还。Dispose 幂等，调用该次借用捕获的归还回调。
-归还回调抛出异常或重入时也不会再次执行；已归还或 Sprite 无效的借用被拒绝。
+即使共享同一个 Sprite/handle，也分别归还。已归还或 Sprite 无效的借用被拒绝。
 null 表示没有资源，异常表示获取失败；获取失败之前的部分资源由 Provider 清理。
-注册、获取和归还均在 Unity 主线程执行。
 
 Sprite 与 img 使用下述相同生命周期，`RefreshInlineImages()` 同时刷新两者。
 TMPro 解析器也支持 `<sprite=0>`、`<sprite name="coin">`、`<sprite="items" index=0>`。
 它们是单个内联对象，无需结束标签，Content 为空。主值为非负整数时映射为 index，
 否则映射为 asset；属性名转小写，值保留。资源查找由同一个 Sprite Provider 负责。
-name/index 必须且只能提供一个。TMP 模式不接受自定义属性或 CSS 尺寸；
-color/tint/anim 暂不支持，包含这些属性的标签警告并保留原文。不自动读取 TMP_SpriteAsset。
+name/index 必须且只能提供一个。TMP 模式只读取 name/index；自定义属性、CSS 尺寸与 color/tint/anim 会触发警告并保留原文，TMP_SpriteAsset 需由项目自己加载。
 其他 parser 可通过 `ParagraphPayloadBuilder.AppendSprite(request, style)` 使用相同链路。
 
 `ImageResources.BorrowAsync` 同样返回 `InlineResourceBorrow`。
-两个入口共享取消、有效性检查及归还逻辑；替换或注销 Provider 不影响已有借用的回调。
+两个入口共享取消、有效性检查及归还逻辑；已有借用的回调在替换或注销 Provider 后继续有效。
 文件和 Data URI Provider 在自己的归还回调中销毁自己创建的
 Sprite/Texture；Addressables Provider 应释放自己的句柄。
 
 每个 producer 按内容中的出现位置建立绑定。重复图片分别获取租约；
-自动字号、重复测量与布局复用绑定。共享解析器不执行 I/O，也不保留资源状态。
+自动字号、重复测量与布局复用绑定。共享解析器只负责解析；I/O 与资源状态由各 producer 的绑定管理。
 
 - 内容或解析器变化、producer 禁用和销毁取消请求并释放资源。
-- 取消后的迟到成功结果仍释放，不写回已失效绑定。
+- 取消后迟到的成功结果会直接释放，绑定保持失效。
 - 只禁用 TextBlock 会隐藏 View，producer 保留资源供重新启用。
-- 滚出视口、隐藏或透明不会卸载资源；回收 View 时清空引用。
+- 滚出视口、隐藏或透明时资源继续保留；回收 View 时才清空引用。
 - `TextBlock.RefreshInlineImages()` 和 producer 同名方法释放旧绑定后重试。
-  修改注册表不自动刷新已有内容。
-- 失败记录一次，不每帧重试。
+  修改注册表后，已有内容需调用上述方法刷新。
+- 失败只记录一次，后续帧沿用该结果。
 
 Overlay 绘制使用 Sprite 自身的顶点、三角形及 UV，处理非中心 pivot、裁切网格及图集 UV；
-裁剪时插值 UV，不将图集区域假定为轴对齐矩形。
+裁剪时插值 UV，按图集区域的实际顶点几何处理。
 Overlay 使用子级 MaskableGraphic，跟随滚动、缩放、横竖排和父级遮罩，
 同时裁剪到内容框及文本视口，默认不拦截射线。Flow 模式下，Overlay 在当帧可见
-范围更新之后定位，因此同一帧内与文本切片保持一致。Overlay 将已提交的输出坐标映射
-到文本网格使用的当前 Flow 范围，包括小数视口高度。仅让图片使用快照中的旧范围会
-造成图片与文字相对偏移。图片立即使用已接受渲染提交的几何：文字纹理可能先于完成
-回调抵达主线程而更新，等待回调会让图片落后文字数帧。链接命中仍使用已完成渲染的
-已发布几何。没有待完成提交时，图片使用已发布几何；短暂失效时保留相同内容版本的
-上次显示。像素回读测试逐帧比较文字和图片位置，覆盖反向滚动、内部滚动及图集开关。
-尚无公开 View 工厂和绑定事件；自定义交互 View 使用 placeholder。
+范围更新之后定位，将已提交的输出坐标映射到文本网格使用的当前 Flow 范围，包括小数视口高度。
+图片立即使用已接受渲染提交的几何，与同一帧内的文本切片保持一致；文字纹理可能先于完成回调抵达主线程。
+链接命中仍使用已完成渲染的已发布几何。没有待完成提交时，图片使用已发布几何；短暂失效时保留相同内容版本的
+上次显示。尚无公开 View 工厂和绑定事件；自定义交互 View 使用 placeholder。
 
 ## 标签与 CSS
 
@@ -138,8 +131,8 @@ CSS 尺寸覆盖标签属性。placeholder 必须有两个明确尺寸。img 和
 另一边按固有比例推导。没有建议时高度 1em、宽度按比例。加载前比例暂用 1:1。
 资源就绪会刷新测量和布局。em 使用有效字号，随自动字号改变。
 
-`ImageResource.IntrinsicSize` 来自 `Sprite.rect.size`，描述纹理像素尺寸，只提供固有比例，
-不把像素高度自动当作排版高度，也不使用 `pixelsPerUnit` 换算排版单位。
+`ImageResource.IntrinsicSize` 来自 `Sprite.rect.size`，描述纹理像素尺寸，只提供固有比例；
+排版高度由样式或 `suggestedHeight` 决定，`pixelsPerUnit` 不参与换算。
 img 和 sprite 的 Provider 都可返回可选 `suggestedWidth` / `suggestedHeight`：
 
 ```csharp
@@ -157,10 +150,9 @@ Source 标识资源，key 用于业务，id 用于几何查询。Visible 同时�
 
 横排 baseline 将框底边对齐字母基线；top/bottom 对齐行框边缘，middle 居中。
 竖排 top 对齐列右边、bottom 对齐左边、middle 居中；baseline 将框左边放在列基线，
-向右增长列厚。对象不旋转。Ruby 内对象仍忽略并报错。
+向右增长列厚。图片始终按直立方向绘制；Ruby 内的对象会被忽略并报错。
 
-不支持百分比尺寸、负 margin、min/max 尺寸、padding、背景、边框、圆角、float、
-绝对定位及完整 display 模型。
+尺寸单位支持 px 与 em，margin 取非负 px/em。
 
 ## Data URI 与 SVG
 
@@ -170,15 +162,9 @@ DataUriImageResourceProvider 接受 `data:image/…`，支持 base64 和百分�
 
 `image/svg+xml` 按 MIME 单独走 SkSVGDOM，不能交给普通位图解码器。
 SVG 优先使用根节点固有尺寸，缺少完整尺寸时使用 viewBox，否则使用 300×150。
-首版只栅格化一次，放大不自动重新渲染；外部 SVG 资源没有额外加载 Provider。
+SVG 只栅格化一次，放大时沿用已有光栅；SVG 内容需自包含，内部外部引用无额外加载器。
 SVG 光栅每边最多 16384。XML 属性中的 SVG 先 URI 编码，再进行 XML 转义。
 
-## 原生与验证
+## 原生绑定
 
-MilestroImage.ReadRgbaPixels 和 Svg.Rasterize 使用新增 C API，原生库和托管插件必须配套。
-绑定通过 `./gradlew h2cs` 生成，不得手工编辑。
-
-测试覆盖路由、替换后释放、幂等释放、迟到取消、重复出现、CSS 与横竖排、
-Data URI 字节、位图方向、SVG 像素、文件释放和 Overlay 生命周期。
-Sprite 测试另外覆盖内部 XML 结构、Provider 建议尺寸、真实导入的 Tight 网格及子纹理 UV 裁剪。
-旋转打包图集仍需实际打包资源验证。
+`MilestroImage.ReadRgbaPixels` 与 `Svg.Rasterize` 使用专用 C API，调用时原生库与托管插件需来自同一修订；绑定生成见[开发说明](README.md)。

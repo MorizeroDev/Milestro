@@ -113,3 +113,12 @@ out/
 /dist/
 /nbdist/
 /.nb-gradle/
+
+### OS & Editors ###
+.DS_Store
+Thumbs.db
+Desktop.ini
+.vs/
+.vscode/
+__pycache__/
+*.py[cod]

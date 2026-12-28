@@ -57,7 +57,14 @@ IME preedit 不进入 `Text`，不发值变更。真实会话结束先发一次 
 
 ## 验证
 
-处理顺序：行模式规范化 → 内置 characterValidation → characterLimit → onValidateInput → onValidateEdit。
+插入文本时按以下顺序校验：
+
+1. 先按当前 `lineMode` 做行规范化。
+2. 逐个标量过滤：先检查剩余容量是否已达 `characterLimit`（大于 0 时生效），
+   再依次执行内置 `characterValidation`（及 PIN 纯数字规则）和自定义的 `onValidateInput`；
+   被过滤掉的字符（以及单行模式下的 `\n`）不计入长度，只有通过过滤的标量才计数。
+3. 若本次插入没有任何字符被接受，直接结束，不触发 `onValidateEdit`。
+4. 若接受了内容且配置了 `onValidateEdit`，再对完整候选文本做整段编辑校验。
 
 ```csharp
 input.onValidateInput = (proposedText, charIndex, codePoint) =>
@@ -86,17 +93,17 @@ preedit 在提交前不受限制。
 
 预设包含 Standard、Autocorrected、Custom、IntegerNumber、DecimalNumber、Alphanumeric、Name、
 EmailAddress、Password、Pin。数字使用 ASCII 数字、可选前导负号和小数点 `.`，PIN 仅数字。
-姓名支持 Unicode 字母与组合标记，并将词首大写。邮箱仅过滤字符、重复 @ 和相邻点，提交时仍需完整验证。
+姓名支持 Unicode 字母与组合标记，并将词首大写。邮箱过滤字符、重复 @ 和相邻点，提交时仍需按完整邮箱格式校验。
 
-过滤不保证最终值可解析；空串、`-`、`.`、`-.` 需要调用方处理。小数规则固定使用 ASCII 点，
+内置过滤只约束编辑时的输入形态；空串、整数/小数输入的 `-`，以及 Decimal 小数输入的 `.` 和 `-.` 等中间态都会通过编辑过滤，最终值请由调用方在提交时用 `TryParse` 或等价校验确认。小数规则固定使用 ASCII 点，
 通常配合 invariant culture 格式化和解析。密码/PIN 默认遮罩并禁止复制。
 除 Standard、Autocorrected、Custom 外的预设使用单行；修改 characterValidation 或 keyboardType 会切到 Custom。
 
 ## 移动软键盘
 
 支持 `TouchScreenKeyboard` 时，聚焦使用当前类型、自动纠错、多行与遮罩等设置打开键盘。
-长度限制只在托管层严格执行，不直接传给平台键盘，因为平台不保证按 Unicode 标量计数。
-补充平面 emoji 是一个标量，ZWJ emoji 可包含多个标量。
+`characterLimit` 按 Unicode 标量计数：补充平面 emoji 是一个标量，ZWJ emoji 可包含多个标量。
+限制由托管层严格执行；`TouchScreenKeyboard` 的平台计数规则各异，以托管层结果为准。
 
 `shouldHideMobileInput` 默认 true，隐藏平台原生输入框并同步 Unity 值与选区作为上下文；
 false 显示平台输入框，其快照仍经过同一验证管线。Android 硬件键盘按 TMP 类似方式抑制软键盘。
@@ -110,7 +117,7 @@ Enter 提交、Shift+Enter 换行。用于确认 IME 组合的 Enter 不提交�
 
 ## 手柄支持
 
-专用手柄适配尚未实现，也未在设备验证。其他控件的 uGUI 导航不代表 TextInput 已支持手柄编辑。
+`TextInput` 响应 EventSystem 的选中与取消选中；专用手柄导航与编辑尚未提供。
 
 ## 底层 EditableText
 

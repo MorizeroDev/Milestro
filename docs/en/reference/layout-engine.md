@@ -14,7 +14,7 @@ A `TextBlock` using the default texture output goes through these stages:
 content
   -> plain-text payload or optional rich-text parse
   -> paragraph construction and style resolution
-  -> intrinsic measurement
+  -> content size measurement (intrinsic sizing)
   -> sizing (fixed/content/auto font)
   -> line layout at the resolved width
   -> Skia rasterization into a render texture
@@ -44,7 +44,7 @@ on the same GameObject.
 | `textStyle` | `TextStyleSettings` | see below | Run-level typography |
 | `paragraphStyle` | `ParagraphStyleSettings` | see below | Paragraph alignment and block behavior |
 | `wrapMode` | `TextBlockWrapMode` | `Wrap` | `Wrap` or `NoWrap` |
-| `textOverflow` | `TextOverflow` | `Clip` | `Clip`, `Ellipsis`, or `Overflow` |
+| `textOverflow` | `TextOverflow` | `Clip` | `Clip`, `Ellipsis`, `Overflow`, `Page`, or `Linked` |
 | `enableAutoFontSize` | `bool` | `false` | Fit glyph size within fixed/content bounds |
 | `fontSizeMin` | `float` | `12` | Minimum fitted size |
 | `fontSizeMax` | `float` | `72` | Maximum fitted size |
@@ -78,7 +78,7 @@ font collection, not by swapping a Unity font asset on the component.
 | --- | --- | --- | --- |
 | `textAlign` | `TextAlign` | `Start` | `Left`, `Right`, `Center`, `Justify`, `Start`, or `End` |
 | `textDirection` | `TextDirection` | `Ltr` | `Ltr` or `Rtl` |
-| `writingMode` | `WritingMode` | `HorizontalTb` | `HorizontalTb` or `VerticalRl` |
+| `writingMode` | `WritingMode` | `HorizontalTb` | `HorizontalTb`, `VerticalRl`, or `VerticalLr` |
 | `singleLine` | `bool` | `false` | Forces a single-line paragraph |
 | `ellipsisString` | `string` | `…` | Text used by ellipsis overflow |
 | `paragraphSpacing` | `float` | `0` | Extra gap added between adjacent paragraph blocks |
@@ -143,16 +143,21 @@ than silently shrink the font.
 - `Ellipsis` applies the paragraph ellipsis configuration.
 - `Overflow` retains paint and hit geometry outside the viewport and enables a
   scrollable range when the component supports scrolling.
+- `Page` splits overflowing content into viewport-sized pages (supporting
+  explicit `<page/>` breaks).
+- `Linked` flows overflowing pages into a linked downstream `TextBlock`.
 
-`Ellipsis` is not an auto-font-size trigger. If you need fitting, choose a fixed
-box and enable auto font size rather than relying on ellipsis to shrink glyphs.
+`Ellipsis` only truncates; for fitting, keep a fixed box and enable auto font
+size.
 
 ## Vertical writing and line height
 
-`VerticalRl` is supported by native Paragraph and by fixed-size static Canvas
-`TextBlock`. Columns run top to bottom and advance from right to left. The content
-height constrains the inline axis; changing viewport width affects clipping,
-scroll range, and horizontal placement, not column wrapping.
+`VerticalRl` (columns right to left) and `VerticalLr` (columns left to right)
+are supported by native `Paragraph`, Canvas `TextBlock` (fixed-size and
+content-sized, including `TextHeightMode.Auto`), and `WorldSpaceTextBlock`.
+Columns run top to bottom; the content height constrains the inline axis, while
+changing viewport width affects clipping, scroll range, and horizontal
+placement rather than column wrapping.
 
 `lineHeight` changes axis meaning with writing mode:
 
@@ -232,8 +237,7 @@ link rectangles retain their existing meaning. Hidden source and synthetic
 ellipsis affixes produce no background. `SkPaint` and custom painter `PaintID`
 are preserved; whole-paragraph background updates require a new vertical layout.
 Unity markup exposes text-run backgrounds through `<mark>` and inline
-`background-color`; see [text styles](../guides/text.md). This does not add an
-Inspector field for per-run backgrounds.
+`background-color`; see [text styles](../guides/text.md).
 
 Native `vertical-rl` text shadows reuse the final source/affix glyph blobs and
 styles. Offsets remain physical X/Y and are applied before the sideways paint
@@ -241,7 +245,6 @@ rotation, so they do not rotate with the glyphs. All backgrounds, shadows,
 glyphs, underline and line-through paint in that order. Shadows are paint-only:
 they do not change layout, intrinsic sizing, scrolling, source ranges, paths,
 link rectangles or `inkBounds`. Synthetic affixes use their own final style.
-This extension adds no Unity TextBlock shadow input or C ABI.
 
 Native and Unity `vertical-rl` baseline shift supports the existing
 `sup`/`sub`/`voffset`/`voffset-em` subset. After ordinary baseline alignment, the
@@ -254,9 +257,12 @@ resulting geometry. Synthetic affixes use their own shift but still have no
 background or decoration.
 
 Explicit tate-chu-yoko ranges (`ParagraphBuilder::addTateChuYoko`, or
-rich-text `text-combine-upright: all`) reshape a short source range as a
-horizontal sub-paragraph and place it in the column as one atomic unit. The
-inline advance is always one em of the group's font size. With the default
+rich-text `text-combine-upright: all` / `digits` with a 2–4 digit cap, default
+2) reshape a short source range as a horizontal sub-paragraph and place it in
+the column as one atomic unit. With `digits`, only consecutive ASCII digit runs
+of length 2 through the configured cap are combined; longer digit runs are
+skipped as a whole. The inline advance is always one em of the group's font
+size. With the default
 `squeeze` sizing, a group wider than one em is compressed along physical X by
 a paint transform; `--milestro-text-combine-upright-sizing: grow` keeps the
 natural width and grows the column thickness symmetrically instead. Ranges
@@ -283,11 +289,11 @@ overrides add no visitor flag.
 
 ## Content sizing
 
-For `vertical-rl` with a fixed height, `TextBlockLayoutElement` can publish
-`Fixed`, `MaxContent`, or `FitContent` width from the complete physical column
-box while keeping a non-flow viewport. Unbreakable Latin segments overflow
-their single column instead of breaking at arbitrary clusters. The sizing
-rules below describe the existing horizontal path, which remains unchanged.
+In vertical writing (`vertical-rl` and `vertical-lr`), `TextBlockLayoutElement`
+supports content-sized width (`MaxContent` / `FitContent` from the complete
+physical column box) as well as `heightMode = Auto`. Unbreakable Latin segments
+overflow their single column instead of breaking at arbitrary clusters. The
+sizing rules below describe the shared `TextBlockLayoutElement` modes.
 
 `TextBlockLayoutElement` implements `ILayoutElement` and reports intrinsic values
 from the parsed paragraph and font metrics, before rasterization.
@@ -307,12 +313,9 @@ single-line result.
 ### Height modes
 
 - `Fixed`: report no preferred height.
-- `Auto`: report the full content height after wrapping at the width Unity
-  assigns, including margins and rich-text block spacing.
-
-For `vertical-rl`, only `heightMode = Fixed` participates in content-width
-sizing. `heightMode = Auto` does not publish vertical content preferences and
-falls back to the existing assigned-rectangle path.
+- `Auto`: report the full content height after layout at the width Unity
+  assigns, including margins and rich-text block spacing (supported in both
+  horizontal and vertical writing modes).
 
 Fixed axes report `-1` for the corresponding preferred value so a parent
 `LayoutGroup` keeps control. Content-sized axes report `minWidth` and
@@ -425,6 +428,7 @@ paragraph.Layout(600f);
 The wrapper objects own native memory. Dispose them with `using` or an explicit
 `Dispose()` unless a component owns them.
 
+<a id="editable-text-geometry"></a>
 ## EditableText geometry
 
 When writing a custom editor with `Milestro.Skia.TextLayout.EditableText`, use

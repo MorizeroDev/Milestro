@@ -10,7 +10,7 @@
 文字更新的调度和布局复用见[开发文档](../development/text-pipeline.md)。
 
 ```text
-内容 → 纯文本或可选富文本解析 → 段落构建/样式 → 固有尺寸测量 → 尺寸求解
+内容 → 纯文本或可选富文本解析 → 段落构建/样式 → 内容所需尺寸（固有尺寸）测量 → 尺寸求解
      → 行布局 → Skia 光栅化 → 可选渐变的 uGUI 网格呈现
 ```
 
@@ -36,7 +36,7 @@ TextBlock 在同一 GameObject 自动创建此配置对象。
 | textStyle | TextStyleSettings | 文本片段样式 |
 | paragraphStyle | ParagraphStyleSettings | 段落与块行为 |
 | wrapMode | Wrap | Wrap 或 NoWrap |
-| textOverflow | Clip | Clip、Ellipsis、Overflow |
+| textOverflow | Clip | Clip、Ellipsis、Overflow、Page、Linked |
 | enableAutoFontSize | false | 自适应字形尺寸 |
 | fontSizeMin / fontSizeMax | 12 / 72 | 拟合范围 |
 
@@ -64,7 +64,7 @@ TextBlock 在同一 GameObject 自动创建此配置对象。
 | --- | --- | --- |
 | textAlign | Start | Left、Right、Center、Justify、Start、End |
 | textDirection | Ltr | Ltr/Rtl |
-| writingMode | HorizontalTb | HorizontalTb/VerticalRl |
+| writingMode | HorizontalTb | HorizontalTb / VerticalRl / VerticalLr |
 | singleLine | false | 强制单行 |
 | ellipsisString | … | 省略字符 |
 | paragraphSpacing | 0 | 相邻块额外间距 |
@@ -104,12 +104,14 @@ smallcaps 将原小写字母转为大写并使用有效字号的 80%。
 [文本样式](../guides/text.md)。背景绘制不扩大布局、固有尺寸或滚动范围。
 
 Overflow 在布局后决定呈现：Clip 限制到视口；Ellipsis 按段落设置省略；Overflow 保留视口外绘制和命中几何，
-组件可据此滚动。省略不是自适应字号触发器。
+组件可据此滚动；Page 按视口切分页面（配合 `<page/>` 显式分页）；Linked 将溢出页面续排到关联的下游 `TextBlock`。
+省略只负责截断；需要自适应大小时，请固定文本框并开启自动字号。
 
 ## 竖排与 lineHeight
 
-VerticalRl 支持原生 Paragraph 和固定高度 Canvas TextBlock，列从上到下、从右向左。视口高度约束行内轴；
-改变宽度影响裁剪、滚动和水平位置，不改变列换行。
+`VerticalRl`（列从右向左）与 `VerticalLr`（列从左向右）支持原生 `Paragraph`、Canvas `TextBlock`
+（含固定尺寸与自适应尺寸 / `TextHeightMode.Auto`）以及 `WorldSpaceTextBlock`。列内从上到下，
+视口高度约束行内轴；改变宽度影响裁剪、滚动和水平位置，不改变列换行。
 
 水平 `lineHeight` 调整物理 Y 行框厚度；竖排调整物理 X 列框厚度，目标为倍率乘有效字号，混合字号片段分别求值。
 零或有限负数使用字体自然度量，正数 1 代表一 em 目标框，不一定等同自然列宽。
@@ -127,14 +129,16 @@ justification 仅分配有限软换列中冻结的空白/CJK/Latin 断点自由�
 Tab 按 HTML 默认空白行为近似一个 ASCII 空格，保留源范围；当前没有 white-space/tab-size 模式。
 软连字符与显式双向控制不绘制、不占推进并按 LTR 规范源双向级别。竖排标点和 vert 字形由字体决定。
 
-原生竖排背景可使用最终片段度量绘制，位于 glyph 前，且只扩展 inkBounds；Unity TextBlock 没有背景设置。
+原生竖排背景使用最终片段度量绘制，位于 glyph 前，且只扩展 inkBounds。
 原生阴影使用最终字形位置，偏移仍为物理 X/Y，在侧转绘制前应用；只影响绘制、不影响布局、路径、链接和范围。
 基线偏移支持 sup/sub/voffset/voffset-em：普通基线后物理偏移为 `-baselineShift`，正值向右，负值向左；
 不改变行内推进，但可扩大列两侧。它们不会使源内容改变。
 
 ## 竖排高级片段
 
-`addTateChuYoko` 或 `text-combine-upright: all` 将片段横向重塑为原子单位，行内推进固定一 em。
+`addTateChuYoko`、富文本 `text-combine-upright: all` 或显式 `text-combine-upright: digits`
+（默认上限 2、可设 2–4，仅组合长度在 2 到上限之间的连续 ASCII 数字，超长数字串整串跳过）
+将片段横向重塑为原子单位，行内推进固定一 em。
 默认 squeeze 以绘制变换压缩超宽片段；grow 保持自然宽度并对称扩大列厚度。
 必须对齐字素簇/塑形簇边界、样式一致，且不交叠硬换行、占位符或 Ruby；Visitor 带对应 flag，命中仍用源索引。
 
@@ -144,10 +148,11 @@ sideways 顺时针转 90°，并忽略纵中横。Ruby 注音始终按 mixed；�
 
 ## 内容尺寸
 
-TextBlockLayoutElement 在光栅化前测固有尺寸。宽 Fixed 不报告偏好；MaxContent 取完整不换行宽；
+`TextBlockLayoutElement` 会在光栅化前测量文字自然所需尺寸（固有尺寸），并告诉 Unity 布局系统这段文字需要多大空间。
+宽 `Fixed` 不报告偏好；`MaxContent` 取完整不换行宽；
 FitContent 为 `max(min-content, min(max-content, parent available width))`。
-高 Fixed 不报告；Auto 报告按 Unity 分配宽度换行后的完整高度，含边距和块间距。
-竖排只支持固定高度下的内容宽度；Auto 高回退到矩形路径。固定轴报告 -1，避免覆盖父布局控制。
+高 Fixed 不报告；Auto 报告按 Unity 分配宽度排版后的完整高度，含边距和块间距（横排与竖排均支持）。
+固定轴报告 -1，避免覆盖父布局控制。
 FitContent 查找外部宽度时跳过内容尺寸祖先，避免自引用。
 forwardPointerScrollToParent 默认 true，可向父滚动视图传递未消费滚轮。
 

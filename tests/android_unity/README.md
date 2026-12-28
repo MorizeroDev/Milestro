@@ -2,7 +2,7 @@
 
 These files are **test-only**, not part of the distributed Unity plugin. They
 build the same Demo scene three ways, with ARM64 / IL2CPP / min SDK 26 / target
-SDK 35. A successful APK build is not evidence that GPU rendering works.
+SDK 35.
 
 ## Prepare an isolated project
 
@@ -31,8 +31,8 @@ SDK 35. A successful APK build is not evidence that GPU rendering works.
 3. **In the clone only**, move the old package roots and their root `.meta` files
    out of `Assets`, for example into `BuildSupport/original-package`. Replace
    `Milestro`, `Milestro.Editor`, `Milestro.Experimental`, `Milestro.InputSystem`
-   and `Resources` with the matching roots/metas from
-   `build/android-unity-27.2.12479018-arm64-v8a-api26-vulkan/unity-plugin`.
+   and `Resources` with the matching roots/metas from `build/unity-plugin`
+   (or the custom `-PmilestroUnityPluginOutputDir` directory used in step 1).
    Move the old `Milestro.Tests` out as well: this is a player smoke fixture,
    not an execution of the Demo's obsolete managed tests. Preserve the Demo's
    own `Scenes`, `Scripts`, `Editor`, `Settings` and `ProjectSettings`.
@@ -83,6 +83,4 @@ on a real device and rejects an unexpected graphics API.
 Use the same Unity SDK's `platform-tools/adb.exe` to install one APK at a time
 (the Demo application ID is shared between variants). Capture logcat, screenshots,
 and device/OS/GPU/driver details. Cover mixed Unity/Skia draws, Vulkan
-validation, recreation, pause/resume, rotation, input and memory stability. Do
-not equate a `SUCCESS` build log with correct pixels, a successful device load,
-or a performance pass.
+validation, recreation, pause/resume, rotation, input and memory stability.

@@ -11,7 +11,9 @@
 然后在文本框使用前调用 `RichTextParserService.Register(provider)`。
 需要 Inspector 预览时，也要在 Editor 中注册。
 
-ID 区分大小写，必须匹配 `[A-Za-z_][A-Za-z0-9_-]*`。它会存入序列化数据，发布后应保持稳定。
+ID 区分大小写，必须匹配 `[A-Za-z_][A-Za-z0-9_-]*`。它会存入序列化数据，切勿重命名已发布的
+ID，需要兼容旧名时请另行注册别名；显示名仅用于 Inspector，可以自由调整。
+Inspector 下拉框会列出全部已注册解析器，也支持直接手输 ID。
 同 ID 注册会替换提供者和已缓存的解析器；`Unregister(id)` 移除注册。
 一次注册会共享一个解析器实例，因此调用之间不能保留解析状态，每次解析应新建 builder。
 

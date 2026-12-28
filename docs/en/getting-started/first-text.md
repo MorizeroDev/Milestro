@@ -2,115 +2,114 @@
 
 [English](first-text.md) | [简体中文](../../zh/getting-started/first-text.md)
 
-This page creates a `TextBlock`, assigns content from a C# script, and changes its
-font size and color. It is the smallest useful Milestro scene.
+This page has three steps: display your first text in the scene, try a one-line
+horizontal or Ruby/vertical experiment without writing code, then optionally
+attach a script to update the text at runtime. To explore a ready-made scene
+first, open the standalone [Demo project](install.md#try-demo) (`Assets/Scenes/Demo.unity`).
 
-## 1. Create a Canvas
+## 1. Show your first text in the Inspector
 
-In the Hierarchy window, choose **GameObject** → **UI** → **Canvas**. If the
-scene already has a Canvas, use it.
+No script is required:
 
-Milestro's UI text is a uGUI `Graphic`. It needs a Canvas and a non-zero
-`RectTransform` size to produce a render texture.
+1. In the Hierarchy, choose **GameObject → UI → Canvas** (or reuse an existing Canvas).
+2. Under that Canvas, create an empty child object (**GameObject → Create Empty**) and name it `Hello Text`.
+3. In the Inspector, click **Add Component → Milestro → Text Block**.
+   - `TextBlock` automatically adds a **`TextBlockRenderTextureProducer`** on the same GameObject; do not add it manually (update text via `TextBlock`, configure size/fonts/parser on the producer; see [Choose the right text component](../README.md#choose-component) for helper components like `TextBlockLayoutElement`, `TextBlockTypewriter`, and `TextLabel`).
+4. Set `RectTransform` **Width** and **Height** to non-zero values, such as `800 × 200`.
+5. On **`TextBlockRenderTextureProducer`**, type `Hello, Milestro!` into **Content**.
+6. Check that the text is visible:
+   - Default font size is `36` and default text color is **white** (**Text Style → Text Color**). Change **Text Color** to a dark color if your background is light.
+   - `TextBlock` renders a live preview in Edit Mode using system font fallback, so you can see text before pressing Play (note: startup scripts that register project fonts run in Play Mode and built Players only, so Edit Mode previews do not reflect runtime-registered fonts; see [Fonts and fallback](../guides/fonts.md)).
 
-## 2. Create a TextBlock
+**System font fallback and where to troubleshoot:**
 
-1. Select the Canvas.
-2. Choose **GameObject** → **Create Empty** and rename it `Hello Text`.
-3. Keep it as a child of the Canvas.
-4. Add the **Milestro** → **Text Block** component.
-5. Set its `RectTransform` size to something visible, for example `800 × 200`.
+Until you register custom fonts, Milestro falls back to **system fonts**.
+Installed CJK and emoji fonts vary by OS; register your own font files when you
+need consistent appearance across platforms.
 
-`TextBlock` automatically adds a `TextBlockRenderTextureProducer` to the same
-GameObject. The producer owns the text content and the paragraph/text style
-settings; `TextBlock` presents the producer's render texture in the UI.
+- **Nothing renders at all (even ASCII is blank):** Jump to [Troubleshooting: Nothing renders](troubleshoot.md#nothing-renders).
+- **English renders, but CJK or certain characters show as boxes:** The plugin is working, and system fallback simply lacks those glyphs. Register a font covering those scripts in [Fonts and fallback](../guides/fonts.md).
 
-Do not look for a `text` field on `TextBlock` itself. Set it on the producer:
+<a id="mini-experiments"></a>
+## 2. Inspector-only mini-experiments (no script yet)
 
-```csharp
-textBlock.GetComponent<TextBlockRenderTextureProducer>().content = "Hello";
+Once `Hello, Milestro!` renders cleanly in Step 1, try these two short
+experiments without attaching a script:
+
+1. On `TextBlockRenderTextureProducer`, set **Rich Text Parser** to **Milestro Rich Text**.
+2. Try the two short experiments below in order:
+
+### Experiment A: Ruby annotations and vertical writing
+
+Paste this line into **Content**:
+
+```xml
+<ruby>東京<rt>とうきょう</rt></ruby>
 ```
 
-## 3. Add a script
+1. **Verify Ruby layout:** `<ruby>` and `<rt>` tags disappear and `とうきょう` sits centered directly above `東京`. (If kanji or kana show as boxes, the plugin and parser are already working and OS system fallback simply lacks Japanese glyphs — register a covering font in [Fonts and fallback](../guides/fonts.md).)
+2. **Flip to vertical writing:** Expand **Paragraph Style** and change **Writing Mode** from `HorizontalTb` to `VerticalRl` — the characters stack top-to-bottom in a vertical column and the reading shifts automatically to the right side.
+3. **Return to horizontal:** Set **Writing Mode** back to `HorizontalTb` before continuing to the horizontal styling check.
 
-Create a C# script named `FirstText.cs` and attach it to the same GameObject:
+### Experiment B: Horizontal styling and optional punctuation compression
+
+Before pasting, note what to watch: **Line 1** (highlight, wavy underline, blue
+stroke) works with any font; on **Line 2**, focus on the gap between the
+adjacent full-width marks `？` and `」` in `「真的？」`.
+
+Paste these two lines into **Content**:
+
+```xml
+<p><font color="#38bdf8"><b>Highlight</b></font> · <span style="text-decoration: underline wavy #f43f5e">Wavy underline</span> · <span style="-webkit-text-stroke: 2px #0284c7">Blue stroke</span></p>
+<p><span style="font-feature-settings: 'chws' 0">「真的？」他说。</span> / <span style="font-feature-settings: 'chws' 1">「真的？」他说。</span></p>
+```
+
+![Expected Experiment B output in Unity Game view: highlight, wavy underline, blue stroke, and chws on/off comparison](../../assets/preview-unity-game-first-text.png)
+
+Check the screen:
+
+- **If `<font>` or `<span>` tags show literally:** Confirm **Rich Text Parser** is set to **Milestro Rich Text** (see [Troubleshooting: Rich-text tags show literally](troubleshoot.md#rich-text-tags)).
+- **Line 1 (works with any font):** All tags disappear, `Highlight` turns bold sky-blue, `Wavy underline` gets a red wavy underline, and `Blue stroke` renders with a blue outline. Seeing Line 1 confirms Milestro and its rich-text pipeline are installed and working.
+- **Line 2 (punctuation compression demo):** The left half sets `'chws'` to `0` and the right half keeps it on, so compare the gap between `？` and `」` on both sides. For how the toggle works, see [Text and basic styling: OpenType effects](../guides/text.md#opentype-comparison).
+
+## 3. Change text from a script at runtime (optional)
+
+> Do this step only when you are ready to drive `TextBlock.Text` from C#.
+
+Attach `FirstText.cs` to `Hello Text`:
 
 ```csharp
 using Milestro.Components;
-using Milestro.Components.Internal;
 using UnityEngine;
 
+[RequireComponent(typeof(TextBlock))]
 public sealed class FirstText : MonoBehaviour
 {
-    [SerializeField] private TextBlock textBlock = null;
-
     private void Start()
     {
-        if (textBlock == null)
-        {
-            Debug.LogError("Assign a TextBlock to FirstText.", this);
-            return;
-        }
-
-        var producer = textBlock.GetComponent<TextBlockRenderTextureProducer>();
-        if (producer == null)
-        {
-            Debug.LogError("TextBlockRenderTextureProducer was not created.", this);
-            return;
-        }
-
-        producer.content = "Hello, Milestro!";
-        producer.textStyle.size = 48f;
-        producer.textStyle.textColor = Color.white;
+        var textBlock = GetComponent<TextBlock>();
+        textBlock.Text = "Text updated!";
     }
 }
 ```
 
-Drag the `Hello Text` GameObject into the script's `Text Block` field, then press
-Play. The example sets white text so it is visible against the default dark
-Game view background.
+Press Play and the displayed text updates to `Text updated!`.
 
-## 4. Change the result
+> **Avoid overwriting your Inspector content:** `FirstText.Start()` runs every
+> time you enter Play Mode and replaces **Content** with `Text updated!`. If
+> you go back to test markup in the Inspector — or control this object's text
+> from another script — exit Play Mode and disable or remove `FirstText` first.
 
-The properties used most often are:
+## Where to go next
 
-| What you want | Property |
-| --- | --- |
-| Change the string | `producer.content` |
-| Change size | `producer.textStyle.size` |
-| Change color | `producer.textStyle.textColor` |
-| Change font family | `producer.textStyle.fontFamilies` |
-| Change weight | `producer.textStyle.weight` |
-| Change paragraph alignment | `producer.paragraphStyle.textAlign` |
-| Enable or disable wrapping | `producer.wrapMode` |
-| Clip, ellipsize, or overflow | `producer.textOverflow` |
-| Inset the text | `producer.margin` |
+If your project only displays text, basic setup is complete here. Jump directly
+to the guide for your next task:
 
-For example:
-
-```csharp
-producer.content = "A longer line that should wrap at the box width.";
-producer.wrapMode = Milestro.Model.TextBlockWrapMode.Wrap;
-producer.textOverflow = Milestro.Model.TextOverflow.Clip;
-producer.paragraphStyle.textAlign = Milestro.Model.TextAlign.Left;
-producer.textStyle.fontFamilies.Clear();
-producer.textStyle.fontFamilies.Add("sans-serif");
-producer.textStyle.letterSpacing = 0.5f;
-producer.textStyle.lineHeight = 1.25f;
-```
-
-`textStyle.fontFamilies` is a family list, not a reference to a Unity
-`Font`/`TMP_FontAsset`. Milestro resolves the list through its font registry and
-system fallback. See [Text, fonts, and rich text](../guides/text.md).
-Rich-text parsing is disabled by default; set
-`producer.richTextParserId = Milestro.RichTextParser.XmlRichTextParser.Id`
-before using markup.
-
-## 5. Where to go next
-
-- Use a lightweight, always-single-line label with
-  [TextLabel](../guides/text-label.md).
-- Add an editable field with [TextInput](first-input.md).
-- Learn the sizing and wrapping rules in [Layout and sizing](../guides/layout.md).
-- Compare the model with TextMesh Pro in
-  [Coming from TextMesh Pro](../guides/coming-from-tmpro.md).
+- **Build typewriter dialogue:** [Build a visual-novel dialogue box (typewriter)](../guides/typewriter-dialogue.md)
+- **Change size, color, weight, spacing, OpenType features, or outlines:** [Text and basic styling](../guides/text.md)
+- **Register custom fonts and fallback lists:** [Fonts and fallback](../guides/fonts.md)
+- **Enable rich text (Milestro Rich Text / Markdown / TMPro):** [Rich text and parsers](../guides/rich-text.md)
+- **Dive deeper into Ruby and vertical writing:** [Ruby annotations](../guides/ruby.md) · [Vertical writing and tate-chu-yoko](../guides/vertical-writing.md)
+- **Control wrapping, overflow, margins, and sizing:** [Layout and sizing](../guides/layout.md)
+- **Add an editable input field:** [Add your first input field](first-input.md)
+- **Migrate from TextMesh Pro:** [Coming from TextMesh Pro](../guides/coming-from-tmpro.md)

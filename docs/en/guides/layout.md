@@ -31,7 +31,7 @@ Use this for dialogue boxes, HUD panels, and anything with a designed size.
      scrollable.
 
 ```csharp
-using Milestro.Components.Internal;
+using Milestro.Components;
 using Milestro.Model;
 
 var producer = textBlock.GetComponent<TextBlockRenderTextureProducer>();
@@ -61,41 +61,45 @@ fitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
 
 The width modes are:
 
-| Mode | Preferred width |
+| Mode | Result |
 | --- | --- |
-| `Fixed` | No preference; the assigned width controls. |
-| `MaxContent` | The complete unwrapped content width. |
-| `FitContent` | `max(min-content, min(max-content, parent width))`. |
+| `Fixed` | Keep the assigned outer width; do not resize to text content. |
+| `MaxContent` | Grow wide enough to hold the complete unwrapped text on one line. |
+| `FitContent` | Tries to fit the parent layout's available width; if the longest unbreakable content plus margins still does not fit, the preferred width can exceed the parent container. |
 
 The height modes are:
 
-| Mode | Preferred height |
+| Mode | Result |
 | --- | --- |
-| `Fixed` | No preference; the assigned height controls. |
-| `Auto` | Full wrapped content height, including margins and block spacing. |
+| `Fixed` | Keep the assigned outer height; do not resize to text content. |
+| `Auto` | Grow to the full wrapped height at the final width, including margins and paragraph spacing. |
 
-With `NoWrap`, `FitContent` and `MaxContent` produce the same single-line width.
-With `Wrap`, `FitContent` can become narrower than `MaxContent` when the parent
-is narrow enough.
+Use `Fixed` for a designed box width; use `MaxContent` or `FitContent` when the
+box should grow with its text (such as chat bubbles or pill labels; see
+[Layout engine parameters](../reference/layout-engine.md) for the exact width
+formula). With `NoWrap`, `FitContent` and `MaxContent` produce the same
+single-line width. With `Wrap`, `FitContent` wraps earlier when the parent is
+narrower than the full unwrapped line.
 
 For a content-sized box, leave `ContentSizeFitter.verticalFit` and
 `horizontalFit` as `Unconstrained` for axes that should stay fixed. A parent
 `LayoutGroup` can consume the `ILayoutElement` values without a fitter.
 
-### Vertical writing (vertical-rl)
+<a id="vertical-writing-vertical-rl"></a>
+### Vertical writing (`vertical-rl` and `vertical-lr`)
 
-Set `producer.paragraphStyle.writingMode` to `WritingMode.VerticalRl` on a
-fixed-size Canvas `TextBlock`. Columns run top to bottom and advance from right
-to left: the box height constrains wrapping, and extra columns consume
-physical width. The feature set and current limits are in
-[Text, fonts, and rich text](text.md#vertical-writing).
+Set `producer.paragraphStyle.writingMode` to `WritingMode.VerticalRl` (columns
+right to left) or `WritingMode.VerticalLr` (columns left to right) on a Canvas
+`TextBlock` or `WorldSpaceTextBlock`. Columns run top to bottom: the box height
+constrains wrapping, and extra columns consume physical width. The feature set
+and current limits are in [Vertical writing and tate-chu-yoko](vertical-writing.md).
 
-For content sizing, the roles of the axes swap: the height stays fixed and
-the content decides the width. Use `heightMode = Fixed`, leave
-`ContentSizeFitter.verticalFit` as `Unconstrained`, and choose
-`widthMode = MaxContent` or `FitContent` on the horizontal fitter. A long
-unbreakable word stays in one column and overflows along the column instead
-of being split at arbitrary character boundaries.
+For content sizing on a Canvas `TextBlock`, use `TextBlockLayoutElement`: with
+a fixed height (`heightMode = Fixed`, vertical fitter `Unconstrained`),
+`widthMode = MaxContent` or `FitContent` sizes the box width to the laid-out
+columns; `heightMode = Auto` can also report preferred height for vertical
+content. A long unbreakable word stays in one column and overflows along the
+column instead of being split at arbitrary character boundaries.
 
 #### First-line indent and alignment
 
@@ -118,10 +122,11 @@ alignment.
 #### Decorations, effects, and baseline shift
 
 Underline and line-through follow the vertical runs, and link hover feedback
-works as in horizontal text. The native `TextStyle` background and shadow
-properties paint with the final vertical glyph geometry; they affect ink only
-and do not change sizing, scrolling, or link hit areas. Unity `TextBlock` does
-not expose background or shadow settings.
+works as in horizontal text. Rich-text `<mark>` / `background-color` and
+`text-shadow`, as well as `shadows` and `glowColor`/`glowRadius` on
+`producer.textStyle`, paint with the final vertical glyph geometry (affecting
+painted ink only, while leaving sizing, scrolling, and link hit areas
+unchanged).
 
 `<sup>`, `<sub>`, `voffset`, and `voffset-em` keep their usual numeric and
 nesting rules. Superscript and positive offsets move toward physical right
@@ -183,9 +188,10 @@ laid-out content bounds, so short text can be centered in a finite-height box.
 Auto placement does not change the clip or scroll range.
 
 Rich-text `<p>` blocks also support four physical margins and the `margin`
-shorthand. Horizontal left/right margins inset every line; vertical-rl top/bottom
-margins inset each column. Block-start/end margins add spacing between blocks,
-not around the whole `TextBlock`.
+shorthand. Horizontal left/right margins inset every line; vertical-rl
+top/bottom margins inset each column. Block-start/end margins on rich-text `<p>`
+add spacing between blocks; use `producer.margin` for the inset around the whole
+`TextBlock`.
 
 ## Auto font size
 

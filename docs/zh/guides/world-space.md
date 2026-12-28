@@ -2,8 +2,9 @@
 
 [English](../../en/guides/world-space.md) | [简体中文](world-space.md)
 
-`WorldSpaceTextBlock` 用于段落和富文本，`WorldSpaceTextLabel` 用于短单行标签。
-二者均将文本渲染到纹理，再用生成的网格显示，无需 Canvas，目前只支持横排。
+`WorldSpaceTextBlock` 用于段落、富文本和横竖排（`vertical-rl` 与 `vertical-lr`），
+`WorldSpaceTextLabel` 用于横排短单行标签。
+二者均将文本渲染到纹理，再用生成的网格显示，无需 Canvas。
 
 ## WorldSpaceTextBlock
 
@@ -12,7 +13,6 @@ MeshFilter、MeshRenderer。内容和样式仍在 TextBlockRenderTextureProducer
 
 ```csharp
 using Milestro.Components;
-using Milestro.Components.Internal;
 using UnityEngine;
 
 public sealed class WorldParagraph : MonoBehaviour
@@ -22,7 +22,7 @@ public sealed class WorldParagraph : MonoBehaviour
     private void Start()
     {
         var producer = label.GetComponent<TextBlockRenderTextureProducer>();
-        producer.content = "世界空间中的段落。";
+        label.Text = "世界空间中的段落。";
         producer.textStyle.size = 32f;
         producer.textStyle.textColor = Color.white;
         producer.wrapMode = Milestro.Model.TextBlockWrapMode.Wrap;

@@ -8,17 +8,10 @@ contributors who need to change the native library, bindings, or Unity package.
 
 ## Where the build definition lives
 
-The build scripts are the source of truth. Do not copy a separate build matrix
-into this page and expect it to stay current.
+The build scripts are the source of truth.
 
 - Root build definitions: `CMakeLists.txt`, `cmake/`, `build.gradle.kts`.
-- Release packaging: [`.github/workflows/workflow-formal.yml`](../../../.github/workflows/workflow-formal.yml).
-- Managed Markdown dependency: [`build-markdig.yml`](../../../.github/workflows/build-markdig.yml).
-- Platform builds: [Windows](../../../.github/workflows/build-windows.yml),
-  [Linux](../../../.github/workflows/build-linux.yml),
-  [macOS](../../../.github/workflows/build-macos.yml),
-  [iOS](../../../.github/workflows/build-ios.yml), and
-  [Android](../../../.github/workflows/build-android.yml).
+- Release packaging: [`workflow-formal.yml`](../../../.github/workflows/workflow-formal.yml).
 
 The platform workflows show the compiler, SDK/NDK, CMake arguments, install
 layout, and symbol packaging used for releases. Start there when a local build
@@ -48,8 +41,8 @@ submodule changes, build and vendor its managed dependency:
 
 This builds Markdig for `netstandard2.1` and copies `Markdig.dll` to
 `apps/unity-plugins/Milestro.RichText.Markdown/Plugins/`. The DLL is ignored;
-its Unity `.meta` file is tracked. The module cannot compile in Unity until this
-step has been run.
+its Unity `.meta` file is tracked. After this step, the Markdown module compiles
+in Unity.
 
 The normal CMake flow downloads the native dependencies it needs; a separate
 Skia build step is not required.
@@ -73,11 +66,11 @@ desktop OpenGL (`MILESTRO_ENABLE_DESKTOP_OPENGL_RENDER`) and Vulkan
 are discovered through Fontconfig (`libfontconfig1-dev`) and fall back to scanning
 `/usr/share/fonts`, `/usr/local/share/fonts`, `~/.local/share/fonts`, and
 `~/.fonts` when Fontconfig is unavailable.
-The build environment provides glibc 2.39; compatibility with glibc 2.35 is
-not guaranteed. CI checks the resulting shared library's ELF version requirements
-and emits an error annotation if they exceed the glibc 2.35 compatibility target,
-without failing the build or preventing artifact uploads. This check covers glibc,
-not every runtime library required by the plugin.
+The build environment provides glibc 2.39 and targets glibc 2.35 compatibility.
+CI checks the resulting shared library's ELF version requirements and emits an
+error annotation when they exceed the glibc 2.35 compatibility target, for
+pre-release review, while the build and artifact upload complete as usual. This
+check covers glibc only.
 
 Useful targets:
 
@@ -98,6 +91,14 @@ ctest --test-dir cmake-build-debug --output-on-failure
 
 Android device validation is separate from the host test run. See
 [`tests/android_unity/README.md`](../../../tests/android_unity/README.md).
+
+Lightweight platform contract checks that need no Unity:
+
+```sh
+cmake -S tests/platform_contracts -B build_contracts -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build build_contracts
+ctest --test-dir build_contracts --output-on-failure
+```
 
 ## Binding generation
 
@@ -135,12 +136,11 @@ The default output is `build/unity-plugin/`. Override it with:
 
 The package task rebuilds a dedicated output directory, copies the allowlisted
 Unity asset roots, generates `Resources/Milestro/icudtl.dat.bytes`, and verifies
-the file set and `.meta` GUIDs. It does not compile native binaries: place them
-under the matching `apps/unity-plugins/Milestro/Plugins/` paths first.
-It also does not build Markdig: run `./tools/build-markdig.sh` first to include
-the managed DLL in a local package. When distributing Markdig, include its
-`ext/markdig/license.txt` as `Milestro.RichText.Markdown/license.txt` in the
-package output.
+the file set and `.meta` GUIDs. Prepare two inputs before packaging: place the
+native binaries under the matching `apps/unity-plugins/Milestro/Plugins/` paths,
+and run `./tools/build-markdig.sh` so the package includes the managed DLL. When
+distributing Markdig, include its `ext/markdig/license.txt` as
+`Milestro.RichText.Markdown/license.txt` in the package output.
 
 The complete cross-platform archive is assembled by
 [`.github/workflows/workflow-formal.yml`](../../../.github/workflows/workflow-formal.yml):
@@ -161,6 +161,19 @@ your target:
 | macOS arm64 | [`build-macos.yml`](../../../.github/workflows/build-macos.yml) |
 | iOS arm64 | [`build-ios.yml`](../../../.github/workflows/build-ios.yml) |
 | Android arm64-v8a | [`build-android.yml`](../../../.github/workflows/build-android.yml) |
+| Markdig netstandard2.1 | [`build-markdig.yml`](../../../.github/workflows/build-markdig.yml) |
 
 Do not set CMake's global `BUILD_SHARED_LIBS`; the project controls shared and
 static libraries explicitly.
+
+## Android and experimental backends
+
+Android builds enable both OpenGL ES and Vulkan by default; Vulkan requires
+Android API 24+ and the NDK Vulkan library. For an API 23 GLES-only build, pass
+`-DMILESTRO_ENABLE_ANDROID_VULKAN_RENDER=OFF`.
+Desktop OpenGL and desktop Vulkan are controlled by
+`MILESTRO_ENABLE_DESKTOP_OPENGL_RENDER` and
+`MILESTRO_ENABLE_DESKTOP_VULKAN_RENDER`, both off by default.
+Before enabling an experimental backend, check appearance and performance on the
+target device; see the [rendering reference](../reference/rendering.md) for
+runtime boundaries.

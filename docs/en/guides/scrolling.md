@@ -12,7 +12,7 @@ a Unity `ScrollRect` moving a content RectTransform.
 3. Keep `wrapMode` as needed for the content.
 
 ```csharp
-using Milestro.Components.Internal;
+using Milestro.Components;
 using Milestro.Model;
 using UnityEngine;
 
@@ -71,7 +71,8 @@ viewport. Empty elements return zero-size rects at their laid-out text position.
 If an id is repeated, the query returns the first element in document order.
 Ids are case-sensitive and must be non-empty. The query returns `false` when
 the id is missing or layout geometry is unavailable. An id enables geometry
-lookup; it does not trigger navigation or provide CSS selectors or stylesheets.
+lookup and scroll targeting (stylesheets via `MilestroStyleSheet` and `<style>`
+match by tag and `class`).
 
 ## Scrollbar binding
 
@@ -153,8 +154,9 @@ caret geometry, and hit testing remain clamped. It requires a selected input
 provider with at least delta-only scroll capability. An active parent scroll
 handler disables child Elastic; nested edge handoff is not part of this behavior.
 
-Delta-only providers have no reliable gesture-end signal, so release timing and
-orthogonal gesture behavior have documented limits. See
+When an input provider reports only scroll deltas (`DeltaOnly`) without
+gesture-end events, elastic release timing and quick direction changes have
+documented limits. See
 [Known limitations](../reference/limitations.md#hybridinput-scroll-deltaonly).
 
 ## Tuning global scroll behavior

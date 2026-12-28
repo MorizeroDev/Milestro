@@ -33,9 +33,9 @@ and rejected-override states. `ProviderId`, `ProviderKind`, `Capabilities`,
 selected provider and environment. `ImeCancellationResult` reports the most
 recent platform composition-cancellation result, and
 `ImeCancellationFailureCount` counts results other than `Succeeded`.
-`InputSystemPackageStatus` independently reports `NotApplicable`, `Missing`,
-`BelowMinimum`, `Supported`, or `Unsupported` for the optional package; it does
-not replace or reinterpret provider-selection fields.
+`InputSystemPackageStatus` describes the optional package only (`NotApplicable`,
+`Missing`, `BelowMinimum`, `Supported`, `Unsupported`) and is read separately
+from the selection fields.
 `LastDiagnostic` and `DiagnosticCount` expose bounded-dispatch failures such as
 unsupported session isolation, ring overflow, work exhaustion, and listener
 exceptions.
@@ -48,7 +48,7 @@ HybridInputRuntime.SetProviderOverride("input-system");
 HybridInputRuntime.SetProviderOverride(null); // Return to automatic selection.
 ```
 
-An override does not bypass environment matching. For example, requesting
+An override takes effect only after environment matching passes. For example, requesting
 `input-system` while the active module is `StandaloneInputModule` is rejected.
 Custom integrations implement `IHybridInputProvider` and register through
 `HybridInputRuntime.RegisterProvider`; dispose the returned registration to
@@ -59,8 +59,8 @@ remove the provider.
 Providers that publish focused key, committed-text, or composition events must
 also implement `IHybridInputFocusSessionProvider`. The dispatcher supplies a
 new immutable `IHybridInputEventSink` to every `BeginFocusSession` call. A
-provider callback must capture that sink when the source callback is bound; it
-must not look up a mutable current sink when the callback eventually runs.
+provider callback captures that sink when the source callback is bound and uses
+only the captured one.
 
 The dispatcher seals the old sink before flushing the accepted tail of a focus
 session. Calls through that sink after sealing are dropped before event
@@ -69,16 +69,14 @@ dispatcher reset, sink disposal, and device-session replacement also invalidate
 old sinks. Provider callbacks are main-thread-only in this contract.
 
 The Input System adapter implements strict focus sessions by binding fresh text,
-composition, and key-edge callback closures for each session. Key edges are
-captured from the source after-update callback; `Collect()` only snapshots held
-state and cannot retag an old edge. The ordinary legacy provider and the
-Both-mode compatibility fallback remain available for provider selection and
-direct custom use, but Unity's polled
-`Input.inputString` API does not expose capture-time ownership. It therefore
-does not currently implement the focus-session contract and cannot acquire
-`TextInput` focus. Failed admission reports
-`HybridInputDiagnosticCode.SessionIsolationUnsupported`; there is no unscoped
-or best-effort fallback.
+composition, and key-edge callback closures for each session. Edges are
+attributed when captured from the source after-update callback; `Collect()`
+only snapshots held state. The legacy provider and the Both-mode
+compatibility fallback remain available for provider selection and direct custom
+use. Unity's polled `Input.inputString` API does not expose capture-time
+ownership, so text from that route is reported without a focus session and
+`TextInput` focus requests are rejected with
+`HybridInputDiagnosticCode.SessionIsolationUnsupported`.
 
 ## Bounded Dispatch
 
@@ -93,73 +91,67 @@ outer transaction; the guard is restored for the next ordinary update.
 ## Capabilities
 
 Both built-in providers describe key state, key edges, committed text,
-composition, and IME control capabilities. Capability flags do not imply strict
-focus-session support; check the focus-session contract described above. The
-optional Input System provider also reports `ScrollDelta` with
-`HybridScrollCapability.DeltaOnly`.
-
-Delta-only means Milestro does not yet claim scroll device classification,
-gesture or momentum phases, gesture IDs, or scroll capture. Existing uGUI
-scroll target, bubbling, and axis-lock behavior remains responsible for scroll
-delivery. Code must inspect `HybridInputCapabilities` and
-`HybridScrollCapability` instead of inferring richer behavior from the provider
-kind.
+composition, and IME control capabilities; strict focus-session support follows
+the `IHybridInputFocusSessionProvider` contract above. The optional Input System
+provider also reports `ScrollDelta` with `HybridScrollCapability.DeltaOnly`,
+supplying scroll deltas only (without device classification, gesture or momentum
+phases, gesture IDs, or scroll capture). Existing uGUI scroll target, bubbling,
+and axis-lock behavior handles scroll delivery. Decide scroll behavior from
+`HybridInputCapabilities` and `HybridScrollCapability`.
 
 See [known limitations](../reference/limitations.md#hybridinput-scroll-deltaonly) for the
 user-visible release-timing and axis-lock limitations of delta-only scroll.
 
 Scroll owners continue to receive one uGUI `PointerEventData`. An optional
 `IHybridScrollInputProvider` may enrich that same event with capability and
-phase metadata; it is not a second delta source. A mismatched delta or unusable
-phased metadata is rejected instead of being merged or guessed. Delta-only
-Elastic uses the owner-local unscaled release delay, while phased providers
-hold until the last real gesture and momentum phase ends. `Unsupported`
-disables and settles presentation-only Elastic without disabling normal clamped
-scrolling.
+phase metadata; the delta keeps a single source, and a mismatched delta or
+unusable phased metadata is rejected as a whole. Delta-only Elastic uses the
+owner-local unscaled release delay, while phased providers hold until the last
+real gesture and momentum phase ends. `Unsupported` disables and settles
+presentation-only Elastic while normal clamped scrolling keeps working.
 
 ## Optional Input System Assembly
 
-The base `Milestro` assembly does not reference `Unity.InputSystem`. The
-`Milestro.InputSystem` assembly contains the optional adapter and has a Unity
+The base `Milestro` assembly stays independent of `Unity.InputSystem`. The
+`Milestro.InputSystem` assembly contains the optional adapter under a Unity
 version define for `com.unity.inputsystem` `1.16.0` or later. A project without
-that package can import and compile the core runtime; the optional assembly is
-not enabled, and automatic selection can still use the legacy provider when the
-Legacy Input Manager is available.
+that package imports and compiles the core runtime, the optional assembly stays
+disabled, and automatic selection can use the legacy provider when the Legacy
+Input Manager is available; strict `TextInput` focus requires the Input System
+provider.
 
 When Active Input Handling is Both and the package is missing, below `1.16.0`
 (including `1.16.0` prereleases), or unparseable, an exact
 `InputSystemUIInputModule` match uses the core legacy provider only as a
-delta-only scroll route. It enriches the existing uGUI
-`PointerEventData.scrollDelta`; it does not read a second source. Strict
-`TextInput` focus remains unavailable on that fallback. The Editor reports a
-warning. With Input System Package (New) only, the same unsupported states are
-Editor errors and fail the player build. Diagnostics name the current version,
-the `1.16.0` minimum, and three remedies: upgrade to a compatible package,
-change Active Input Handling to Both, or change it to Input Manager (Old).
-Legacy-only projects do not receive this warning and retain ordinary
-`StandaloneInputModule` behavior.
+delta-only scroll route, enriching the existing uGUI
+`PointerEventData.scrollDelta`. Strict `TextInput` focus remains unavailable on
+that fallback. The Editor reports a warning. With Input System Package (New)
+only, the same unsupported states are Editor errors and fail the player build.
+Diagnostics name the current version, the `1.16.0` minimum, and three remedies:
+upgrade to a compatible package, change Active Input Handling to Both, or change
+it to Input Manager (Old). The latter two provide delta-only scrolling; a strict
+editing session requires a compatible Input System package. Legacy-only projects
+keep `StandaloneInputModule` behavior, and this check applies to Both and
+New-only configurations.
 
-This compatibility range follows Unity's package-version comparison. A valid
-prerelease above the `1.16.0` floor therefore compiles and selects the same
-optional provider; prerelease contents are not separately runtime-certified.
-Official stable 1.x releases provide the API/runtime certification matrix. See
-[the build guide](build.md#package-the-unity-plugin) for the packaged assembly
-roots and release output.
+The version range follows Unity's package-version comparison, so a valid
+prerelease above the `1.16.0` floor compiles and selects the optional provider.
+See [the build guide](build.md#package-the-unity-plugin) for the packaged
+assembly roots and release output.
 
 ## Text And Composition Ordering
 
-Committed text and composition are independent ordered events. A committed-text
-event ends the preedit that precedes it. A later composition event in the same
-frame establishes the remaining or next preedit, allowing partial IME commits
-to apply committed text and display the remaining composition without a frame
-delay. Providers must not assume that a commit is paired with a separate empty
-composition callback.
+Committed text and composition are independent ordered events: a committed-text
+event ends the preceding preedit, and a later composition event in the same
+frame establishes the remaining or next preedit, so partial IME commits apply
+without a frame delay. Treat each event on its own; an empty composition
+callback is an optional signal rather than a required pair.
 
 ## Platform IME Cancellation
 
 Losing text focus ends the managed composition ownership session. Milestro
 invalidates the old ownership token before any required native cancellation
-request, so callbacks from that session cannot enter the old or new owner. On
+request, and callbacks from that session are filtered once the token is invalid. On
 platforms that require strict native cancellation, a failed or unavailable
 request is visible through diagnostics and boundary completion remains
 fail-closed until a real empty-composition acknowledgement arrives.
@@ -167,22 +159,3 @@ fail-closed until a real empty-composition acknowledgement arrives.
 Windows supports native cancellation of the focused composition during
 handoff. See [known limitations](../reference/limitations.md#hybridinput-ime-composition-and-session-control)
 for platform-specific IME composition and session-control limitations.
-
-## Breaking Migration
-
-The old `Milestro.InputManagement.HybridInput` and `InputStringReceiver` path
-was removed without a compatibility shim. `TextInput` no longer requires or
-polls an `InputStringReceiver`; it acquires dispatcher focus and IME ownership
-internally.
-
-When updating an existing Unity project:
-
-1. Remove scripts and serialized component references to
-   `InputStringReceiver`.
-2. Replace old held-key calls with `HybridInputRuntime.IsKeyPressed` where that
-   process-wide snapshot is appropriate. There is no public replacement for
-   consuming Milestro's private text frames or key edges; application gameplay
-   input should continue through the application's own Unity input layer.
-3. Use one active `EventSystem` with the module matching the intended provider.
-4. Install `com.unity.inputsystem` `1.16.0` or later when the project uses
-   `InputSystemUIInputModule`; it is not a core Milestro dependency.

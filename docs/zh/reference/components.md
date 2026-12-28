@@ -2,117 +2,246 @@
 
 [English](../../en/reference/components.md) | [简体中文](components.md)
 
-本页提供组件与 API 索引，具体使用步骤见相应指南。
+本页提供紧凑的组件与 API 索引，具体使用步骤与参数说明见对应指南。
 
 ## 组件选择
 
-除两个 producer 位于 Milestro.Components.Internal 外，以下组件均位于 Milestro.Components。
+下表列出可直接通过 **Add Component → Milestro** 添加的组件，均位于 `Milestro.Components` 命名空间。
+`TextBlock` 和 `TextLabel` 所需的 producer 配置组件会自动添加到同一对象上，详见下方对应小节。
 
-| 组件 | 用途 |
+| 我要做什么 | 添加哪个组件 |
 | --- | --- |
-| TextBlock | UI 段落、富文本、链接、Ruby、滚动 |
-| TextBlockRenderTextureProducer | TextBlock 内容和样式 |
-| TextLabel / TextLabelRenderTextureProducer | 单行 UI 与轻量 producer |
-| WorldSpaceTextBlock / WorldSpaceTextLabel | 世界空间段落/单行 |
-| WorldSpaceTextBatch | 合并兼容世界空间呈现器 |
-| TextInput | 可编辑 UI 文本 |
-| MilestroDropdown | 带滚动弹出的单选控件 |
-| TextBlockLayoutElement | 固有尺寸报告 |
-| TextScrollbar | 连接 TextBlock/TextInput 与滚动条 |
-| MilestroScrollRect | 带滚轮动画和 Elastic 的 ScrollRect |
-| TextBlockAccessibility | 链接导航及屏幕阅读器节点 |
-| TextInputAccessibility | 值与编辑公告 |
+| 显示对话、段落、富文本、链接、Ruby 注音或竖排文字 | `TextBlock`（自动附加 `TextBlockRenderTextureProducer` 用于在 Inspector 配置内容、字体、样式与解析器） |
+| 显示单行纯文本 UI 标签 | `TextLabel` |
+| 让用户输入或编辑文字 | `TextInput` |
+| 提供带滚动弹出列表的单选下拉控件 | `MilestroDropdown` |
+| 在 3D 世界空间显示段落、富文本或竖排文字 | `WorldSpaceTextBlock` |
+| 让世界空间 `WorldSpaceTextBlock` 的链接响应 3D 射线点击 | `WorldSpaceTextBlockLinkRaycaster` |
+| 在 3D 世界空间显示单行纯文本标签 | `WorldSpaceTextLabel` |
+| 合并共享材质与图集页的子级世界空间文本 | `WorldSpaceTextBatch` |
+| 告诉 Unity 布局系统，这段 `TextBlock` 文字需要多大空间 | `TextBlockLayoutElement` |
+| 逐字显示段落文字（无需重新排版），并响应 `<wait>`/`<speed>`/`<event>` | `TextBlockTypewriter` |
+| 在 `TextBlock` 的 `<placeholder>` 位置自动池化摆放交互式 UI Prefab | `TextBlockPrefabHost` |
+| 将 `TextBlock` 或 `TextInput` 连接到 Unity 滚动条 | `TextScrollbar` |
+| 使用带 Milestro 滚轮动画和 Elastic 回弹的 `ScrollRect` | `MilestroScrollRect` |
+| 为 `TextBlock` 添加键盘/手柄链接导航与屏幕阅读器节点 | `TextBlockAccessibility` |
+| 为 `TextInput` 添加屏幕阅读器值与编辑公告 | `TextInputAccessibility` |
 
-## TextBlock
+## `TextBlock`
 
-继承 uGUI Graphic，自动创建/发现同对象 producer；content 和样式设置在 producer。
+`TextBlock` 是 uGUI `Graphic`，会自动在同一 GameObject 上创建或查找
+**`TextBlockRenderTextureProducer`**（同样位于 `Milestro.Components` 命名空间）。
+内容、字体、样式与富文本解析器都保存在 producer 上，`TextBlock` 负责显示其输出。
+
+公开成员：
+
+| 成员 | 类型 | 用途 |
+| --- | --- | --- |
+| `Text` | `string` | 读写 `producer.content` 的快捷属性 |
+| `onLinkClicked` | `LinkClickedEvent` | `<a>` 链接点击激活事件 |
+| `onLinkHoverChanged` | `LinkHoverEvent` | 链接指针进入/离开事件 |
+| `linkHoverColor`、`linkHoverUnderlineColor`、`linkHoverUnderlineThickness` | 设置 | 悬停视觉反馈 |
+| `linkHoverCursorEnabled`、`linkHoverCursor`、`linkHoverCursorHotspot`、`linkHoverCursorMode` | 设置 | 悬停光标反馈 |
+| `scrollElastic` | `ScrollElasticSettings` | 仅视觉层的越界回弹设置 |
+| `GetScrollPercent()`、`GetScrollPercentX/Y()` | 方法 | 当前归一化滚动位置 |
+| `ScrollToPercent(Vector2, bool)`、`ScrollToPercentX/Y(float, bool)` | 方法 | 代码控制滚动 |
+| `TryGetScrollState(out TextScrollState)` | 方法 | 逻辑偏移、视口与内容尺寸 |
+| `TryGetPlaceholderGeometrySnapshot(out ...)` | 方法 | 内联占位符几何快照 |
+| `TryGetElementGeometryById(string, out ...)` | 方法 | 按元素 `id` 查询内容与 Canvas 几何 |
+
+通过自动创建的 producer 配置样式与解析器：
+
+```csharp
+using Milestro.Components;
+
+var producer = textBlock.GetComponent<TextBlockRenderTextureProducer>();
+producer.content = "Text";
+```
+
+详见[文本与基础样式](../guides/text.md)和[排版引擎参数](layout-engine.md)。
+
+## `TextInput`
+
+`TextInput` 继承 `RenderTextureGraphic`，是可编辑文本组件。它内部拥有原生 `EditableText`，
+无需添加子级 `TMP_InputField` 或手动创建 `EditableText` 组件。
+
+### 事件
+
+| 成员 | 类型 | 参数 |
+| --- | --- | --- |
+| `onValueChanged` | `UnityEvent<string>` | 已提交的规范化文本 |
+| `onEndEdit` | `UnityEvent<string>` | 编辑会话结束时的最终文本 |
+| `onSubmit` | `UnityEvent<string>` | 提交的文本 |
+| `onFocusGained` | `UnityEvent` | 获得焦点 |
+| `onFocusLost` | `UnityEvent` | 失去焦点 |
+| `onTouchScreenKeyboardStatusChanged` | `TouchScreenKeyboardEvent` | `TouchScreenKeyboard.Status` |
+
+### 属性
+
+- 文本：`Text`、`SetTextWithoutNotify(string)`、`Submit()`
+- 外观：`size`、`fontFamilies`、`textColor`、`caretColor`、`caretWidth`、
+  `selectionColor`、`textAlignment`、`lineMode`、`wrapMode`、`textOverflow`、
+  `ellipsisString`、`locale`、`srgb`
+- 表单：`placeholder`、`characterLimit`、`contentType`、`characterValidation`、
+  `keyboardType`、`readOnly`、`maskInput`、`maskChar`、`isPassword`、
+  `allowCopy`、`selectionEnabled`、`submitOnEnter`
+- 滚动：`smoothScroll`、`scrollTweenDurationSeconds`、`scrollElastic`、
+  `GetScrollPercent*`、`ScrollToPercent*`、`TryGetScrollState`
+- 移动键盘：`shouldHideMobileInput`、`touchScreenKeyboard`
+- 验证：`onValidateInput`、`onValidateEdit`
+
+详见[输入与 IME](../guides/input.md)。
+
+## `MilestroDropdown`
+
+`MilestroDropdown` 继承 `Selectable`，提供纯文本选项和按索引提交的选中值。
+公开成员包括 `options`、`optionCount`、`GetOptionText`、`SetOptions`、
+`ClearOptions`、`SetOptionText`、`value`、`SetValueWithoutNotify`、`onValueChanged`、
+`Show`、`Hide` 与 `isExpanded`；呈现引用包括 `captionText`、`placeholderText`、
+`placeholder`、`template` 和 `maxVisibleItems`。
+
+替换选项列表静默执行；实际值变化时通知一次，候选高亮与取消不会修改已提交值。
+初始化、翻译刷新、输入与弹出布局见[下拉框](../guides/dropdown.md)。
+
+## `TextLabel` 组件
+
+### `TextLabel`
+
+自动配合同一对象上的 `RectTransform`、`RawImage` 和
+**`TextLabelRenderTextureProducer`**（同样位于 `Milestro.Components` 命名空间，
+保存单行内容、样式与 `ILayoutElement` 配置）。
 
 | 成员 | 用途 |
 | --- | --- |
-| onLinkClicked / onLinkHoverChanged | 链接激活/进入离开 |
-| linkHoverColor / linkHoverUnderlineColor / linkHoverUnderlineThickness | 悬停效果 |
-| linkHoverCursorEnabled / linkHoverCursor / linkHoverCursorHotspot / linkHoverCursorMode | 光标反馈 |
-| scrollElastic | 视觉越界设置 |
-| GetScrollPercent() / GetScrollPercentX/Y() | 规范位置 |
-| ScrollToPercent(Vector2, bool) / ScrollToPercentX/Y(float, bool) | 滚动 |
-| TryGetScrollState(out TextScrollState) | 逻辑偏移、视口与内容尺寸 |
-| TryGetPlaceholderGeometrySnapshot | 内联占位符几何 |
+| `Text`、`TextColor` | 快捷属性访问器 |
+| `SetContent(string, Color)` | 同时更新内容与颜色 |
+| `Configure(string, float, TextLabelHorizontalAlign, Color)` | 一次设置内容、字号、对齐与颜色 |
 
-参见 [文本指南](../guides/text.md)、[排版参数](layout-engine.md)。
+其余全部参数直接访问 `TextLabelRenderTextureProducer`。详见 [TextLabel](../guides/text-label.md)。
 
-## TextInput
+### `WorldSpaceTextLabel`
 
-继承 RenderTextureGraphic，拥有内部原生 EditableText，不添加 TMP_InputField 或手动 EditableText 组件。
+公开 `text`、`fontFamily`、`fontSize`、`fontWeight`、`color`、`textureSizePixels`、
+`pixelsPerUnit`、`rectOffset`、对齐、宽高模式、自动字号、材质与渲染器设置，并提供零分配 UTF-8 更新：
 
-| 事件 | 参数 |
-| --- | --- |
-| onValueChanged / onEndEdit / onSubmit | 已提交、结束、提交的 string |
-| onFocusGained / onFocusLost | 无 |
-| onTouchScreenKeyboardStatusChanged | TouchScreenKeyboard.Status |
+- `PrepareTextUtf8NoAlloc(int capacity)`
+- `SetTextUtf8NoAlloc(byte[] buffer, int offset, int length)`
 
-属性分组如下：
+## 世界空间组件
 
-- 值：Text、SetTextWithoutNotify(string)、Submit()。
-- 外观：size、fontFamilies、textColor、caretColor、caretWidth、selectionColor、textAlignment、lineMode、wrapMode、textOverflow、ellipsisString、locale、srgb。
-- 表单：placeholder、characterLimit、contentType、characterValidation、keyboardType、readOnly、maskInput、maskChar、isPassword、allowCopy、selectionEnabled、submitOnEnter。
-- 滚动：smoothScroll、scrollTweenDurationSeconds、scrollElastic、GetScrollPercent*、ScrollToPercent*、TryGetScrollState。
-- 移动：shouldHideMobileInput、touchScreenKeyboard。
-- 验证：onValidateInput、onValidateEdit。
+### `WorldSpaceTextBlock`
 
-事件与规范化规则见 [输入指南](../guides/input.md)。
+公开设置：
 
-## MilestroDropdown
+- `textureSizePixels`
+- `pixelsPerUnit`
+- `material`
+- `texturePropertyName`
+- `disableRendererWhenNoOutput`
 
-继承 Selectable，纯文字选项、索引值。列表 API 为 options、optionCount、GetOptionText、SetOptions、
-ClearOptions、SetOptionText；值 API 为 value、SetValueWithoutNotify、onValueChanged；
-弹出 API 为 Show、Hide、isExpanded；呈现引用为 captionText、placeholderText、placeholder、template、maxVisibleItems。
-换表静默，实际值变更只通知一次，候选和取消不提交。见 [下拉框](../guides/dropdown.md)。
+自动创建并使用与 UI 一致的 `TextBlockRenderTextureProducer`（`Milestro.Components`）。
+详见[世界空间文本](../guides/world-space.md)。
 
-## TextLabel 与世界空间
+### `WorldSpaceTextBlockLinkRaycaster`
 
-TextLabel 需要 RectTransform、RawImage、TextLabelRenderTextureProducer。
-提供 Text、TextColor、SetContent(string, Color)、Configure(string, float, TextLabelHorizontalAlign, Color)。
-其余参数访问 producer。
+当世界空间 `WorldSpaceTextBlock` 包含可点击 `<a>` 链接时手动添加到同一对象
+（`WorldSpaceTextBlock` 不会自动添加该组件）。通过 3D 射线与文本平面或附带 `Collider` 相交来触发链接，
+公开 `onLinkClicked`、`onLinkActivated`、`TryRaycastLink` 与 `TryClickLink`。
 
-WorldSpaceTextLabel 提供 text、fontFamily、fontSize、fontWeight、color、textureSizePixels、pixelsPerUnit、
-rectOffset、对齐、尺寸模式、自动字号、材质、renderer 设置，以及 PrepareTextUtf8NoAlloc(int capacity)、
-SetTextUtf8NoAlloc(byte[] buffer, int offset, int length)。见 [TextLabel](../guides/text-label.md)。
+### `WorldSpaceTextBatch`
 
-WorldSpaceTextBlock 自动使用段落 producer，公开 textureSizePixels、pixelsPerUnit、material、
-texturePropertyName、disableRendererWhenNoOutput。
-WorldSpaceTextBatch 公开 BatchedRendererCount、BatchedTextCount、Rebuild()。
-见 [世界空间](../guides/world-space.md)。
+- `BatchedRendererCount`
+- `BatchedTextCount`
+- `Rebuild()`
 
-## 布局与滚动辅助
+合并共享材质与同一图集页的子级世界空间渲染器。创建文本前启用渲染表面图集可获得最大收益。
+详见[渲染、合批与后端](rendering.md#draw-call-batching)。
 
-TextBlockLayoutElement：widthMode（Fixed/MaxContent/FitContent）、heightMode（Fixed/Auto）、
-forwardPointerScrollToParent、layoutPriority。
-TextScrollbar：只连接一个 TextBlock 或 TextInput，可选水平/垂直 Scrollbar。
-MilestroScrollRect：增加 scrollElastic、scrollWheelStepPixels、smoothScroll、scrollTweenDurationSeconds、
-逻辑规范位置 Get/Set 方法和返回逻辑 RectTransform 的 content。
+## 布局、动画与滚动辅助
+
+### `TextBlockLayoutElement`
+
+- `widthMode`：`Fixed`、`MaxContent`、`FitContent`
+- `heightMode`：`Fixed`、`Auto`
+- `forwardPointerScrollToParent`
+- `layoutPriority`
+
+### `TextBlockTypewriter`
+
+需要逐字显示对话或配合 `<wait>`、`<speed>`、`<event>` 叙事标签触发回调时，
+将它挂在与 `TextBlock` 或 `WorldSpaceTextBlock` 相同的对象上。逐字显示时无需重新排版。
+完整可运行脚本见[制作视觉小说对话框（逐字打字机）](../guides/typewriter-dialogue.md)。
+
+### `TextBlockPrefabHost`
+
+需要在 `TextBlock` 的 `<placeholder width="24" height="24" key="coin-icon"/>` 位置直接放置并复用需要交互的 UI Prefab（如按钮或图标）时，
+将它挂在同一 `TextBlock` 对象上并按 `key` 绑定 Prefab。
+
+### `TextScrollbar`
+
+仅绑定一个目标（`TextBlock` 或 `TextInput`）及可选的水平/垂直 Unity `Scrollbar`。
+无溢出时自动隐藏滚动条，并保持数值同步。
+
+### `MilestroScrollRect`
+
+继承 `ScrollRect`，新增：
+
+- `scrollElastic`
+- `scrollWheelStepPixels`
+- `smoothScroll`
+- `scrollTweenDurationSeconds`
+- `GetLogicalNormalizedPosition`、`SetLogicalNormalizedPosition`
+- 逻辑水平/垂直位置读写辅助方法
+- 返回逻辑内容 `RectTransform` 的 `new content`
 
 ## 事件载荷
 
-Milestro.Events.LinkClickedEventArgs 包含 Href、Id；LinkHoverEventArgs 另含 Hovered。
-TouchScreenKeyboardEvent 是 UnityEvent&lt;TouchScreenKeyboard.Status&gt;。
-事件实例 getter-only，用 AddListener/RemoveListener。
+事件载荷位于 `Milestro.Events`：
 
-## 底层封装
+| 类型 | 字段 |
+| --- | --- |
+| `LinkClickedEventArgs` | `Href`、`Id` |
+| `LinkHoverEventArgs` | `Href`、`Id`、`Hovered` |
 
-以下不是场景组件。调用方创建的原生封装应 using/Dispose；组件拥有的对象不另行接管。
+`TouchScreenKeyboardEvent` 是 `UnityEvent<TouchScreenKeyboard.Status>`。
 
-| 类型 | 命名空间 | 用途 |
-| --- | --- | --- |
-| TextStyle、ParagraphStyle、StrutStyle、RubyStyle | Milestro.Skia.TextLayout | 原生样式 |
-| ParagraphBuilder、Paragraph | Milestro.Skia.TextLayout | 构建、排版、绘制、命中、轮廓 |
-| EditableText | Milestro.Skia.TextLayout | 可编辑模型 |
-| FontCollection | Milestro.Skia.TextLayout | 字体回退与缓存 |
-| FontRegistry | Milestro.Skia | 注册与检查字体 |
-| Canvas | Milestro.Skia | 原生绘图目标 |
-| UnityAutoRenderTextureSurface | Milestro.Skia | 自动后端选择 |
+事件属性为只读 getter，运行时通过 `AddListener` 和 `RemoveListener` 订阅与取消。
 
-Paragraph 的主要接口为 Height、LongestLine、MinIntrinsicWidth、MaxIntrinsicWidth、Layout、Paint、
-SplitGlyph、ToPath、ToSDF。EditableText 包含 Text、Cursor、Selection、SetViewport、SetSoftWrap、
-MaskInput、Focused、SetTextOverflow、InsertText、组合与提交、撤销重做、选择移动、HitTest、
-EnsureCaretVisible、GetCaretRect、GetCompositionRect、GetMetrics、GetLineCount、GetLineMetrics。
-原生内存使用示例见 [底层段落 API](layout-engine.md#low-level-paragraph-api)。
+## 底层托管封装
+
+以下类型不是场景组件；由调用方直接创建时，请用 `using` 或显式 `Dispose()` 释放原生资源。
+
+### `Milestro.Skia.TextLayout`
+
+| 类型 | 用途 |
+| --- | --- |
+| `TextStyle` | 原生文本片段样式 |
+| `ParagraphStyle` | 原生段落样式 |
+| `ParagraphBuilder` | 构建原生段落 |
+| `Paragraph` | 段落布局、测量、绘制、命中测试与轮廓 |
+| `EditableText` | 原生支持的可编辑文本模型 |
+| `RubyStyle` | Ruby 位置、对齐、字号、间距、外伸与溢出 |
+| `StrutStyle` | 原生 strut 行框度量 |
+| `FontCollection` | 字体回退与缓存控制 |
+
+### `Milestro.Skia`
+
+| 类型 | 用途 |
+| --- | --- |
+| `FontRegistry` | 注册与检查字体 |
+| `Canvas` | 原生 Skia 绘制目标 |
+| `UnityAutoRenderTextureSurface` | 渲染目标后端自动选择 |
+
+### `Paragraph` 查询接口
+
+主要底层操作：`Height`、`LongestLine`、`MinIntrinsicWidth`、`MaxIntrinsicWidth`、
+`Layout`、`Paint`、`SplitGlyph`、`ToPath` 与 `ToSDF`。
+
+### `EditableText` 查询与编辑接口
+
+`Text`、`Cursor`、`Selection`、`SetViewport`、`SetSoftWrap`、`MaskInput`、`Focused`、
+`SetTextOverflow`、`InsertText`、组合与提交、撤销/重做、选区移动、`HitTest`、
+`EnsureCaretVisible`、`GetCaretRect`、`GetCompositionRect`、`GetMetrics`、
+`GetLineCount` 与 `GetLineMetrics`。
+
+构建示例见[底层段落 API](layout-engine.md#low-level-paragraph-api)。

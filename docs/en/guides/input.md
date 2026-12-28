@@ -106,13 +106,18 @@ reopen inputs without allowing the old session's cleanup to close the new one.
 
 ## Validation
 
-Validation happens in layers:
+When text is inserted, validation runs in this order:
 
-1. line canonicalization for the current line mode;
-2. built-in `characterValidation` rules;
-3. `characterLimit`;
-4. `onValidateInput`, when assigned;
-5. `onValidateEdit`, when assigned.
+1. Line canonicalization for the current `lineMode`.
+2. Per-scalar insertion filtering: Milestro checks remaining capacity against
+   `characterLimit` (if `> 0`) before each scalar, runs built-in
+   `characterValidation` (and PIN digit rules), then invokes `onValidateInput`
+   when assigned. Invalid or disallowed scalars (and `\n` in `SingleLine`) are
+   dropped; only accepted scalars count toward `characterLimit`.
+3. If no scalars are accepted, insertion stops without invoking
+   `onValidateEdit`.
+4. Otherwise, `onValidateEdit` (when assigned) validates the complete proposed
+   edit.
 
 ### `onValidateInput`
 
@@ -170,15 +175,14 @@ preedit remains unrestricted until commit.
 Numeric validation uses ASCII digits, an optional leading minus, and `.` for
 decimals. PIN accepts digits only. Name validation accepts Unicode letters and
 combining marks and capitalizes word starts. Email validation filters characters
-and duplicate `@`/adjacent dots, but the application must still validate the
-complete address on submission.
+and duplicate `@`/adjacent dots; validate the complete address on submission.
 
-Filtering only constrains editing form; it does not prove that the final value
-is parseable. Empty text and incomplete values such as `-`, `.`, and `-.` must
-be handled by the consumer with `TryParse` or equivalent validation. Formatting
-and parsing must use a consistent culture. In particular, the decimal filter
-always accepts the ASCII period, so invariant-culture formatting and parsing are
-usually the simplest match.
+Built-in filtering only constrains editing form. Empty text, a leading `-` in
+Integer/Decimal input, and intermediate Decimal states such as `.` and `-.` pass
+editing-time filtering, so confirm the final value on submit with `TryParse` or
+equivalent validation. Formatting and parsing must use a consistent culture; because the decimal
+filter always accepts the ASCII period, invariant-culture formatting and
+parsing are usually the simplest match.
 
 Password and PIN presets enable masking and disable copying. Presets other than
 Standard, Autocorrected, and Custom select single-line input. Overriding
@@ -191,12 +195,10 @@ On platforms where `TouchScreenKeyboard.isSupported` is true, focusing the
 component opens a keyboard session with the current keyboard type,
 autocorrection, multiline, masking, and read-only settings.
 
-`characterLimit` counts Unicode scalar values. It does not count UTF-16 code
-units or user-perceived grapheme clusters: a supplementary-plane emoji is one
-scalar, while a multi-scalar ZWJ emoji consumes multiple units. Milestro does
-not forward this limit to `TouchScreenKeyboard`, whose platform counting is not
-required to use the same scalar semantics. Managed canonicalization and
-validation remain the single strict limit when native snapshots are applied.
+`characterLimit` counts Unicode scalar values: a supplementary-plane emoji is one
+scalar, while a multi-scalar ZWJ emoji consumes multiple units. The managed
+layer enforces the limit; `TouchScreenKeyboard` counts by its own platform
+rules, so the managed result is authoritative when native snapshots are applied.
 
 `shouldHideMobileInput` defaults to `true`, matching TextMesh Pro's default:
 
@@ -225,8 +227,8 @@ For `TextInputLineMode.MultiLine`:
 
 ## Gamepad support
 
-Dedicated gamepad editing is not implemented or device-tested. Support for
-other uGUI controls does not establish support for editing a `TextInput`.
+`TextInput` responds to EventSystem selection and deselection; dedicated gamepad
+navigation and editing are not available yet.
 
 ## `TextInput` versus low-level `EditableText`
 

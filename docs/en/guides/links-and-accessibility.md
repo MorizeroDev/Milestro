@@ -13,12 +13,8 @@ Use the `<a>` element in rich text:
 Read the <a href="https://example.com/docs" id="docs">documentation</a>.
 ```
 
-Requirements:
-
-- `href` is required and non-empty.
-- `id` is optional, but is rejected when present and empty.
-- Anchors cannot be nested.
-- Only `href` and optional `id` are accepted.
+`<a>` requires `href`; `id`, `class`, and `style` are optional; links cannot be
+nested.
 
 The target is application data. Milestro returns it unchanged and never opens
 or interprets the URL.
@@ -26,14 +22,14 @@ or interprets the URL.
 Subscribe to the event:
 
 ```csharp
-using Milestro.Components.Internal;
+using Milestro.Components;
 using Milestro.Events;
 using Milestro.RichTextParser;
 using UnityEngine;
 
 var producer = textBlock.GetComponent<TextBlockRenderTextureProducer>();
 producer.richTextParserId = XmlRichTextParser.Id;
-producer.content = "Open the <a href=\"help\">help</a>.";
+textBlock.Text = "Open the <a href=\"help\">help</a>.";
 
 textBlock.onLinkClicked.AddListener((LinkClickedEventArgs args) =>
 {

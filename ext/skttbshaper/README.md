@@ -11,6 +11,8 @@ The module builds the static target `milestro_skttbshaper`, also available as
 Unity dependency. It reuses the HarfBuzz library already built for the `skia`
 target and does not compile a second HarfBuzz or SkShaper.
 
-See [the vertical writing guide](../../docs/en/guides/text.md#vertical-writing) for the
+The module is integrated into SkParagraph's vertical layout in
+`ext/skmodules/modules/skparagraph/src/VerticalLayout.cpp`. See
+[the vertical writing guide](../../docs/en/guides/vertical-writing.md) for the
 Unity feature scope and [the layout reference](../../docs/en/reference/layout-engine.md)
-for the shaping behavior and future paragraph integration boundary.
+for vertical layout behavior.

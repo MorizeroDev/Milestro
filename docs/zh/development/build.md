@@ -40,9 +40,9 @@ Linux 发布产物直接在 Ubuntu 24.04 上使用 LLVM 23 构建，并启用桌
 （`MILESTRO_ENABLE_DESKTOP_OPENGL_RENDER`）与 Vulkan（`MILESTRO_ENABLE_DESKTOP_VULKAN_RENDER`）
 渲染后端。系统字体通过 Fontconfig（`libfontconfig1-dev`）发现；Fontconfig 不可用时回退为扫描
 `/usr/share/fonts`、`/usr/local/share/fonts`、`~/.local/share/fonts` 与 `~/.fonts`。
-构建环境提供 glibc 2.39，不保证兼容 glibc 2.35。
-CI 会检查最终动态库的 ELF 版本依赖，高于 glibc 2.35 兼容目标时输出 error 注解，
-但不让构建失败，也不阻止产物上传。这项检查只覆盖 glibc，不代表插件的所有运行时依赖都已验证。
+构建环境提供 glibc 2.39，产物以 glibc 2.35 为兼容目标。
+CI 检查最终动态库的 ELF 版本依赖，高于目标时输出 error 注解，供发布前核对；
+构建与产物上传照常完成。这项检查只覆盖 glibc。
 
 | 目标/选项 | 作用 |
 | --- | --- |
@@ -67,7 +67,7 @@ roll-forward）。首次克隆或更新 Markdig submodule 后运行：
 
 脚本以 `netstandard2.1` 构建 Markdig，将 `Markdig.dll` 复制到
 `apps/unity-plugins/Milestro.RichText.Markdown/Plugins/`。DLL 被 Git 忽略，Unity `.meta` 文件受版本控制。
-源码中的 Markdown 模块在运行此步骤之前无法在 Unity 中编译。
+运行此步骤后，Markdown 模块即可在 Unity 中编译。
 
 ## 测试
 
@@ -99,7 +99,7 @@ ctest --test-dir build_contracts --output-on-failure
 - `apps/unity-plugins/Milestro/Plugins/iOS/FrameworkBinding.cpp`
 
 不要手改或手动格式化生成输出。`./gradlew format` 用于 Unity C# 源码格式化。
-跨托管/原生边界的变更必须同时升级两侧，二者来自同一修订，不支持混用版本。
+跨托管/原生边界的变更必须同时升级两侧，二者来自同一修订，发布时成套更新。
 
 <a id="package-the-unity-plugin"></a>
 ## 组装 Unity 插件
@@ -115,8 +115,8 @@ ctest --test-dir build_contracts --output-on-failure
 ```
 
 任务会重建专用输出目录，按 allowlist 复制 Unity 资源根，生成 ICU bytes，并校验文件集合和 meta GUID。
-它不会编译原生插件；先将对应二进制放到 `apps/unity-plugins/Milestro/Plugins/` 的匹配平台路径。
-它也不会构建 Markdig；本地打包前先运行 `./tools/build-markdig.sh`，使包内包含 DLL。
+打包前先准备两项输入：把对应平台的原生二进制放到 `apps/unity-plugins/Milestro/Plugins/`，
+并运行 `./tools/build-markdig.sh` 生成 Markdig DLL，使包内包含它。
 分发 Markdig 时，将 `ext/markdig/license.txt` 放入包输出的 `Milestro.RichText.Markdown/license.txt`。
 正式工作流收集各平台产物与 `markdig-netstandard2.1` 产物，将 `Markdig.dll` 和许可证放入
 `Milestro.RichText.Markdown/`，生成 iOS 桥接并打包 `milestro-unity-plugins.tar.gz`，tag 构建发布到 Release。
@@ -127,4 +127,4 @@ Android 默认启用 GLES 和 Vulkan，Vulkan 要求 API 24+ 和 NDK Vulkan 库�
 API 23 GLES-only 构建需显式 `-DMILESTRO_ENABLE_ANDROID_VULKAN_RENDER=OFF`。
 桌面 OpenGL 和 Vulkan 分别由 MILESTRO_ENABLE_DESKTOP_OPENGL_RENDER、
 MILESTRO_ENABLE_DESKTOP_VULKAN_RENDER 控制，默认关闭。
-编译存在不等于已完成设备认证，运行边界见[渲染参考](../reference/rendering.md)。
+实验后端启用前，请先在目标设备确认画面与性能；运行边界见[渲染参考](../reference/rendering.md)。

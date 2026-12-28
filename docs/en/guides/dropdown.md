@@ -4,9 +4,7 @@
 
 `MilestroDropdown` is a single-select uGUI control for settings and other
 index-backed choices. It uses `TextLabel` for the caption, placeholder,
-arrow, and rows. It does not reference TextMesh Pro, create a hidden
-`UnityEngine.UI.Text`, start text editing, enable IME, or open a software
-keyboard.
+arrow, and rows.
 
 ## Create and initialize
 
@@ -70,14 +68,12 @@ value sends no event. Escape, an outside click, and `Hide()` discard the
 candidate. Programmatic `value` changes while open also move the candidate so a
 later confirmation cannot restore stale state.
 
-`SetOptionText` is the translation refresh boundary. A translation system may
-retain a dropdown plus row index and call this method when its language changes.
-The control does not store language keys or implement a translation service.
+On a language change, call `SetOptionText` with the stored row index to refresh
+the caption and row text.
 
 ## Input and focus
 
-The control handles only uGUI events from the active input module; it does not
-poll a keyboard in parallel.
+The control responds to uGUI events from the active input module.
 
 - Left click, touch click, or the module's Submit action opens the closed
   control. The same Submit action confirms while open.
@@ -111,25 +107,20 @@ Screen Space Camera, nested canvases, and scaled canvases are supported. World
 Space Canvas is not supported.
 
 The default template reserves eight rows and uses fixed-size, single-line
-TextLabel. Long strings are clipped at the caption or row bounds; they are not
-parsed as rich text, wrapped, or allowed to expand the settings row. Configure
+`TextLabel`; long strings are clipped at the caption or row bounds. Configure
 caption and row styles independently through their
 `TextLabelRenderTextureProducer` components. Duplicate the generated hierarchy
 when creating a prefab so its internal row prototype and `ScrollRect` references
 are preserved.
 
-The list builds rows on open and updates text only on explicit changes. It does
-not rebuild rows every frame. It is a normal, non-virtualized list; 100 rows are
-supported, but applications with large lists should measure performance on
-their target platforms.
+The list builds one row per option on open and updates text only on explicit
+changes. It is a non-virtualized list suited to typical short-to-medium option
+lists; measure performance on your target platform for large lists.
 
 ## Platform status and controller support
 
-Physical mobile safe areas, touch behavior, and platform performance are not
-currently device-verified.
+Safe area, touch, and performance on physical mobile devices need testing on the
+target device.
 
-Controllers are **not yet adapted or device-verified**. Shared uGUI actions may
-provide basic operation, but this is not completed controller support. A future
-controller implementation needs closed-control navigation, Confirm to open,
-candidate movement, Confirm to commit, Cancel to dismiss, focus restoration,
-hold/repeat behavior, single activation per press, and input-method switching.
+Controllers currently work through shared uGUI actions; dedicated controller
+support, including device verification, is still to be built.

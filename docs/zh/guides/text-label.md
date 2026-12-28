@@ -30,7 +30,7 @@ label.TextColor = Color.white;
 更多设置通过 producer：
 
 ```csharp
-using Milestro.Components.Internal;
+using Milestro.Components;
 using Milestro.Model;
 using UnityEngine;
 

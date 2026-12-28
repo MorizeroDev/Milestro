@@ -48,7 +48,7 @@ if (textBlock.TryGetElementGeometryById("chapter", out var element) &&
 `CanvasRect` 使用 TextBlock 的 RectTransform 本地坐标，Y 向上，包含当前滚动偏移，未经视口裁剪。
 空元素返回文本位置处的零尺寸矩形；重复 ID 返回文档顺序中的第一个元素。
 ID 区分大小写且不能为空；不存在、尚无可用布局几何时，查询返回 `false`。
-这些 ID 用于几何查询，不会自动触发跳转，也不提供 CSS selector 或样式表功能。
+这些 ID 用于几何查询与滚动定位（样式表通过 `MilestroStyleSheet` 与 `<style>` 按标签和 `class` 匹配）。
 
 ## 连接滚动条
 
@@ -79,8 +79,8 @@ TextBlock、TextInput、MilestroScrollRect 均有序列化的 `scrollElastic`：
 | ReturnDurationSeconds | 0.24 | 回弹时间 |
 | ReleaseDelaySeconds | 0.08 | 空闲后释放延迟 |
 
-Elastic 只影响呈现，逻辑滚动、滚动条、选区、光标和命中测试仍被限制。
-需要提供者至少支持 DeltaOnly；活动父级滚动处理器会禁用子级 Elastic，不包含嵌套边缘接管。
-DeltaOnly 无可靠手势结束信息，释放和正交手势有 [已知限制](../reference/limitations.md#hybridinput-scroll-deltaonly)。
+Elastic 只影响视觉显示，逻辑滚动、滚动条、选区、光标和点击命中仍受内容边界限制。
+外层存在活动的父级滚动处理器时，子级 Elastic 会自动关闭（不做嵌套边缘接管）。
+当输入源只提供滚动增量（`DeltaOnly`）而无手势结束信号时，回弹释放时机以及快速切换滚动方向时的惯性干扰见[已知限制](../reference/limitations.md#hybridinput-scroll-deltaonly)。
 
 全局轴锁、滚轮动画、步长、键盘重复与互锁配置见 [运行时配置](../reference/configuration.md)。

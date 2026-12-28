@@ -1,0 +1,58 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <ParaPartyUtilDir Condition="'$(ParaPartyUtilDir)' == ''">$(PARAPARTY_UTIL_DIR)</ParaPartyUtilDir>
+    <NoWarn>CS8600;CS8601;CS8602;CS8603;CS8604;CS8618;CS8625;CS0169;CS0414;CS0649;CS0108;CS0618</NoWarn>
+  </PropertyGroup>
+
+  <Target Name="CheckParaPartyUtil" BeforeTargets="BeforeCompile">
+    <Error Condition="'$(ParaPartyUtilDir)' == '' Or !Exists('$(ParaPartyUtilDir)/Colors/Colors')"
+           Text="ParaPartyUtilDir is required. Pass -p:ParaPartyUtilDir=&lt;path-to-ParaPartyUtil&gt; or set PARAPARTY_UTIL_DIR." />
+  </Target>
+
+  <ItemGroup Condition="'$(ParaPartyUtilDir)' != '' And Exists('$(ParaPartyUtilDir)/Colors/Colors')">
+    <Compile Include="$(ParaPartyUtilDir)/Colors/Colors/**/*.cs" LinkBase="External/ParaPartyUtil/Colors" />
+    <Compile Include="$(ParaPartyUtilDir)/UnityNative/UnityNative/**/*.cs" LinkBase="External/ParaPartyUtil/UnityNative" />
+    <Compile Include="$(ParaPartyUtilDir)/UnityPolyfill/UnityPolyfill/**/*.cs" LinkBase="External/ParaPartyUtil/UnityPolyfill" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="../unity-plugins/Milestro/Binding/**/*.cs" LinkBase="Milestro/Binding" />
+    <Compile Include="../unity-plugins/Milestro/Configuration/**/*.cs" LinkBase="Milestro/Configuration" />
+    <Compile Include="../unity-plugins/Milestro/Extensions/**/*.cs" LinkBase="Milestro/Extensions" />
+    <Compile Include="../unity-plugins/Milestro/Model/**/*.cs" LinkBase="Milestro/Model" />
+    <Compile Include="../unity-plugins/Milestro/RichTextParser/**/*.cs" LinkBase="Milestro/RichTextParser" />
+    <Compile Include="../unity-plugins/Milestro/ResourceManagement/**/*.cs" LinkBase="Milestro/ResourceManagement" />
+    <Compile Include="../unity-plugins/Milestro/Shaper/**/*.cs" LinkBase="Milestro/Shaper" />
+    <Compile Include="../unity-plugins/Milestro/Skia/AtlasGlyphDescriptor.cs" LinkBase="Milestro/Skia" />
+    <Compile Include="../unity-plugins/Milestro/Skia/Canvas.cs" LinkBase="Milestro/Skia" />
+    <Compile Include="../unity-plugins/Milestro/Skia/ReusableTextDrawSnapshot.cs" LinkBase="Milestro/Skia" />
+    <Compile Include="../unity-plugins/Milestro/Skia/TextDrawSnapshot.cs" LinkBase="Milestro/Skia" />
+    <Compile Include="../unity-plugins/Milestro/Skia/Font.cs" LinkBase="Milestro/Skia" />
+    <Compile Include="../unity-plugins/Milestro/Skia/FontFaceInfo.cs" LinkBase="Milestro/Skia" />
+    <Compile Include="../unity-plugins/Milestro/Skia/FontFamilyName.cs" LinkBase="Milestro/Skia" />
+    <Compile Include="../unity-plugins/Milestro/Skia/FontMetrics.cs" LinkBase="Milestro/Skia" />
+    <Compile Include="../unity-plugins/Milestro/Skia/FontRegistry.cs" LinkBase="Milestro/Skia" />
+    <Compile Include="../unity-plugins/Milestro/Skia/FontTextMeasurement.cs" LinkBase="Milestro/Skia" />
+    <Compile Include="../unity-plugins/Milestro/Skia/Glyph*.cs" LinkBase="Milestro/Skia" />
+    <Compile Include="../unity-plugins/Milestro/Skia/FontFamily/**/*.cs" LinkBase="Milestro/Skia/FontFamily" />
+    <Compile Include="../unity-plugins/Milestro/Skia/MilestroImage.cs" LinkBase="Milestro/Skia" />
+    <Compile Include="../unity-plugins/Milestro/Skia/Path.cs" LinkBase="Milestro/Skia" />
+    <Compile Include="../unity-plugins/Milestro/Skia/Svg.cs" LinkBase="Milestro/Skia" />
+    <Compile Include="../unity-plugins/Milestro/Skia/TextLayout/**/*.cs" LinkBase="Milestro/Skia/TextLayout" />
+    <Compile Include="../unity-plugins/Milestro/Skia/Typeface.cs" LinkBase="Milestro/Skia" />
+    <Compile Include="../unity-plugins/Milestro/Skia/UnitySkiaVulkanBackend.cs" LinkBase="Milestro/Skia" />
+    <Compile Include="../unity-plugins/Milestro/Skia/VertexData.cs" LinkBase="Milestro/Skia" />
+    <Compile Include="../unity-plugins/Milestro/Unicode/Icu.cs" LinkBase="Milestro/Unicode" />
+    <Compile Include="../unity-plugins/Milestro/Unicode/UnicodeUtil.cs" LinkBase="Milestro/Unicode" />
+    <Compile Include="../unity-plugins/Milestro/Util/FloatUtil.cs" LinkBase="Milestro/Util" />
+    <Compile Include="../unity-plugins/Milestro/Util/NativeUtf8Util.cs" LinkBase="Milestro/Util" />
+    <Compile Include="../unity-plugins/Milestro/Util/Utf16Util.cs" LinkBase="Milestro/Util" />
+    <Compile Include="../unity-plugins/Milestro/Components/Internal/TextBlockBlockStack.cs" LinkBase="Milestro/Components/Internal" />
+    <Compile Include="../unity-plugins/Milestro/Components/Internal/TextBlockVerticalBlockLayout.cs" LinkBase="Milestro/Components/Internal" />
+  </ItemGroup>
+</Project>

@@ -7,32 +7,41 @@ recipes and parameter explanations.
 
 ## Choose a component
 
-| Component | Namespace | Use it for |
-| --- | --- | --- |
-| `TextBlock` | `Milestro.Components` | UI paragraph rendering, rich text, links, Ruby, scrolling |
-| `TextBlockRenderTextureProducer` | `Milestro.Components.Internal` | Content and style configuration for `TextBlock` |
-| `TextLabel` | `Milestro.Components` | Single-line UI label |
-| `WorldSpaceTextBlock` | `Milestro.Components` | Paragraph or rich text in world space |
-| `WorldSpaceTextLabel` | `Milestro.Components` | Single-line label in world space |
-| `WorldSpaceTextBatch` | `Milestro.Components` | Batch compatible world-space text renderers |
-| `TextInput` | `Milestro.Components` | Editable UI text field |
-| `MilestroDropdown` | `Milestro.Components` | Single-select UI option with a scrollable popup |
-| `TextBlockLayoutElement` | `Milestro.Components` | Content-based sizing for `TextBlock` |
-| `TextScrollbar` | `Milestro.Components` | Connect `TextBlock`/`TextInput` to uGUI scrollbars |
-| `MilestroScrollRect` | `Milestro.Components` | `ScrollRect` with Milestro wheel/Elastic behavior |
-| `TextBlockAccessibility` | `Milestro.Components` | Keyboard/controller link navigation and screen-reader nodes |
-| `TextInputAccessibility` | `Milestro.Components` | Screen-reader value and editing announcements |
+All components in this table live in `Milestro.Components` and can be added via
+**Add Component → Milestro**. `TextBlock` and `TextLabel` automatically attach
+their producer configuration component on the same GameObject; see their
+sections below.
+
+| What you want to do | Component to add |
+| --- | --- |
+| Display dialogue, paragraphs, rich text, links, Ruby, or vertical text | `TextBlock` (automatically attaches `TextBlockRenderTextureProducer` for content, fonts, styles, and parser settings) |
+| Display a single-line plain-text UI label | `TextLabel` |
+| Let users type or edit text | `TextInput` |
+| Present a single-select dropdown with a scrollable popup | `MilestroDropdown` |
+| Display paragraphs, rich text, or vertical text in 3D world space | `WorldSpaceTextBlock` |
+| Make links on a `WorldSpaceTextBlock` clickable via 3D raycasts | `WorldSpaceTextBlockLinkRaycaster` |
+| Display a single-line plain-text label in 3D world space | `WorldSpaceTextLabel` |
+| Batch child world-space text renderers sharing a material and atlas page | `WorldSpaceTextBatch` |
+| Tell Unity's layout system how much space a `TextBlock` needs | `TextBlockLayoutElement` |
+| Reveal paragraph text character by character without re-laying out, with `<wait>`, `<speed>`, and `<event>` tags | `TextBlockTypewriter` |
+| Automatically spawn and pool interactive UI prefabs over `TextBlock` `<placeholder>` boxes | `TextBlockPrefabHost` |
+| Connect `TextBlock` or `TextInput` to Unity uGUI scrollbars | `TextScrollbar` |
+| Use a `ScrollRect` with Milestro wheel animation and Elastic overscroll | `MilestroScrollRect` |
+| Add keyboard/controller link navigation and screen-reader nodes to `TextBlock` | `TextBlockAccessibility` |
+| Add screen-reader value and editing announcements to `TextInput` | `TextInputAccessibility` |
 
 ## `TextBlock`
 
-`TextBlock` is a uGUI `Graphic`. It creates or discovers a
-`TextBlockRenderTextureProducer` on the same GameObject. The producer is the
-source of content and style; `TextBlock` presents its output.
+`TextBlock` is a uGUI `Graphic`. It automatically creates or discovers a
+**`TextBlockRenderTextureProducer`** (also in `Milestro.Components`) on the same
+GameObject. Content, fonts, styles, and the rich-text parser live on the
+producer; `TextBlock` presents its output.
 
 Public surface:
 
 | Member | Type | Purpose |
 | --- | --- | --- |
+| `Text` | `string` | Shortcut property forwarding to `producer.content` |
 | `onLinkClicked` | `LinkClickedEvent` | Click activation for an `<a>` range |
 | `onLinkHoverChanged` | `LinkHoverEvent` | Pointer enter/leave for a link |
 | `linkHoverColor`, `linkHoverUnderlineColor`, `linkHoverUnderlineThickness` | settings | Hover feedback |
@@ -41,15 +50,19 @@ Public surface:
 | `GetScrollPercent()`, `GetScrollPercentX/Y()` | methods | Current normalized position |
 | `ScrollToPercent(Vector2, bool)`, `ScrollToPercentX/Y(float, bool)` | methods | Programmatic scrolling |
 | `TryGetScrollState(out TextScrollState)` | method | Logical offset, viewport, and content size |
+| `TryGetPlaceholderGeometrySnapshot(out ...)` | method | Inline placeholder box geometry |
+| `TryGetElementGeometryById(string, out ...)` | method | Content and Canvas geometry for an element `id` |
 
-Configure the producer with:
+Configure styles and parsers on the automatically attached producer:
 
 ```csharp
+using Milestro.Components;
+
 var producer = textBlock.GetComponent<TextBlockRenderTextureProducer>();
 producer.content = "Text";
 ```
 
-See [Text, fonts, and rich text](../guides/text.md) and
+See [Text and basic styling](../guides/text.md) and
 [Layout engine parameters](layout-engine.md).
 
 ## `TextInput`
@@ -103,7 +116,9 @@ input, and popup layout.
 
 ### `TextLabel`
 
-Requires a `RectTransform`, `RawImage`, and `TextLabelRenderTextureProducer`.
+Works with `RectTransform`, `RawImage`, and an automatically used
+**`TextLabelRenderTextureProducer`** (also in `Milestro.Components`, holding
+single-line content, style, and `ILayoutElement` settings).
 
 | Member | Purpose |
 | --- | --- |
@@ -111,7 +126,7 @@ Requires a `RectTransform`, `RawImage`, and `TextLabelRenderTextureProducer`.
 | `SetContent(string, Color)` | Update both values together |
 | `Configure(string, float, TextLabelHorizontalAlign, Color)` | Set content, size, alignment, and color |
 
-For all parameters, access the `TextLabelRenderTextureProducer` directly. See
+For all parameters, access `TextLabelRenderTextureProducer` directly. See
 [TextLabel](../guides/text-label.md).
 
 ### `WorldSpaceTextLabel`
@@ -135,8 +150,16 @@ Public settings:
 - `texturePropertyName`
 - `disableRendererWhenNoOutput`
 
-The producer is created automatically and uses the same
-`TextBlockRenderTextureProducer` API. See [World-space text](../guides/world-space.md).
+Automatically creates and uses `TextBlockRenderTextureProducer`
+(`Milestro.Components`). See [World-space text](../guides/world-space.md).
+
+### `WorldSpaceTextBlockLinkRaycaster`
+
+Add this component manually to a `WorldSpaceTextBlock` when you want its `<a>`
+links to be clickable in 3D space (`WorldSpaceTextBlock` does not add it
+automatically). It raycasts against the text quad or an attached `Collider` and
+exposes `onLinkClicked`, `onLinkActivated`, `TryRaycastLink`, and
+`TryClickLink`.
 
 ### `WorldSpaceTextBatch`
 
@@ -144,11 +167,11 @@ The producer is created automatically and uses the same
 - `BatchedTextCount`
 - `Rebuild()`
 
-The batch combines compatible child renderers. Enable the render-surface atlas
-before creating text for the largest benefit. See
-[Rendering, batching, and backends](rendering.md#draw-call-batching).
+Combines child world-space renderers that share a material and atlas page.
+Enable the render-surface atlas before creating text for the largest benefit.
+See [Rendering, batching, and backends](rendering.md#draw-call-batching).
 
-## Layout and scrolling helpers
+## Layout, playback, and scrolling helpers
 
 ### `TextBlockLayoutElement`
 
@@ -156,6 +179,19 @@ before creating text for the largest benefit. See
 - `heightMode`: `Fixed`, `Auto`
 - `forwardPointerScrollToParent`
 - `layoutPriority`
+
+### `TextBlockTypewriter`
+
+Add alongside `TextBlock` or `WorldSpaceTextBlock` when you want character-by-character
+dialogue reveal without re-laying out the text, including `<wait>`, `<speed>`,
+and `<event>` narrative tags. For a runnable dialogue controller, see
+[Build a visual-novel dialogue box (typewriter)](../guides/typewriter-dialogue.md).
+
+### `TextBlockPrefabHost`
+
+Add to a `TextBlock` when you want Milestro to spawn, position, clip, and pool
+interactive UI prefabs over `<placeholder width="24" height="24" key="coin-icon"/>`
+boxes by `key`.
 
 ### `TextScrollbar`
 
@@ -194,19 +230,26 @@ Event properties are getter-only; subscribe with `AddListener` and remove with
 These are not scene components. Dispose them with `using` or `Dispose()` when
 you create them directly.
 
-| Type | Namespace | Purpose |
-| --- | --- | --- |
-| `TextStyle` | `Milestro.Skia.TextLayout` | Native text run style |
-| `ParagraphStyle` | `Milestro.Skia.TextLayout` | Native paragraph style |
-| `ParagraphBuilder` | `Milestro.Skia.TextLayout` | Build a native paragraph |
-| `Paragraph` | `Milestro.Skia.TextLayout` | Layout, measure, paint, hit-test, and outline a paragraph |
-| `EditableText` | `Milestro.Skia.TextLayout` | Native-backed editable text model |
-| `RubyStyle` | `Milestro.Skia.TextLayout` | Ruby position, alignment, size, gap, overhang, overflow |
-| `StrutStyle` | `Milestro.Skia.TextLayout` | Native strut metrics |
-| `FontRegistry` | `Milestro.Skia` | Register and inspect fonts |
-| `FontCollection` | `Milestro.Skia.TextLayout` | Font fallback/cache controls |
-| `Canvas` | `Milestro.Skia` | Native Skia drawing target |
-| `UnityAutoRenderTextureSurface` | `Milestro.Skia` | Render-target backend selection |
+### `Milestro.Skia.TextLayout`
+
+| Type | Purpose |
+| --- | --- |
+| `TextStyle` | Native text run style |
+| `ParagraphStyle` | Native paragraph style |
+| `ParagraphBuilder` | Build a native paragraph |
+| `Paragraph` | Layout, measure, paint, hit-test, and outline a paragraph |
+| `EditableText` | Native-backed editable text model |
+| `RubyStyle` | Ruby position, alignment, size, gap, overhang, overflow |
+| `StrutStyle` | Native strut metrics |
+| `FontCollection` | Font fallback/cache controls |
+
+### `Milestro.Skia`
+
+| Type | Purpose |
+| --- | --- |
+| `FontRegistry` | Register and inspect fonts |
+| `Canvas` | Native Skia drawing target |
+| `UnityAutoRenderTextureSurface` | Render-target backend selection |
 
 ### `Paragraph` query surface
 

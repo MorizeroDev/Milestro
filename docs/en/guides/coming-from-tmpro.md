@@ -2,230 +2,375 @@
 
 [English](coming-from-tmpro.md) | [简体中文](../../zh/guides/coming-from-tmpro.md)
 
-Milestro is not a drop-in `TMP_Text` replacement. TextMesh Pro puts layout,
-styling, font assets, and presentation behind one component. Milestro separates
-those responsibilities:
+## Overview
 
-```text
-TextBlock                    presents a render texture in uGUI
-TextBlockRenderTextureProducer
-  content                  the string
-  textStyle                font families, size, weight, color, spacing
-  paragraphStyle           alignment, direction, single-line, ellipsis spacing
-  wrapMode / textOverflow  line breaking and overflow policy
-  margin                   insets and CSS-like units
-TextBlockLayoutElement       reports intrinsic size to Unity layout
-```
+- **Coexists with TMP in the same scene:** Milestro and TextMesh Pro run side
+  by side in the same project and scene; start by migrating a single dialogue
+  box or vertical panel to `TextBlock` to evaluate appearance and budgets. The
+  optional `Milestro.RichText.TMPro` compatibility parser references only
+  `Milestro` and `party.para.util.colors` and has no dependency on
+  `Unity.TextMeshPro`.
+- **Not a drop-in `TMP_Text` replacement:** Milestro splits display, styling,
+  and layout sizing across components — `TextBlock` presents output and exposes
+  `Text`, the automatically attached `TextBlockRenderTextureProducer` stores
+  fonts, styles, and rich-text settings, and an optional
+  `TextBlockLayoutElement` reports preferred size to Unity layout.
+- **Handling existing TMP strings:** Common legacy TMP strings run through the
+  **TMPro** compatibility parser without rewriting, but **a component selects
+  only one parser at a time** — you cannot mix TMP tags and `<ruby>` in the
+  same string. See [Rich-text compatibility vs. rewriting](#rich-text-comparison)
+  below.
+- **What needs rewriting:** Scripts referencing `TMP_Text`, `TMP_FontAsset`,
+  TMP material presets, or per-character vertex mesh manipulation must move to
+  `TextBlock`, `TextBlockRenderTextureProducer`, and `FontRegistry` family
+  lists.
 
-`TextBlock` creates the producer automatically. Configure the producer; do not
-look for one monolithic `fontSize` property on `TextBlock`.
+<a id="what-milestro-adds"></a>
+## What Milestro adds to your text stack
 
-## Concept mapping
-
-| TextMesh Pro | Milestro |
+| What Milestro adds | Best suited for |
 | --- | --- |
-| `TMP_Text.text` | `TextBlockRenderTextureProducer.content` or `TextLabelRenderTextureProducer.text` |
-| `fontSize` | `producer.textStyle.size` for paragraph text; `TextLabelRenderTextureProducer.fontSize` for TextLabel |
-| `font` / `TMP_FontAsset` | `textStyle.fontFamilies`, a family list resolved through `FontRegistry` and system fallback |
-| `color` | `textStyle.textColor` for paragraph text; TextLabel has `color` |
-| `alignment` | `paragraphStyle.textAlign`; paragraph direction is `paragraphStyle.textDirection` |
-| `enableWordWrapping` | `wrapMode` plus `paragraphStyle.singleLine` |
-| Overflow mode | `textOverflow` (`Clip`, `Ellipsis`, `Overflow`) |
-| Margins | `producer.margin`, using px, container %, `vw`, `vh`, or `em` |
-| Auto Size | `enableAutoFontSize`, `fontSizeMin`, `fontSizeMax` |
-| Content Size Fitter support | `TextBlockLayoutElement` for paragraph text; TextLabel implements `ILayoutElement` directly |
-| `<link>` rich text | `<a href="..." id="...">` and `TextBlock.onLinkClicked` |
-| `<sprite>` / sprite asset | XML can borrow Unity Sprites through a provider; common TMP sprite syntax uses provider-defined lookup |
-| `TMP_InputField` | `Milestro.Components.TextInput`, backed by the process-wide HybridInput dispatcher |
-| `characterLimit` | `TextInput.characterLimit` |
-| Content type and keyboard | `TextInput.contentType` and `keyboardType` |
-| Rich-text tags | Select `richTextParserId`: Milestro Markup, Markdown, or the optional TMPro syntax module; plain text by default |
+| Native Ruby / Furigana | Japanese readings, Chinese Pinyin, dual-side annotations, educational text |
+| Native CJK vertical writing | Visual novels, e-readers, manga-style and book-like UI |
+| Tate-chu-yoko and vertical punctuation layout | Dates, short numbers, and Latin snippets inside vertical CJK columns |
+| Per-span OpenType feature control | When the active font provides a feature, toggle it on a single rich-text span (for example, tabular digits on a scoreboard or diagonal fractions on one phrase) |
 
-The biggest practical difference is fonts: Milestro does not bind a text
-component to a generated font atlas asset. It resolves font families through its
-native font registry and fallback chain, then rasterizes the paragraph into a
-render texture.
+<a id="key-terms"></a>
+## Key terms: FreeType, OpenType, and TMP font assets
 
-## Milestro Markup and TMP compatibility
+These five terms cover distinct layers — font loading, typographic rules, and
+asset formats:
 
-Milestro provides its own **Milestro Markup** for font styling, paragraph
-layout, Ruby annotations, inline placeholders, and element position queries.
-The comparison below shows how these capabilities relate to TMP rich text.
+- **FreeType:** The underlying library that reads and rasterizes font files.
+- **OpenType:** A font format specification whose files can carry feature tags
+  (such as `chws`, `frac`, and `tnum`) declaring glyph substitutions and
+  spacing adjustments.
+- **`TMP_FontAsset`:** The Unity asset used by TMP, storing glyph information,
+  atlas references, and material references for TMP rendering.
+- **Font subset file:** A font file trimmed from an original font to retain
+  only selected characters and glyphs; it can still be an OpenType font.
+- **Milestro:** Reads raw font files directly and combines font-provided
+  OpenType features with Milestro's own layout rules when rendering.
 
-Milestro also provides a **TMPro rich-text compatibility layer** for existing
-content. Use it to retain supported TMP tags during migration; author new
-content in Milestro Markup if desired. Each text component selects one syntax
-through `richTextParserId`.
+<a id="font-comparison"></a>
+## Same task compared: Static TMP vs. Dynamic TMP vs. Milestro
 
-Install the `Milestro.RichText.TMPro` module (included in the prebuilt package)
-and select **TMPro** in the producer's **Rich Text Parser** field:
+If Dynamic TMP and fallback chains already solve missing glyphs in your
+project, the value of migrating lies less in skipping font baking and more in
+layouts that require extra manual work in TMP, such as Ruby annotations or
+vertical text. For example, to add Pinyin above a place name in Chinese
+dialogue, switch that dialogue box to `TextBlock` (with font registration and
+the **Milestro Rich Text** parser) and write
+`<ruby>上<rt>shàng</rt></ruby><ruby>海<rt>hǎi</rt></ruby>` directly inline;
+the trade-off is that the box renders through a shared `RenderTexture`.
+
+Suppose your project **already has a Latin font and now needs Chinese UI plus
+arbitrary player nicknames (including rare characters or emoji)**. Dynamic
+glyph caching decides when glyphs enter an atlas, font fallback decides where
+missing glyphs come from, and layout rules decide how glyphs are arranged:
+
+| Area | Static TMP (`TMP_FontAsset`) | Dynamic TMP (`TMP_FontAsset`) | Milestro (`FontRegistry` + `fontFamilies`) |
+| --- | --- | --- | --- |
+| **Assets to prepare** | Curate character sets and prebake `TMP_FontAsset` atlases per language/weight | Create base and fallback dynamic `TMP_FontAsset` assets and wire fallback chains while keeping source fonts (custom TMP material presets are optional) | Copy raw `.ttf`/`.otf`/`.ttc`/`.woff2` files with a `.bytes` suffix (imported as `TextAsset`), register via `FontRegistry.RegisterFont`, and list internal family names (**do not drag a Unity `Font` onto the component**) |
+| **Missing glyphs & player nicknames** | Static atlases cannot populate glyphs on demand; misses can still fall back along the TMP fallback chain, and rebaking or adding a fallback asset is only needed when the entire chain lacks the glyph | Rasterizes glyphs on demand into dynamic atlas pages along the TMP fallback chain; consistent cross-platform output still requires shipping covering fonts | Walks `fontFamilies` in order, then falls back to OS system fonts; system fallback is fine for quick trials, while **consistent cross-platform appearance still requires shipping and registering covering fonts** |
+| **Layout & rich-text scope** | TMP layout model and TMP tags | TMP layout model and TMP tags; well-suited for standard horizontal UI already working in TMP | Built-in single/dual-side `<ruby>`, native CJK vertical writing + tate-chu-yoko, variable font axes, and per-span OpenType rules (`chws`, `frac`, `tnum`, etc.) |
+| **Runtime texture / atlas cost** | Fixed VRAM for prebaked SDF atlases | Dynamic atlases grow as new glyphs appear at runtime and can spill to multiple pages | **Atlases populated on demand:** renders paragraphs into shared `RenderTexture` atlases by default (a 2048 page uses ~16 MiB), and frequent text edits re-shape and re-upload pixels (see [Rendering](../reference/rendering.md) and the [Windows desktop baseline](../reference/rendering.md#desktop-baseline)) |
+
+![Side-by-side comparison of TextMesh Pro Dynamic and Milestro TextBlock in Unity Game view](../../assets/compare-tmp-vs-milestro.png)
+
+> **Comparison setup and what to look for:** Both columns use `LXGW WenKai`
+> 1.530, `520 px` column width, font size `34`, color `#f1f5f9`, auto-sizing
+> off, and no extra outline; the TMP column uses a Dynamic SDF multi-atlas
+> (`1024×1024` per page).
+> - **Rows 1–2:** Both columns receive identical plain text with rich-text
+>   parsing off. Row 1 highlights subtle spacing differences on adjacent
+>   full-width punctuation (`？」`, `：《`, `，「`), while Row 2 wraps
+>   identically at `520 px`, showing layout fidelity on ordinary mixed CJK/Latin
+>   text.
+> - **Row 3:** The left column shows the plain-text baseline without markup;
+>   the right column adds inline **Milestro Rich Text** (`<ruby>` readings and
+>   per-span `'frac' 1` fractions) to illustrate authoring convenience. Full
+>   parameters and capture script:
+>   [`apps/docs-preview-unity/README.md`](../../../apps/docs-preview-unity/README.md).
+
+## Migration steps
+
+### 1. End-to-end walkthrough: migrating one TMP dialogue box
+
+Start from a typical TMP dialogue controller:
 
 ```csharp
-producer.richTextParserId = Milestro.RichText.TMPro.TMProRichTextParser.Id;
-producer.content = "<size=150%><b>Hello</b></size> <link=help>Help</link>";
+using TMPro;
+using UnityEngine;
+
+public sealed class DialogueView : MonoBehaviour
+{
+    [SerializeField] private TMP_Text dialogueText;
+
+    public void ShowDialogue(string content)
+    {
+        dialogueText.text = content;
+    }
+}
 ```
 
-The module has no TextMesh Pro dependency. It accepts common TMP style, font,
-color, metric, case-conversion, no-wrap, alignment, link, and `<noparse>` tags.
-Unsupported or unmatched tags warn and remain literal. The compatibility layer
-uses Milestro layout and rendering: paragraph layout tags create blocks, and
-line height uses Milestro's font-size-based metrics. Check wrapping, spacing,
-and font appearance after migration. For accepted tags and limitations, see
-[supported syntax and error handling](text.md#tmpro) and the
-[module README](../../../apps/unity-plugins/Milestro.RichText.TMPro/README.md).
+Duplicate the dialogue GameObject in your scene, disable the original, and
+leave `DialogueView.cs` untouched so you can roll back cleanly at any time:
 
-## Migration examples
-
-### Paragraph label
-
-TextMesh Pro style:
-
-```csharp
-label.text = "Hello";
-label.fontSize = 42;
-label.color = Color.black;
-label.alignment = TextAlignmentOptions.Center;
-label.enableWordWrapping = true;
-```
-
-Milestro:
-
-```csharp
-using Milestro.Components.Internal;
-using Milestro.Model;
-
-var producer = textBlock.GetComponent<TextBlockRenderTextureProducer>();
-producer.content = "Hello";
-producer.textStyle.size = 42f;
-producer.textStyle.textColor = Color.black;
-producer.paragraphStyle.textAlign = TextAlign.Center;
-producer.wrapMode = TextBlockWrapMode.Wrap;
-```
-
-### Simple one-line label
-
-For a short label that never wraps and does not need rich text, links, or
-scrolling, use `TextLabel` instead of a full `TextBlock`:
+1. **Keep the `RectTransform` and swap components:** On the duplicate, remove
+   `TextMeshProUGUI` and the old `DialogueView` component, then choose **Add
+   Component → Milestro → Text Block** (which attaches
+   `TextBlockRenderTextureProducer` automatically).
+2. **Register your original font and restore style:** Copy your `.ttf`/`.otf`
+   file with a `.bytes` suffix (imported as `TextAsset`), register it once at
+   startup via `FontRegistry.RegisterFont`, and put its internal family name in
+   `producer.textStyle.fontFamilies` (see [Fonts and fallback](fonts.md)).
+3. **Create a separate `MilestroDialogueView.cs` on the duplicate to run legacy
+   TMP strings unchanged with the `TMPro` compatibility parser**, re-bind
+   `dialogueText` on the duplicate, and point your caller to it (if the caller's
+   serialized field was typed as `DialogueView`, update that field type to
+   `MilestroDialogueView` before rebinding):
 
 ```csharp
 using Milestro.Components;
+using Milestro.Model;
+using Milestro.RichText.TMPro;
+using UnityEngine;
 
-public TextLabel label;
+public sealed class MilestroDialogueView : MonoBehaviour
+{
+    [SerializeField] private TextBlock dialogueText;
 
-label.Text = "Score: 1200";
-label.TextColor = Color.white;
+    private TextBlockRenderTextureProducer producer;
+
+    private void Awake()
+    {
+        producer = dialogueText.GetComponent<TextBlockRenderTextureProducer>();
+        producer.textStyle.size = 42f;
+        producer.textStyle.textColor = Color.white;
+        producer.paragraphStyle.textAlign = TextAlign.Start;
+        producer.wrapMode = TextBlockWrapMode.Wrap;
+        producer.richTextParserId = TMProRichTextParser.Id;
+    }
+
+    public void ShowDialogue(string content)
+    {
+        // Existing TMP strings run as-is, for example:
+        // "The <color=#ef4444>quick</color> brown fox jumps over the lazy dog."
+        dialogueText.Text = content;
+    }
+}
 ```
 
-TextLabel has a simpler parameter set and a dedicated single-line render path.
-It is not a paragraph engine: it has no `paragraphStyle`, rich-text parser,
-links, Ruby, or multi-line layout. See [TextLabel](../guides/text-label.md).
+4. **Switch to `Milestro Rich Text` when you add `<ruby>`, tate-chu-yoko, or
+   per-span OpenType features:** Each component selects one parser at a time.
+   Inserting `<ruby>` while `TMPro` is active logs a warning and shows `<ruby>`
+   literally. Once you switch to `XmlRichTextParser.Id`, **the unit of migration
+   is every string sent into that component's parser** (not just the single line
+   with Ruby) — legacy `<color=…>` lines in the same dialogue box must also move
+   to valid XML markup, and dynamic plain text (such as a player nickname
+   containing `A&B`) should be XML-escaped without escaping the surrounding
+   tags:
 
-### Editable field
+| Stage | Active parser | String passed to `ShowDialogue(string)` |
+| --- | --- | --- |
+| Legacy TMP color tag | `TMPro` compatibility parser | `The <color=#ef4444>quick</color> brown fox jumps over the lazy dog.` |
+| Valid Milestro markup | `Milestro Rich Text` | `The <font color="#ef4444">quick</font> brown fox jumps over the lazy dog.` |
+| With inline Ruby | `Milestro Rich Text` | `The <font color="#ef4444">quick</font> brown <ruby>fox<rt>fɒks</rt></ruby> jumps over the lazy dog.` |
 
-TextMesh Pro style:
+Import `Milestro.RichTextParser` at the top of `MilestroDialogueView.cs`,
+replace the parser assignment in `Awake()` with `XmlRichTextParser.Id`, and
+keep `ShowDialogue(string)` intact for existing callers and `UnityEvent`
+bindings:
 
 ```csharp
-inputField.text = "Name";
-inputField.characterLimit = 32;
-inputField.onValueChanged.AddListener(OnChanged);
+using Milestro.Components;
+using Milestro.Model;
+using Milestro.RichTextParser;
+using UnityEngine;
+
+public sealed class MilestroDialogueView : MonoBehaviour
+{
+    [SerializeField] private TextBlock dialogueText;
+
+    private TextBlockRenderTextureProducer producer;
+
+    private void Awake()
+    {
+        producer = dialogueText.GetComponent<TextBlockRenderTextureProducer>();
+        producer.textStyle.size = 42f;
+        producer.textStyle.textColor = Color.white;
+        producer.paragraphStyle.textAlign = TextAlign.Start;
+        producer.wrapMode = TextBlockWrapMode.Wrap;
+        producer.richTextParserId = XmlRichTextParser.Id;
+    }
+
+    public void ShowDialogue(string content) => dialogueText.Text = content;
+
+    public void ShowRubyDialogue()
+    {
+        ShowDialogue(
+            "The <font color=\"#ef4444\">quick</font> brown " +
+            "<ruby>fox<rt>fɒks</rt></ruby> jumps over the lazy dog.");
+    }
+
+    public void ShowGreeting(string playerName)
+    {
+        // Escape only dynamic plain text (e.g., "A&B" -> "A&amp;B"), not the surrounding markup
+        var safeName = EscapeXml(playerName);
+        ShowDialogue(
+            $"<font color=\"#ef4444\">{safeName}</font>: The quick brown " +
+            "<ruby>fox<rt>fɒks</rt></ruby>.");
+    }
+
+    private static string EscapeXml(string value) => string.IsNullOrEmpty(value)
+        ? string.Empty
+        : value.Replace("&", "&amp;").Replace("<", "&lt;").Replace(">", "&gt;");
+}
 ```
 
-Milestro:
+- **Vertical writing is independent of the parser:** Set
+  `producer.paragraphStyle.writingMode = WritingMode.VerticalRl` on plain text
+  or **TMPro**-parsed text as well; Ruby annotations and tate-chu-yoko require
+  **Milestro Rich Text**.
+- **Simple single-line plain-text labels** (scores, buttons, status bars): use
+  the lighter `TextLabel` (`textLabel.Text = "Score: 1200";`; see
+  [TextLabel](text-label.md)).
+- **Clean rollback:** Both the original TMP GameObject and `DialogueView.cs`
+  remain untouched; to roll back, point the caller back to the original object,
+  delete the duplicate, and re-enable it.
+
+### 2. Verify layout, wrapping, and auto font size
+
+In Milestro, **resizing the box to content** (`TextBlockLayoutElement`) and
+**shrinking glyphs to fit a fixed box** (`producer.enableAutoFontSize`) are
+separate controls configured independently. Review `wrapMode`,
+`paragraphStyle.singleLine`, `textOverflow`, and `margin` in
+[Layout and sizing](layout.md).
+
+### 3. Migrate editable input fields
+
+Replace `TMP_InputField` with `TextInput` (it owns caret, selection, and IME
+composition internally without a child text component):
 
 ```csharp
+// TextMesh Pro:
+// inputField.text = "Name";
+// inputField.characterLimit = 32;
+// inputField.onValueChanged.AddListener(OnChanged);
+
+// Milestro:
 input.Text = "Name";
 input.characterLimit = 32;
 input.onValueChanged.AddListener(OnChanged);
 ```
 
-`TextInput` already owns the native `EditableText`, caret, selection, and
-composition state. You do not create a child text component for the value or a
-separate TMP input field. See [Input and IME](../guides/input.md).
+`TextInput` requires `com.unity.inputsystem` `1.16.0+` and
+`InputSystemUIInputModule`; see [Input and IME](input.md).
+
+## Features that do not migrate one-to-one
+
+- **TMP material presets and per-character vertex mesh scripts:** `TextBlock`
+  has no direct TMP material preset or per-character vertex array equivalent;
+  use `TextGradient` and uGUI `Graphic.color` for presentation gradients and
+  tinting (see [Layout and sizing: Color gradients](layout.md)).
+- **Inline `<pos>` / `<space>` positioning and arbitrary `<rotate>` angles:**
+  Use `text-indent` / `cspace` for indentation and spacing, and vertical
+  `text-orientation` / tate-chu-yoko for vertical text rotation (see
+  [Vertical writing and tate-chu-yoko](vertical-writing.md)).
+- **Lenient handling of unknown tags:** **Milestro Rich Text** parses strictly
+  as XML (unknown tags error; literal `&` must be `&amp;`). Keep the **TMPro**
+  compatibility parser for legacy content that expects unknown tags to stay
+  literal with warnings.
+- **Single auto-size switch:** Configure `TextBlockLayoutElement` (box sizing)
+  and `enableAutoFontSize` (glyph fitting) separately.
+
+## Concept mapping
+
+| TextMesh Pro | Milestro |
+| --- | --- |
+| `TMP_Text.text` | `TextBlock.Text`, or `TextLabel.Text` for `TextLabel` |
+| `fontSize` | `producer.textStyle.size` for paragraphs; `TextLabelRenderTextureProducer.fontSize` for `TextLabel` |
+| `font` / `TMP_FontAsset` | `textStyle.fontFamilies` resolved through `FontRegistry` and system fallback |
+| `color` | `textStyle.textColor` for paragraphs; `color` for `TextLabel` |
+| `alignment` | `paragraphStyle.textAlign`; direction is `paragraphStyle.textDirection` |
+| `enableWordWrapping` | `wrapMode` plus `paragraphStyle.singleLine` |
+| Overflow mode | `textOverflow` (`Clip`, `Ellipsis`, `Overflow`, `Page`, `Linked`) |
+| Margins | `producer.margin` (`px`, `%`, `vw`, `vh`, `em`) |
+| Auto Size | `enableAutoFontSize`, `fontSizeMin`, `fontSizeMax` |
+| Content Size Fitter | `TextBlockLayoutElement` for paragraphs; `TextLabelRenderTextureProducer` implements `ILayoutElement` |
+| `<link>` | Milestro Markup uses `<a href="shop">Shop</a>` (optional `id`); the **TMPro** compatibility parser accepts `<link="shop">Shop</link>` directly; both fire `TextBlock.onLinkClicked` |
+| `<sprite>` / sprite asset | Milestro Markup uses `<img .../>` / `<sprite .../>`; the **TMPro** compatibility parser supports common TMP `<sprite>` syntax; both resolve Unity assets through a provider |
+| `TMP_InputField` | `TextInput` (built-in caret, selection, and IME handling) |
+| `characterLimit` | `TextInput.characterLimit` |
+| Content type and keyboard | `TextInput.contentType` and `keyboardType` |
+| Rich-text tags | Select `richTextParserId`: **Milestro Rich Text**, **Markdown**, or optional **TMPro** parser; plain text by default |
 
 <a id="rich-text-comparison"></a>
-## Rich-text comparison
+## Rich-text compatibility vs. rewriting
 
-This table uses the [TMP 4.0 rich-text documentation](https://docs.unity3d.com/Packages/com.unity.textmeshpro@4.0/manual/RichText.html)
+Evaluating existing localization tables involves two separate questions:
+**(A) what works if you paste old TMP strings verbatim using the `TMPro`
+parser**, and **(B) how to express the same effect if you rewrite the string in
+Milestro Rich Text (Milestro Markup)**.
+
+### A. Pasting existing TMP strings verbatim (`TMPro` compatibility parser)
+
+Based directly on `Milestro.RichText.TMPro` (see the
+[module README](../../../apps/unity-plugins/Milestro.RichText.TMPro/README.md)
+for supported units):
+
+| Behavior | TMP tags covered | Check before migrating |
+| --- | --- | --- |
+| **Works as-is** | `<b>`, `<i>`, `<u>`, `<s>`, `<strikethrough>`, `<sup>`, `<sub>`, `<color>`, `<#RGB>`/`<#RRGGBB>`, `<alpha>`, `<size>`, `<font-weight>`, `<cspace>`, `<voffset>`, `<mark>`, `<uppercase>`, `<allcaps>`, `<lowercase>`, `<smallcaps>`, `<nobr>`, `<br>`, `<link>`, `<noparse>` | Tag names are case-insensitive and unclosed tags close at end-of-input; `<link>` fires `TextBlock.onLinkClicked` without navigating |
+| **Approximate / check layout** | `<font>`, `<line-height>`, `<align>`, `<indent>`, `<line-indent>`, `<margin>`, `<margin-left>`, `<margin-right>`, `<width>` | `<font>` matches a **font family name**, not a `TMP_FontAsset`; `<line-height>` uses Milestro's font-size multiplier; paragraph layout tags create paragraph blocks, so inspect wrapping and spacing |
+| **Requires an app-side provider** | `<sprite=0>`, `<sprite index=0>`, `<sprite name="coin">`, `<sprite="items" index=0>` | Resolved through `SpriteResources.Provider` (no TMP Sprite Asset dependency); extra attributes such as `tint`, `color`, and `anim` warn and stay literal |
+| **Shown literally with a warning (unsupported)** | `<pos>`, `<space>`, `<rotate>`, `<gradient>`, `<mspace>`, `<page>`, `<style>`, `<flush>` | The unsupported tag prints literally while supported inner tags still parse; switch to **Milestro Rich Text** for pagination or named styles |
+
+### B. Rewriting in Milestro Rich Text (Milestro Markup)
+
+This table compares the [TMP 4.0 rich-text documentation](https://docs.unity3d.com/Packages/com.unity.textmeshpro@4.0/manual/RichText.html)
 and its [supported tag list](https://docs.unity3d.com/Packages/com.unity.textmeshpro@4.0/manual/RichTextSupportedTags.html)
-to compare common features and key differences. The Milestro column refers to
-the built-in **Milestro Markup** parser.
+against **rewriting the effect in Milestro Markup** (not verbatim pasting):
 
-This table describes **Milestro Markup** features and syntax. For tags accepted
-by the compatibility layer, see the [TMPro parser](text.md#tmpro).
-Support refers to Milestro Markup capabilities:
-✅ Full, 🟡 Partial or requires application-side work, ❌ Unsupported.
-
-| Feature | Milestro Markup support | TMP 4.0 | Milestro Markup |
+| Feature | Rewrite parity | TMP 4.0 syntax | Milestro Markup syntax |
 | --- | --- | --- | --- |
-| Markup syntax | 🟡 Partial | Tag values can use `<color=red>`; closing tags are optional for most tags | XML-like attributes and nesting; unknown tags are errors and `&` must be escaped |
-| Bold, italic, underline, strikethrough | ✅ Full | `<b>`, `<i>`, `<u>`, `<s>`, `<strikethrough>` | `<b>`, `<i>`, `<u>`, `<s>`, plus `<strong>`, `<em>`, `<del>` |
-| Color, size, weight, font | ✅ Full | `<color>`, `<size>`, `<font-weight>`, `<font>`; selects font assets | `<font color="…" size="…" weight="…" face="…">`; ordered font-family fallback |
-| Superscript and subscript | ✅ Full | `<sup>`, `<sub>` | `<sup>`, `<sub>` |
-| Baseline offset | ✅ Full | `<voffset>` | `<span voffset="…">` or `voffset-em`; wrap one character or a text range |
-| Character spacing | ✅ Full | `<cspace>` | `<span cspace="…">` |
-| Horizontal positioning | ❌ Unsupported | `<pos>` sets the line's caret position; `<space>` adds a horizontal offset | No equivalent tags; `cspace` adjusts spacing and `text-indent` adjusts paragraph indentation |
-| Arbitrary per-character rotation | ❌ Unsupported | `<rotate>` rotates each character around its center | No equivalent tag; vertical `text-orientation` controls upright or sideways text |
-| Links | ✅ Full | `<link>` marks a link ID | `<a href="…" id="…">`, with click, hover, and optional accessibility navigation |
-| Inline images | 🟡 Partial | `<sprite>` draws from sprite assets | XML img/sprite use providers and a uGUI overlay; common TMP sprite syntax uses provider-defined lookup; placeholder only reserves space |
-| Alignment and indentation | 🟡 Partial | `<align>`, `<indent>`, `<line-indent>` | `<p align="…" style="text-indent: …">`; paragraph-block layout |
-| Literal markup text | ✅ Full | `<noparse>` disables tag parsing within its scope | Use XML escaping: `&lt;b&gt;` displays `<b>`, and `&amp;` displays `&` |
-| Inline no-wrap | ✅ Full | `<nobr>` | `<span style="white-space: nowrap">`; nested `normal` restores soft wrapping and hard breaks remain active |
-| Case conversion and simulated small caps | ✅ Full | `<lowercase>`, `<uppercase>`, `<allcaps>`, `<smallcaps>` | `text-transform: lowercase / uppercase / smallcaps`; `none` restores original text; smallcaps uppercases original lowercase letters at 80% size |
-| Background highlighting | ✅ Full | `<mark>` | `<mark>` defaults to yellow; `background-color` sets the background without changing foreground color |
-| Paragraph margins | 🟡 Partial | `<margin>` and left/right margin tags | `<p style="margin: …">` and four physical longhands, scoped to paragraph blocks |
-| Text area width | 🟡 Partial | `<width>` changes the text area width | Paragraph left/right margins control available width; in vertical layout, top/bottom margins control available inline height; scoped to paragraph blocks |
-| Opacity | 🟡 Partial | `<alpha>` sets opacity independently | `<font color="#RRGGBBAA">` sets color and opacity together; no independent opacity tag |
-| Explicit line breaks | ✅ Full | `<br>` | `<br/>` or newline characters |
-| Line height | 🟡 Partial | `<line-height>` adjusts height relative to the font asset's default | `producer.textStyle.lineHeight` sets a multiplier; no inline line-height tag |
-| Local gradient presets | ❌ Unsupported | `<gradient>` applies a gradient preset to a text range | Component gradient presentation settings are available; no local gradient tag |
-| Forced monospace advance | ❌ Unsupported | `<mspace>` sets uniform character advances | A monospace font can be selected; no tag forces uniform advances |
-| Pagination | ❌ Unsupported | `<page>` creates page breaks with Page overflow mode | No page-break tag or Page overflow mode |
-| Named styles | ❌ Unsupported | `<style>` applies a named style preset | Inline `style="…"` declarations are supported; no named styles, class selectors, or stylesheets |
+| Markup syntax | Rewrite to strict XML | `<color=red>`; closing tags optional for most tags | XML attributes and explicit closing tags; unknown tags error and `&` must be `&amp;` |
+| Bold, italic, underline, strikethrough | Equivalent | `<b>`, `<i>`, `<u>`, `<s>`, `<strikethrough>` | `<b>`, `<i>`, `<u>`, `<s>`, plus `<strong>`, `<em>`, `<del>` |
+| Color, size, weight, font | Equivalent (family name) | `<color>`, `<size>`, `<font-weight>`, `<font>` (font asset) | `<font color="…" size="…" weight="…" face="…">` (ordered family fallback) |
+| Superscript and subscript | Equivalent | `<sup>`, `<sub>` | `<sup>`, `<sub>` |
+| Baseline offset | Equivalent | `<voffset>` | `<span voffset="…">` or `voffset-em` |
+| Character spacing | Equivalent | `<cspace>` | `<span cspace="…">` |
+| Horizontal positioning | No markup equivalent | `<pos>`, `<space>` | No equivalent tags; use `cspace` for spacing and `text-indent` for paragraph indent |
+| Arbitrary per-character rotation | No markup equivalent | `<rotate>` | No equivalent tag; vertical `text-orientation` controls upright or sideways glyphs |
+| Links | Equivalent | `<link>` | `<a href="…" id="…">`, with click, hover, and optional accessibility navigation |
+| Inline images | Requires provider | `<sprite>` from sprite asset | `<img .../>` / `<sprite .../>` via provider + uGUI overlay; `<placeholder>` reserves space only |
+| Alignment and indentation | Paragraph-block equivalent | `<align>`, `<indent>`, `<line-indent>` | `<p align="…" style="text-indent: …">` |
+| Literal markup text | Rewrite via XML escapes | `<noparse>` | XML escaping: `&lt;b&gt;` displays `<b>`, `&amp;` displays `&` |
+| Inline no-wrap | Equivalent | `<nobr>` | `<span style="white-space: nowrap">`; nested `normal` restores soft wrapping |
+| Case conversion and simulated small caps | Equivalent | `<lowercase>`, `<uppercase>`, `<allcaps>`, `<smallcaps>` | `text-transform: lowercase / uppercase / smallcaps` (simulated small caps at 80% size) |
+| Background highlighting | Equivalent | `<mark>` | `<mark>` defaults to yellow; `background-color` sets any background color |
+| Paragraph margins and text area width | Paragraph-block equivalent | `<margin>`, `<width>` | `<p style="margin: …">` and side longhands (top/bottom limit vertical inline height) |
+| Opacity | Combined with color | `<alpha>` sets opacity independently | `<font color="#RRGGBBAA">` sets color and opacity together; no separate opacity tag |
+| Explicit line breaks | Equivalent | `<br>` | `<br/>` or newline characters |
+| Line height | Multiplier model | `<line-height>` relative to font asset default | `producer.textStyle.lineHeight` or inline `lheight` multiplier |
+| Local gradient presets | Component-level only | `<gradient>` | Component-level `TextGradient`; no inline gradient tag |
+| Forced monospace advance | No inline tag | `<mspace>` | Select a monospace font, or use a font supporting `tnum` to align digits only |
+| Pagination | Equivalent | `<page>` | `<page/>` / `<pagebreak/>` with `TextOverflow.Page` |
+| Named styles | Equivalent | `<style>` | Inline `style="…"`, `class="…"`, `<style name="…">`, and `MilestroStyleSheet` |
 
 ## Additional Milestro capabilities
 
-Milestro Markup and its layout APIs provide the following capabilities. This
-comparison covers the official built-in TMP 4.0 tags and layout interfaces;
-project scripts and third-party extensions can implement additional effects.
+Capabilities provided by Milestro Markup and its layout APIs compared against
+the TMP 4.0 rich-text reference:
 
-| Feature | Milestro support | TMP 4.0 | Milestro |
-| --- | --- | --- | --- |
-| Ruby annotations | ✅ Supported | No built-in Ruby tag | `<ruby>`, `<rt>`, with position, alignment, overhang, size, and gap controls; see [Ruby layout](../reference/ruby-layout.md) |
-| Native vertical writing | ✅ Supported | No native `vertical-rl` layout mode; `<rotate>` rotates characters | `WritingMode.VerticalRl` lays out columns top to bottom and right to left, including column breaks, links, and scrolling geometry; see [vertical writing](text.md#vertical-writing) |
-| Vertical text orientation | ✅ Supported | No equivalent `text-orientation` tag | `mixed` follows Unicode orientation properties, `upright` stands characters upright, and `sideways` rotates them |
-| Tate-chu-yoko | ✅ Supported | No built-in tate-chu-yoko tag | `text-combine-upright: all` places a short horizontal run within a vertical column, squeezing it to one em or widening the column |
-| General OpenType feature control | ✅ Supported | No general rich-text tag for arbitrary feature tags and values | Per-run `font-feature-settings` controls `'liga'`, `'tnum'`, and `'chws'`; `font-kerning` controls kerning; results depend on the font |
-| Element IDs and empty anchors | ✅ Supported | `<link>` marks links; no general element ID or empty paragraph anchor tag | `id` and `TryGetElementGeometryById` query text, paragraphs, placeholders, and empty anchors in content and Canvas coordinates; see [element geometry](text.md#element-geometry) |
-| Four-sided paragraph margins | ✅ Supported | `<margin>` controls horizontal margins | `<p style="margin: …">` supports four physical sides, shorthand, and collapsing block margins; vertical layout applies them along their physical axes; see [text styles](text.md#rich-text) |
+| Capability | Typical TMP 4.0 boundary | Milestro |
+| --- | --- | --- |
+| Ruby annotations | No built-in Ruby tag | `<ruby>`, `<rt>` (styled `<rt>`, single- or dual-side annotations) with position, alignment, overhang, size, and gap controls; see [Ruby annotations](ruby.md) and [Ruby markup spec](../reference/markup.md#ruby) |
+| Native vertical writing | No native vertical layout mode | `WritingMode.VerticalRl` and `WritingMode.VerticalLr` lay out columns top to bottom (right-to-left or left-to-right), including column breaks, links, and scrolling geometry; see [Vertical writing and tate-chu-yoko](vertical-writing.md) |
+| Vertical orientation & tate-chu-yoko | No equivalent tags | `text-orientation` (`mixed`, `upright`, `sideways`) and `text-combine-upright` (`all`, `digits`) combine short dates or chapter numbers inside vertical columns |
+| Per-span OpenType feature control | TMP 4.0 rich-text tags have no general inline switch for arbitrary four-letter OpenType tags (individual features like kerning depend on TMP version and font asset settings) | `font-feature-settings` toggles `'chws'` per span (enabled by default, with built-in fallback compression when a font lacks `chws` tables) as well as font-provided OpenType features such as `'frac'`, `'tnum'`, and `'liga'`; see [Text and basic styling: OpenType effects](text.md#opentype-comparison) |
+| Element IDs and empty anchors | `<link>` marks links; no general element ID or empty paragraph anchor tag | `id` and `TryGetElementGeometryById` query text, paragraphs, placeholders, and empty anchors in content and Canvas coordinates; see [element geometry](../reference/markup.md#element-geometry) |
+| Four-sided paragraph margins | `<margin>` controls horizontal margins | `<p style="margin: …">` supports four sides, shorthand, and collapsing block margins along the matching screen directions in vertical layout; see [Paragraph blocks](../reference/markup.md#paragraph-blocks) |
 
-Vertical writing currently requires a fixed-height Canvas `TextBlock`; it is
-unavailable for `TextInput`, TextLabel, and world-space components. Its base
-direction is LTR, and `vertical-lr` is unsupported. Ruby does not support
-nested or multiple annotation layers; vertical `under` falls back to the right.
-
-## Things that do not translate one-to-one
-
-When writing Milestro Markup, use `<span style="white-space: nowrap">...</span>` where TMP uses
-`<nobr>...</nobr>`. The default `white-space: normal` restores automatic
-wrapping for nested content; explicit line breaks remain active in both modes.
-
-In Milestro Markup, use `<span style="text-transform: smallcaps">...</span>` for TMP-style small
-caps. `lowercase`, `uppercase`, and the inherited default `none` are also
-supported.
-
-- A `TMP_FontAsset` is not a Milestro text property. Register font files and
-  select a family list such as `{"Inter", "sans-serif"}`.
-- TMP material presets and per-character vertex animation do not have a direct
-  `TextBlock` equivalent. Color gradients and uGUI material tinting are separate
-  presentation features.
-- Unknown tags are errors in Milestro Markup. The optional `tmpro` parser
-  warns and preserves unsupported or unmatched tags as literal text.
-- Paragraph spacing is block-based. Milestro builds one Skia paragraph per
-  rich-text block, stacks them, and applies `paragraphStyle.paragraphSpacing`
-  plus the supported `<p>` margins.
-- `TextBlockLayoutElement` and `enableAutoFontSize` solve different problems:
-  layout sizing changes the box, while auto font size changes glyph size.
-
-For the exact supported tags and layout values, continue with
-[Text, fonts, and rich text](text.md) and
-[Layout engine parameters](../reference/layout-engine.md).
+Continue with: [Text and basic styling](text.md) · [Fonts and fallback](fonts.md) · [Rich text and parsers](rich-text.md) · [Layout and sizing](layout.md).

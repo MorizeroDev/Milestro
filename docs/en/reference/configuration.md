@@ -131,9 +131,6 @@ MilestroConfiguration.Configuration.WorldSpaceTextBlock.DefaultMaterialResourceP
     "Milestro/TextBlockDefaultMaterial";
 ```
 
-The misspelling in the default resource name is part of the current resource
-path and must be preserved when overriding it.
-
 ## ICU
 
 `Icu` contains:

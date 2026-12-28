@@ -1,63 +1,37 @@
-# Milestro
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/hero-typewriter-zh-dark.webp">
+  <source media="(prefers-color-scheme: light)" srcset="docs/assets/hero-typewriter-zh-light.webp">
+  <img alt="「Milestro」，更好看的 Unity 文字组件。" src="docs/assets/hero-typewriter-zh-light.webp" width="610">
+</picture>
 
-[English](readme.md) | [简体中文](readme.zh-CN.md)
+[English](readme.md) | [简体中文](readme.zh-CN.md) · [快速开始](docs/zh/getting-started/install.md) · [文档](docs/zh/README.md) · [从 TMP 迁移](docs/zh/guides/coming-from-tmpro.md)
 
-Milestro 基于 Skia 与 ICU，为 Unity 提供面向阅读的多语言文本排版与渲染。
+给日文对白标上假名、把横排书页切成竖排，或让中文引号与问号靠得更自然——Milestro 是面向多语言游戏与阅读界面的 Unity 6（uGUI）文本组件。
 
-阅读界面需要的不只是把字显示出来，还包括自然的标点间距、多语言混排、字体回退、
-注音和稳定的段落布局。Milestro 致力于让阅读视图、对话、本地化界面和可编辑文本
-更容易获得合适的排版效果。
+- **混排与标点更自然**：自动收紧相邻全角标点（如 `？」`），支持彩色 Emoji 与双向文本（BiDi / RTL）。
+- **注音、竖排与逐片段控制**：读音直接跟着正文排（`<ruby>`），无需另摆小字号文本框；支持中日韩竖排与竖排里的横向短数字（纵中横），以及在富文本中对单个片段开启等宽数字或斜线分数。
+- **直接注册字体与逐字显示**：运行时直接注册项目字体（省去维护 `TMP_FontAsset` 图集），自带描边、发光、波浪下划线与不跳行的逐字对白（[`TextBlockTypewriter` 教程](docs/zh/guides/typewriter-dialogue.md)）。
 
-项目仍处于概念验证和持续开发阶段，API 可能变化；当前以 `Assets/` 插件形式分发。
+![Milestro 多语种聊天界面预览：展示英文发光、中文标点挤压与拼音注音、日文假名注音与波浪下划线、希伯来语 RTL/BiDi、韩文输入与彩色 Emoji](docs/assets/preview-chat-scene.png)
 
-## 让文字读起来更舒服
+> 留意「罗密欧」上方的拼音、日文对白中「愛しい人」下的波浪线，以及希伯来语对白里从左向右读的 Romeo；注音见 [Ruby 注音](docs/zh/guides/ruby.md)，竖排见[竖排与纵中横](docs/zh/guides/vertical-writing.md)，逐字对白见[打字机教程](docs/zh/guides/typewriter-dialogue.md)。
 
-恰到好处的标点间距、自然的中外文混排、顺畅的段落节奏，让读者把注意力留给内容。
-从一句对话到一整页文章，Milestro 希望让文字在默认设置下就有适合阅读的样子。
+## 与 TextMesh Pro 共存
 
-## 我们的特色
+Milestro 可与 TextMesh Pro 同场景共存，按需用于对白、阅读页、注音或竖排文本框即可；共存方式、组件边界、兼容解析器与迁移步骤见[从 TextMesh Pro 迁移](docs/zh/guides/coming-from-tmpro.md)。
 
-- **中文与竖排排版。** Canvas `TextBlock` 支持 `vertical-rl`、直立与侧转文字混排，
-  以及将短横排片段放入竖列的纵中横。
-- **Ruby 注音。** 为基文添加读音，控制注音字号、间距、对齐和外伸。
-- **按字体族选择字体。** 注册字体文件，设置有序 family 列表，结合原生与系统字体回退，
-  无需为组件指定 `TMP_FontAsset`。
-- **丰富的标记能力。** Milestro Markup 提供行内样式、段落边距、局部禁止换行、
-  大小写转换、背景、链接、占位符，以及按元素 ID 查询几何位置。
-- **复用已有内容。** 可选 Markdown 与 TMPro 解析器共用段落渲染管线；
-  TMPro 兼容层让迁移到 Milestro 组件的项目继续使用受支持的 TMP 标记。
-- **与界面配套的文本能力。** 提供布局尺寸报告、滚动、滚动条、带 IME 的可编辑输入，
-  以及可选无障碍辅助组件。
+## 选型要点
 
-竖排目前面向固定高度的 Canvas `TextBlock`。各平台和组件的适用范围见
-[已知限制](docs/zh/reference/limitations.md)。
+- **环境与依赖**：Unity 6 + uGUI，随包内置原生 Skia 与 ICU 插件；接入已有项目需通过 UPM 添加 `party.para.util.colors` 与 `party.para.util.unitynative`。
+- **字体与渲染**：运行时将 `.ttf`/`.otf`/`.ttc`/`.woff2` 作为 `.bytes` `TextAsset` 注册（非拖拽 Unity `Font`），默认绘制到共享 `RenderTexture` 图集（预算与自测见[渲染与评估](docs/zh/reference/rendering.md#evaluation-checklist)）。
+- **预编译平台**：Windows / Linux x64、macOS arm64、Android arm64、iOS arm64，详见[支持平台](docs/zh/getting-started/install.md#platforms)与[已知限制](docs/zh/reference/limitations.md)。
 
-## 在 Unity 中开始
+## 快速试用
 
-从 GitHub Releases 下载 `milestro-unity-plugins.tar.gz`，或从
-**Formal Build and Release** 工作流下载 `milestro-unity-plugins` artifact。
-将归档解压到 Unity 6 项目的 `Assets/`，保留 `Resources/` 和 `.meta` 文件。
-必需依赖与配置步骤见[安装指南](docs/zh/getting-started/install.md)。
+- **先试 Demo**：从 [GitHub Releases](https://github.com/MorizeroDev/Milestro/releases) 或 [Formal Build](https://github.com/MorizeroDev/Milestro/actions/workflows/workflow-formal.yml) 下载 `milestro-unity-demo.zip`，按[体验 Demo](docs/zh/getting-started/install.md#try-demo) 解压后用 Unity 6 打开（首次打开需 Git 与网络拉取两个 ParaParty 依赖）。
+- **接入项目**：下载 `milestro-unity-plugins.tar.gz`，按[安装指南](docs/zh/getting-started/install.md#install-existing)与[显示第一段文本](docs/zh/getting-started/first-text.md)接入。
+- **完整文档**：[简体中文手册](docs/zh/README.md) · [从 TMP 迁移](docs/zh/guides/coming-from-tmpro.md) · [富文本示例](docs/zh/examples/README.md) · [源码构建](docs/zh/development/build.md)
 
-段落使用 `TextBlock`，短单行标签使用 `TextLabel`，可编辑字段使用 `TextInput`；
-也提供世界空间文本组件。
+## 许可证
 
-```csharp
-using Milestro.Components.Internal;
-using UnityEngine;
-
-var producer = textBlock.GetComponent<TextBlockRenderTextureProducer>();
-producer.richTextParserId = Milestro.RichTextParser.XmlRichTextParser.Id;
-producer.content = "用 Milestro 阅读<ruby>漢字<rt>かんじ</rt></ruby>。";
-producer.textStyle.size = 40f;
-producer.textStyle.textColor = Color.white;
-```
-
-## 继续了解
-
-- [第一段文本](docs/zh/getting-started/first-text.md)与[第一个输入框](docs/zh/getting-started/first-input.md)。
-- [文本、字体与标记](docs/zh/guides/text.md)，包括默认排版行为。
-- [标记展示示例](docs/zh/examples/README.md)，包含横排与竖排 XML。
-- [从 TextMesh Pro 迁移](docs/zh/guides/coming-from-tmpro.md)。
-- [简体中文手册](docs/zh/README.md) / [English manual](docs/en/README.md)。
-- 贡献者可查阅[源码构建](docs/zh/development/build.md)与[渲染后端](docs/zh/reference/rendering.md)。
+Milestro 自有源码采用 [MIT 许可](LICENSE)；预编译包内的第三方组件（Skia、ICU、Markdig 等）各自适用其许可，详见[许可与第三方声明](docs/zh/reference/licensing.md)。
