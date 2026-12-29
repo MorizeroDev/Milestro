@@ -26,13 +26,13 @@ namespace Milestro.Tests
             for (var directory = new DirectoryInfo(Application.dataPath); directory != null;
                  directory = directory.Parent)
             {
-                var font = Path.Combine(directory.FullName, "tests", "data", "font", "LXGWWenKai-Regular.ttf");
+                var font = Path.Combine(directory.FullName, "tests", "data", "font", "霞鹜文楷-Regular.ttf.bytes");
                 if (!File.Exists(font)) continue;
                 FontRegistry.RegisterFontFromPath(font);
                 return;
             }
 
-            Assert.Fail("The text fixture requires tests/data/font/LXGWWenKai-Regular.ttf.");
+            Assert.Fail("The text fixture requires tests/data/font/霞鹜文楷-Regular.ttf.bytes.");
         }
 
         [Test]

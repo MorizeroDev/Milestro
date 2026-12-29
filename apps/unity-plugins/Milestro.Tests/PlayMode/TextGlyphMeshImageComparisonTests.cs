@@ -432,18 +432,18 @@ namespace Milestro.Tests
             var configured = Environment.GetEnvironmentVariable("MILESTRO_TEXT_IMAGE_FONT");
             if (!string.IsNullOrEmpty(configured))
             {
-                Assert.That(File.Exists(configured), Is.True, "MILESTRO_TEXT_IMAGE_FONT must reference LXGWWenKai-Regular.ttf.");
+                Assert.That(File.Exists(configured), Is.True, "MILESTRO_TEXT_IMAGE_FONT must reference 霞鹜文楷-Regular.ttf.bytes.");
                 return configured;
             }
             foreach (var start in new[] { Application.dataPath, Directory.GetCurrentDirectory() })
             {
                 for (var directory = new DirectoryInfo(start); directory != null; directory = directory.Parent)
                 {
-                    var path = IOPath.Combine(directory.FullName, "tests", "data", "font", "LXGWWenKai-Regular.ttf");
+                    var path = IOPath.Combine(directory.FullName, "tests", "data", "font", "霞鹜文楷-Regular.ttf.bytes");
                     if (File.Exists(path)) return path;
                 }
             }
-            Assert.Fail("Fixture font missing: use tests/data/font/LXGWWenKai-Regular.ttf or MILESTRO_TEXT_IMAGE_FONT.");
+            Assert.Fail("Fixture font missing: use tests/data/font/霞鹜文楷-Regular.ttf.bytes or MILESTRO_TEXT_IMAGE_FONT.");
             return string.Empty;
         }
 
