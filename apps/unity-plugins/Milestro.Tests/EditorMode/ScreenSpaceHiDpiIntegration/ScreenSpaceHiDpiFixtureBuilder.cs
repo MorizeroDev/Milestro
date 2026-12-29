@@ -5,7 +5,6 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using Milestro.Components;
-using Milestro.Components.Internal;
 using Milestro.RichTextParser;
 using UnityEditor;
 using UnityEditor.SceneManagement;

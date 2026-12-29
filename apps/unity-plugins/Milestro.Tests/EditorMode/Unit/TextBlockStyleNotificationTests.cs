@@ -1,4 +1,5 @@
 using System;
+using Milestro.Components;
 using Milestro.Components.Internal;
 using Milestro.Model;
 using Milestro.RichTextParser;

@@ -1,7 +1,7 @@
 using UnityEngine;
 using UnityEngine.EventSystems;
 
-namespace Milestro.Components.Internal
+namespace Milestro.Components
 {
     public abstract class RenderTextureProducer : UIBehaviour
     {

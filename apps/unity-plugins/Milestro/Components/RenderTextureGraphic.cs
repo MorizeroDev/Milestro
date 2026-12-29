@@ -1,12 +1,13 @@
 using System;
 using System.Collections.Generic;
+using Milestro.Components.Internal;
 using Milestro.Configuration;
 using Milestro.Model;
 using Milestro.Skia;
 using UnityEngine;
 using UnityEngine.UI;
 
-namespace Milestro.Components.Internal
+namespace Milestro.Components
 {
     [DisallowMultipleComponent]
     [RequireComponent(typeof(CanvasRenderer))]

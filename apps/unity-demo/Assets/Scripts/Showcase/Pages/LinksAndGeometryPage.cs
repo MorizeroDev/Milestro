@@ -3,7 +3,6 @@ using System;
 using System.Collections.Generic;
 using System.Text;
 using Milestro.Components;
-using Milestro.Components.Internal;
 using Milestro.Model;
 using UnityEngine;
 using UnityEngine.EventSystems;

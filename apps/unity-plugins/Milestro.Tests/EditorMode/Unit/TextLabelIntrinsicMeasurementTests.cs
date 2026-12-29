@@ -1,3 +1,4 @@
+using Milestro.Components;
 using Milestro.Components.Internal;
 using Milestro.Model;
 using NUnit.Framework;

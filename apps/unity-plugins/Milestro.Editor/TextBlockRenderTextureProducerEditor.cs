@@ -1,4 +1,4 @@
-using Milestro.Components.Internal;
+using Milestro.Components;
 using UnityEditor;
 
 namespace Milestro.Editor

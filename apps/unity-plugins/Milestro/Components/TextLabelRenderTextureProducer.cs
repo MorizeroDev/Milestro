@@ -1,4 +1,5 @@
 using System;
+using Milestro.Components.Internal;
 using Milestro.Configuration;
 using Milestro.Model;
 using Milestro.Skia;
@@ -10,11 +11,11 @@ using UnityEngine;
 using UnityEngine.UI;
 using Canvas = UnityEngine.Canvas;
 
-namespace Milestro.Components.Internal
+namespace Milestro.Components
 {
     [DisallowMultipleComponent]
     [ExecuteAlways]
-    [AddComponentMenu("Milestro/Internal/Text Label Render Texture Producer")]
+    [AddComponentMenu("Milestro/Text Label Render Texture Producer")]
     public class TextLabelRenderTextureProducer : RenderTextureProducer, ILayoutElement,
         ITextPreparationParticipant
     {

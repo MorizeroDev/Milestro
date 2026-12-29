@@ -1,7 +1,8 @@
+using Milestro.Components.Internal;
 using Milestro.Configuration;
 using Milestro.Skia;
 
-namespace Milestro.Components.Internal
+namespace Milestro.Components
 {
     public partial class TextBlockRenderTextureProducer
     {

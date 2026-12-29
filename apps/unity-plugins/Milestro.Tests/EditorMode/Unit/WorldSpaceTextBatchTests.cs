@@ -1,6 +1,5 @@
 using System.Collections.Generic;
 using Milestro.Components;
-using Milestro.Components.Internal;
 using NUnit.Framework;
 using UnityEngine;
 

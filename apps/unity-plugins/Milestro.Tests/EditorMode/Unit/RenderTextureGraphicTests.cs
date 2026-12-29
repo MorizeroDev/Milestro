@@ -55,7 +55,7 @@ namespace Milestro.Tests
             textBlock.color = sourceColor;
             ((Graphic)textBlock).color = tint;
 
-            Assert.That(textBlock.GetComponent<Milestro.Components.Internal.TextBlockRenderTextureProducer>()
+            Assert.That(textBlock.GetComponent<TextBlockRenderTextureProducer>()
                 .textStyle.textColor, Is.EqualTo(sourceColor));
             Assert.That(textBlock.color, Is.EqualTo(sourceColor));
             var (_, colors) = RebuildMesh(textBlock);
@@ -284,7 +284,7 @@ namespace Milestro.Tests
             for (var index = 0; index < vertices.Length; ++index)
             {
                 var position = vertices[index];
-                var expected = Milestro.Components.Internal.RenderTextureGraphic.SampleGradient(
+                var expected = RenderTextureGraphic.SampleGradient(
                     textBlock.colorGradient,
                     (position.x - rect.xMin) / rect.width,
                     (position.y - rect.yMin) / rect.height);

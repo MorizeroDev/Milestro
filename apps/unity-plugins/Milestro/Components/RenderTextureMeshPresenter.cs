@@ -1,12 +1,13 @@
 using System;
+using Milestro.Components.Internal;
 using Milestro.Skia;
 using UnityEngine;
 
-namespace Milestro.Components.Internal
+namespace Milestro.Components
 {
     [DisallowMultipleComponent]
     [RequireComponent(typeof(MeshRenderer))]
-    [AddComponentMenu("Milestro/Internal/Render Texture Mesh Presenter")]
+    [AddComponentMenu("Milestro/Render Texture Mesh Presenter")]
     public class RenderTextureMeshPresenter : MonoBehaviour
     {
         private const string DefaultTexturePropertyName = "_MainTex";

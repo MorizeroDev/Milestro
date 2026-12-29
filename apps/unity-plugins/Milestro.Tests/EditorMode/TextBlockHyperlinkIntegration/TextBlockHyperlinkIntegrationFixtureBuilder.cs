@@ -1,7 +1,6 @@
 using System;
 using System.Linq;
 using Milestro.Components;
-using Milestro.Components.Internal;
 using Milestro.Events;
 using Milestro.RichTextParser;
 using UnityEditor;

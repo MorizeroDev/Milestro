@@ -2,7 +2,6 @@
 using System;
 using System.Collections.Generic;
 using Milestro.Components;
-using Milestro.Components.Internal;
 using Milestro.Demo.Showcase.UI;
 using Milestro.Model;
 using UnityEngine;

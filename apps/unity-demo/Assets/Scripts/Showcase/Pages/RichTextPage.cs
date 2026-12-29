@@ -3,7 +3,6 @@ using System;
 using System.Collections.Generic;
 using System.Reflection;
 using Milestro.Components;
-using Milestro.Components.Internal;
 using Milestro.Extensions;
 using Milestro.Model;
 using Milestro.RichText.Markdown;

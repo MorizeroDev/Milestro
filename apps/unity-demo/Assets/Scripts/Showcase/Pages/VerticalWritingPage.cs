@@ -2,7 +2,6 @@
 using System;
 using System.Reflection;
 using Milestro.Components;
-using Milestro.Components.Internal;
 using Milestro.Model;
 using Milestro.RichTextParser;
 using UnityEngine;

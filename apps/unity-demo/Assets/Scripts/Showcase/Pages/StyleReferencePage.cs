@@ -4,7 +4,6 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Reflection;
 using Milestro.Components;
-using Milestro.Components.Internal;
 using Milestro.Demo.Showcase.Data;
 using Milestro.Model;
 using Milestro.RichTextParser;

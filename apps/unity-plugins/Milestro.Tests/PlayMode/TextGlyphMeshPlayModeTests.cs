@@ -1,7 +1,6 @@
 using System;
 using System.Collections;
 using Milestro.Components;
-using Milestro.Components.Internal;
 using Milestro.Configuration;
 using Milestro.Model;
 using Milestro.Skia;

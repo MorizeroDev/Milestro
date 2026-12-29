@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Milestro.Components.Internal;
 using Milestro.Configuration;
 using Milestro.Model;
 using Milestro.ResourceManagement;
@@ -13,11 +14,11 @@ using UnityEngine;
 using UnityEngine.UI;
 using Canvas = UnityEngine.Canvas;
 
-namespace Milestro.Components.Internal
+namespace Milestro.Components
 {
     [DisallowMultipleComponent]
     [ExecuteAlways]
-    [AddComponentMenu("Milestro/Internal/Text Block Render Texture Producer")]
+    [AddComponentMenu("Milestro/Text Block Render Texture Producer")]
     public partial class TextBlockRenderTextureProducer : RenderTextureProducer, ITextIntrinsicMeasurement,
         ITextPreparationParticipant
     {

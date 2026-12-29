@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using Milestro.Components.Internal;
 using Milestro.RichTextParser;
 using Milestro.Skia;
 using Milestro.Util;
