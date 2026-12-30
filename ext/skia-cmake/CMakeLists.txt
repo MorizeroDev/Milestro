@@ -421,6 +421,21 @@ if (WIN32 AND (MSVC OR CMAKE_CXX_SIMULATE_ID STREQUAL "MSVC"))
     endif ()
 endif ()
 
+# Enable FreeType's HarfBuzz bridge so autofit traces OpenType GSUB closures
+# (e.g. ccmp-substituted glyphs) instead of dropping them into the fallback
+# CJK style. FreeType's bundled autofit bridge declares its own HarfBuzz C
+# prototypes and links directly against Skia's bundled HarfBuzz archive.
+if (NOT MILESTRO_SKIA_EXTRA_GN_ARGS MATCHES "(^|[ \t])extra_cflags_c[ \t]*=")
+    if (MILESTRO_SKIA_TARGET_OS STREQUAL "win")
+        set(MILESTRO_SKIA_FREETYPE_HARFBUZZ_FLAG "/DFT_CONFIG_OPTION_USE_HARFBUZZ")
+    else ()
+        set(MILESTRO_SKIA_FREETYPE_HARFBUZZ_FLAG "-DFT_CONFIG_OPTION_USE_HARFBUZZ")
+    endif ()
+    milestro_skia_append_gn_string_list(extra_cflags_c
+            "${MILESTRO_SKIA_FREETYPE_HARFBUZZ_FLAG}"
+    )
+endif ()
+
 if (MILESTRO_SKIA_CLANG_WIN)
     milestro_skia_append_gn_string(clang_win "${MILESTRO_SKIA_CLANG_WIN}")
 endif ()
@@ -511,29 +526,38 @@ function(milestro_skia_collect_static_libraries out_var target_label target_libr
 endfunction()
 
 milestro_skia_collect_static_libraries(MILESTRO_SKIA_LIBRARIES_SKIA "//:skia" skia)
+milestro_skia_collect_static_libraries(MILESTRO_SKIA_LIBRARIES_HARFBUZZ "//third_party/harfbuzz:harfbuzz" harfbuzz)
 milestro_skia_collect_static_libraries(MILESTRO_SKIA_LIBRARIES_SKSHAPER "//modules/skshaper:skshaper" skshaper)
 milestro_skia_collect_static_libraries(MILESTRO_SKIA_LIBRARIES_SVG "//modules/svg:svg" svg)
 
 set(MILESTRO_SKIA_LIBRARY_FILES
         ${MILESTRO_SKIA_LIBRARIES_SKIA}
+        ${MILESTRO_SKIA_LIBRARIES_HARFBUZZ}
         ${MILESTRO_SKIA_LIBRARIES_SKSHAPER}
         ${MILESTRO_SKIA_LIBRARIES_SVG}
 )
 list(REMOVE_DUPLICATES MILESTRO_SKIA_LIBRARY_FILES)
 
+# FreeType (inside MILESTRO_SKIA_LIBRARIES_SKIA) calls HarfBuzz when
+# FT_CONFIG_OPTION_USE_HARFBUZZ is enabled, so HarfBuzz must appear after
+# freetype2 (and skshaper/svg) on static-archive link lines for ELF linkers.
+# HarfBuzz has no Skia archive dependencies, so place it once at the end.
 set(MILESTRO_SKIA_LINK_LIBRARIES
         ${MILESTRO_SKIA_LIBRARIES_SVG}
         ${MILESTRO_SKIA_LIBRARIES_SKIA}
 )
+list(REMOVE_ITEM MILESTRO_SKIA_LINK_LIBRARIES ${MILESTRO_SKIA_LIBRARIES_HARFBUZZ})
+list(APPEND MILESTRO_SKIA_LINK_LIBRARIES ${MILESTRO_SKIA_LIBRARIES_HARFBUZZ})
 set(MILESTRO_SKIA_SHAPER_LINK_LIBRARIES
         ${MILESTRO_SKIA_LIBRARIES_SKSHAPER}
 )
+list(REMOVE_ITEM MILESTRO_SKIA_SHAPER_LINK_LIBRARIES ${MILESTRO_SKIA_LIBRARIES_HARFBUZZ})
 if (APPLE)
     list(REMOVE_DUPLICATES MILESTRO_SKIA_LINK_LIBRARIES)
     list(REMOVE_DUPLICATES MILESTRO_SKIA_SHAPER_LINK_LIBRARIES)
 endif ()
 
-set(MILESTRO_SKIA_NINJA_TARGETS skia skshaper svg)
+set(MILESTRO_SKIA_NINJA_TARGETS skia harfbuzz skshaper svg)
 add_custom_target(skia_gn_build
         COMMAND "${MILESTRO_SKIA_NINJA_EXECUTABLE}" -C "${MILESTRO_SKIA_OUT_DIR}" ${MILESTRO_SKIA_NINJA_TARGETS}
         DEPENDS "${MILESTRO_SKIA_BUILD_NINJA}"

@@ -646,4 +646,62 @@ TEST_F(GlyphLayoutSnapshotTest, TextLineSystemFallbackAndColorEmojiRespectCollec
     EXPECT_EQ(disabledDescriptors[1].glyphId, 0u);
 }
 
+TEST_F(GlyphLayoutSnapshotTest, SubstitutedEmDashMatchesDirectEmDashVerticalHinting) {
+    ASSERT_NE(milestro::skia::GetFontRegistry()->RegisterFontFromFile(MILESTRO_TEST_CHWS_FONT_PATH),
+              milestro::skia::MilestroRegisteredFontMgr::RegisterResult::Failed);
+    textlayout::GetFontCollection()->clearCaches();
+
+    const std::string doubleEmDash = "\xE2\x80\x94\xE2\x80\x94";
+    for (const float fontSize : {24.0f, 30.0f, 32.0f, 34.0f, 36.0f, 40.0f, 48.0f}) {
+        SCOPED_TRACE(testing::Message() << "fontSize=" << fontSize);
+        textlayout::TextStyle style;
+        style.setFontFamilies({SkString("LXGW WenKai")});
+        style.setFontSize(fontSize);
+        style.setColor(SK_ColorWHITE);
+
+        textlayout::ParagraphStyle paragraphStyle;
+        paragraphStyle.setTextStyle(&style);
+        textlayout::ParagraphBuilder builder(&paragraphStyle);
+        builder.pushStyle(&style);
+        builder.addText(doubleEmDash.data(), doubleEmDash.size());
+        auto paragraph = std::unique_ptr<textlayout::Paragraph>(builder.build());
+        paragraph->layout(520.0f);
+
+        auto snapshot = GlyphLayoutSnapshot::FromParagraph(*paragraph);
+        ASSERT_NE(snapshot, nullptr);
+        const auto descriptors = Descriptors(*snapshot);
+        ASSERT_EQ(descriptors.size(), 2u);
+        ASSERT_EQ(descriptors[0].typefaceId, descriptors[1].typefaceId);
+        // LXGW WenKai's GSUB ccmp substitutes the first U+2014 with an unmapped connecting glyph.
+        ASSERT_NE(descriptors[0].glyphId, descriptors[1].glyphId);
+        EXPECT_FLOAT_EQ(descriptors[0].y, descriptors[1].y);
+        EXPECT_FLOAT_EQ(descriptors[0].top, descriptors[1].top);
+        EXPECT_FLOAT_EQ(descriptors[0].bottom, descriptors[1].bottom);
+
+        auto painted = Bitmap();
+        SkCanvas canvas(painted);
+        paragraph->paint(&canvas, 0.0f, 0.0f);
+
+        const int leftCenterX = static_cast<int>(std::lround(descriptors[0].x + fontSize * 0.5f));
+        const int rightCenterX = static_cast<int>(std::lround(descriptors[1].x + fontSize * 0.5f));
+        ASSERT_GE(leftCenterX, 0);
+        ASSERT_LT(rightCenterX, painted.width());
+
+        std::vector<uint8_t> leftColumn;
+        std::vector<uint8_t> rightColumn;
+        leftColumn.reserve(static_cast<size_t>(painted.height()));
+        rightColumn.reserve(static_cast<size_t>(painted.height()));
+        bool hasInk = false;
+        for (int y = 0; y < painted.height(); ++y) {
+            const uint8_t leftAlpha = SkColorGetA(painted.getColor(leftCenterX, y));
+            const uint8_t rightAlpha = SkColorGetA(painted.getColor(rightCenterX, y));
+            hasInk = hasInk || leftAlpha > 0 || rightAlpha > 0;
+            leftColumn.push_back(leftAlpha);
+            rightColumn.push_back(rightAlpha);
+        }
+        ASSERT_TRUE(hasInk);
+        EXPECT_EQ(leftColumn, rightColumn);
+    }
+}
+
 }
