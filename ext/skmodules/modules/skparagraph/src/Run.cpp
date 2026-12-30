@@ -346,21 +346,44 @@ void Run::extend(const Cluster* cluster, SkScalar offset) {
 }
 
 void Run::compressAfter(Cluster* cluster, SkScalar amount) {
-    if (amount <= 0) {
+    this->compressCluster(cluster, 0, amount);
+}
+
+void Run::compressCluster(Cluster* cluster, SkScalar leadingTrim, SkScalar trailingTrim) {
+    const SkScalar totalTrim = leadingTrim + trailingTrim;
+    if (leadingTrim < 0 || trailingTrim < 0 || totalTrim <= 0) {
         return;
+    }
+    if (leadingTrim > 0) {
+        if (!fGlyphData->fHasOffsets) {
+            const size_t n = this->size();
+            auto data = GlyphData::Make(n, /*hasOffsets=*/true);
+            std::copy_n(fGlyphData->positions(), n + 1, data->positions());
+            std::copy_n(fGlyphData->clusterIndexes(), n + 1, data->clusterIndexes());
+            std::copy_n(fGlyphData->glyphs(), n, data->glyphs());
+            std::fill_n(data->offsets(), n, SkPoint{0, 0});
+            fGlyphData = std::move(data);
+        }
+        for (size_t i = cluster->startPos(); i < cluster->endPos(); ++i) {
+            if (fVertical) {
+                fGlyphData->offsets()[i].fY -= leadingTrim;
+            } else {
+                fGlyphData->offsets()[i].fX -= leadingTrim;
+            }
+        }
     }
     if (fVertical) {
         for (size_t i = cluster->endPos(); i <= this->size(); ++i) {
-            fGlyphData->positions()[i].fY -= amount;
+            fGlyphData->positions()[i].fY -= totalTrim;
         }
-        fAdvance.fY -= amount;
+        fAdvance.fY -= totalTrim;
     } else {
         for (size_t i = cluster->endPos(); i <= this->size(); ++i) {
-            fGlyphData->positions()[i].fX -= amount;
+            fGlyphData->positions()[i].fX -= totalTrim;
         }
-        fAdvance.fX -= amount;
+        fAdvance.fX -= totalTrim;
     }
-    cluster->space(-amount);
+    cluster->space(-totalTrim);
 }
 
 void Run::expandAfter(Cluster* cluster, SkScalar amount) {

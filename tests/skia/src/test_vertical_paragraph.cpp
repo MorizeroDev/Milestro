@@ -8067,4 +8067,182 @@ TEST_F(SkiaVerticalParagraph, V88_TateChuYokoIgnoresInheritedLineHeightBaseline)
     EXPECT_LE(ink.bottom(), boxes[0].rect.bottom() + 1);
 }
 
+TEST_F(SkiaVerticalParagraph, V89_VerticalCjkPunctuationCompressionAvoidsOverlapInHuxintingQuotes) {
+    constexpr SkScalar kSize = 27.0f;
+    const std::string text =
+            "到亭上，見余大喜曰：「湖中焉得更有此人！」及下船，舟子喃喃曰：「莫說相公癡，更有癡似相公者。」";
+
+    skia_text::TextStyle textStyle;
+    textStyle.setFontFamilies({SkString(kPrimaryFamily), SkString("LXGW WenKai"), SkString(kLatinFamily)});
+    textStyle.setFontSize(kSize);
+    textStyle.setLocale(SkString("zh-Hant"));
+    textStyle.setColor(SK_ColorBLACK);
+    textStyle.setHeight(1.65f);
+    textStyle.setHeightOverride(true);
+    textStyle.addFontFeature(SkString("chws"), 1);
+
+    auto paragraph = BuildConfiguredParagraph(text, textStyle, [&](skia_text::ParagraphStyle& style) {
+        style.setWritingMode(skia_text::WritingMode::kVerticalRl);
+        style.setWordBreakMode(skia_text::WordBreakMode::kAutoPhrase);
+        style.setTextWrapMode(skia_text::TextWrapMode::kPretty);
+        style.setHangingPunctuation(skia_text::kHangingFirst | skia_text::kHangingAllowEnd);
+    });
+    paragraph->layoutWithInlineExtent(515.0f);
+
+    const auto runs = SnapshotRuns(paragraph.get());
+    struct GlyphItem {
+        int line;
+        uint32_t start;
+        SkPoint origin;
+        SkRect ink;
+    };
+    std::vector<GlyphItem> items;
+    for (const auto& run: runs) {
+        for (size_t i = 0; i < run.glyphs.size(); ++i) {
+            items.push_back({run.line, run.starts[i], run.origin + run.positions[i], GlyphInkBounds(run, i)});
+        }
+    }
+    ASSERT_FALSE(items.empty());
+
+    // No two adjacent glyphs in the same column may overlap vertically.
+    for (size_t i = 1; i < items.size(); ++i) {
+        if (items[i].line != items[i - 1].line) {
+            continue;
+        }
+        EXPECT_GT(items[i].ink.top(), items[i - 1].ink.bottom() - 0.5f)
+                << "Vertical overlap at glyph " << i << " (utf8=" << items[i].start
+                << "): prevBottom=" << items[i - 1].ink.bottom()
+                << " curTop=" << items[i].ink.top();
+    }
+
+    // Verify exact quote pairs in the paragraph:
+    // 1. `！」` must not compress `！` into `」`.
+    // 2. `者。」` (zh-Hant centered period + closing quote) compresses cleanly without overlap.
+    // 3. `：「` trims `「`'s leading half while keeping `：` full-height.
+    auto findByUtf8 = [&](size_t utf8Offset) -> const GlyphItem* {
+        for (const auto& g: items) {
+            if (g.start == utf8Offset) {
+                return &g;
+            }
+        }
+        return nullptr;
+    };
+
+    const size_t bangPos = text.find("！");
+    const size_t closeAfterBangPos = text.find("」", bangPos);
+    ASSERT_NE(bangPos, std::string::npos);
+    ASSERT_NE(closeAfterBangPos, std::string::npos);
+    const GlyphItem* bang = findByUtf8(bangPos);
+    const GlyphItem* closeAfterBang = findByUtf8(closeAfterBangPos);
+    ASSERT_NE(bang, nullptr);
+    ASSERT_NE(closeAfterBang, nullptr);
+    ASSERT_EQ(bang->line, closeAfterBang->line);
+    EXPECT_NEAR(closeAfterBang->origin.y() - bang->origin.y(), kSize, 0.5f);
+    EXPECT_GT(closeAfterBang->ink.top(), bang->ink.bottom());
+
+    const size_t periodPos = text.rfind("。");
+    const size_t closeAfterPeriodPos = text.rfind("」");
+    ASSERT_NE(periodPos, std::string::npos);
+    ASSERT_NE(closeAfterPeriodPos, std::string::npos);
+    const GlyphItem* period = findByUtf8(periodPos);
+    const GlyphItem* closeAfterPeriod = findByUtf8(closeAfterPeriodPos);
+    ASSERT_NE(period, nullptr);
+    ASSERT_NE(closeAfterPeriod, nullptr);
+    ASSERT_EQ(period->line, closeAfterPeriod->line);
+    EXPECT_GT(closeAfterPeriod->ink.top(), period->ink.bottom() + 1.0f);
+    EXPECT_LT(closeAfterPeriod->ink.bottom() - period->ink.top(), kSize * 1.5f);
+
+    const size_t colonPos = text.find("：");
+    const size_t openAfterColonPos = text.find("「", colonPos);
+    ASSERT_NE(colonPos, std::string::npos);
+    ASSERT_NE(openAfterColonPos, std::string::npos);
+    const GlyphItem* colon = findByUtf8(colonPos);
+    const GlyphItem* openAfterColon = findByUtf8(openAfterColonPos);
+    ASSERT_NE(colon, nullptr);
+    ASSERT_NE(openAfterColon, nullptr);
+    ASSERT_EQ(colon->line, openAfterColon->line);
+    EXPECT_GT(openAfterColon->ink.top(), colon->ink.bottom() + 1.0f);
+    const auto colonBoxes = TightBoxes(paragraph.get(), Utf16Offset(text, colonPos), Utf16Offset(text, openAfterColonPos));
+    ASSERT_EQ(colonBoxes.size(), 1u);
+    EXPECT_NEAR(colonBoxes[0].rect.height(), kSize, 0.5f);
+}
+
+TEST_F(SkiaVerticalParagraph, V90_VerticalPunctuationFallbackPairMatrixAndCrossRunOffsets) {
+    constexpr SkScalar kSize = 36.0f;
+    auto measure = [&](const std::string& text, const char* locale, int chws) {
+        skia_text::TextStyle style;
+        style.setFontFamilies({SkString(kPrimaryFamily)});
+        style.setFontSize(kSize);
+        style.setLocale(SkString(locale));
+        style.setColor(SK_ColorBLACK);
+        style.addFontFeature(SkString("chws"), chws);
+        auto paragraph = BuildParagraph(text, style, {});
+        paragraph->layoutWithInlineExtent(std::numeric_limits<SkScalar>::infinity());
+        return paragraph;
+    };
+
+    auto expectNoOverlap = [](skia_text::Paragraph* paragraph, const char* label) {
+        const auto runs = SnapshotRuns(paragraph);
+        std::vector<SkRect> inks;
+        for (const auto& run: runs) {
+            for (size_t i = 0; i < run.glyphs.size(); ++i) {
+                inks.push_back(GlyphInkBounds(run, i));
+            }
+        }
+        ASSERT_GE(inks.size(), 2u) << label;
+        for (size_t i = 1; i < inks.size(); ++i) {
+            EXPECT_GT(inks[i].top(), inks[i - 1].bottom() - 0.5f)
+                    << label << " idx=" << i << " prevB=" << inks[i - 1].bottom() << " curT=" << inks[i].top();
+        }
+    };
+
+    // Pairs that must NOT be compressed in vertical Source Han Sans VF:
+    for (const char* locale: {"zh-Hant", "zh-Hans", "ja"}) {
+        for (const char* pair: {"人！」", "人？」", "「」", "（）", "……", "！？"}) {
+            auto on = measure(pair, locale, 1);
+            auto off = measure(pair, locale, 0);
+            expectNoOverlap(on.get(), pair);
+            EXPECT_NEAR(on->getLayoutMetrics().longestInlineExtent,
+                        off->getLayoutMetrics().longestInlineExtent,
+                        0.5f)
+                    << "locale=" << locale << " pair=" << pair;
+        }
+    }
+
+    // Pairs that SHOULD be compressed cleanly without overlap:
+    for (const char* locale: {"zh-Hant", "zh-Hans", "ja"}) {
+        for (const char* pair: {"者。」", "曰：「", "「『", "」「", "、，"}) {
+            auto on = measure(pair, locale, 1);
+            auto off = measure(pair, locale, 0);
+            expectNoOverlap(on.get(), pair);
+            EXPECT_NEAR(off->getLayoutMetrics().longestInlineExtent - on->getLayoutMetrics().longestInlineExtent,
+                        kSize * 0.5f,
+                        1.0f)
+                    << "locale=" << locale << " pair=" << pair;
+        }
+    }
+
+    // Multi-run vertical punctuation compression must update subsequent run offsets
+    // so there is no gap or overlap after a compressed run.
+    auto styleA = PrimaryStyle(kSize);
+    styleA.setLocale(SkString("zh-Hant"));
+    styleA.addFontFeature(SkString("chws"), 1);
+    auto styleB = styleA;
+    styleB.setColor(SK_ColorBLUE);
+    auto multiRun = BuildCustomParagraph({}, [&](skia_text::ParagraphBuilder* builder) {
+        builder->pushStyle(styleA);
+        builder->addText("者。", strlen("者。"));
+        builder->pop();
+        builder->pushStyle(styleB);
+        builder->addText("」及", strlen("」及"));
+        builder->pop();
+    });
+    multiRun->layoutWithInlineExtent(std::numeric_limits<SkScalar>::infinity());
+    auto singleRun = measure("者。」及", "zh-Hant", 1);
+    expectNoOverlap(multiRun.get(), "multiRun");
+    EXPECT_NEAR(multiRun->getLayoutMetrics().longestInlineExtent,
+                singleRun->getLayoutMetrics().longestInlineExtent,
+                0.5f);
+}
+
 } // namespace

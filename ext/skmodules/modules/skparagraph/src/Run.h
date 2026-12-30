@@ -158,6 +158,9 @@ public:
     // Reduce the advance after a cluster and move following glyphs with it.
     // This is used by the paragraph-level CJK punctuation-spacing fallback.
     void compressAfter(Cluster* cluster, SkScalar amount);
+    // Trim leading and/or trailing inline advance of a cluster (shifting its
+    // glyphs by -leadingTrim so ink stays aligned with the trimmed cell).
+    void compressCluster(Cluster* cluster, SkScalar leadingTrim, SkScalar trailingTrim);
     // Inserts extra advance after the cluster; the inverse of compressAfter
     void expandAfter(Cluster* cluster, SkScalar amount);
 

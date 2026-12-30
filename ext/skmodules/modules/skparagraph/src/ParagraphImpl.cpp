@@ -1153,30 +1153,86 @@ void ParagraphImpl::buildClusterTable() {
 
 namespace {
 
-bool IsCjkPunctuation(SkUnichar ch) {
+enum class CjkPunctuationRole {
+    kNone,
+    kOpen,
+    kClose,
+    kDot,
+    kColonOrMark,
+    kMiddleDot,
+};
+
+CjkPunctuationRole ClassifyCjkPunctuationCodePoint(SkUnichar ch) {
     switch (ch) {
+        case 0x3008: // 〈
+        case 0x300A: // 《
+        case 0x300C: // 「
+        case 0x300E: // 『
+        case 0x3010: // 【
+        case 0x3014: // 〔
+        case 0x3016: // 〖
+        case 0x3018: // 〘
+        case 0x301A: // 〚
+        case 0x301D: // 〝
+        case 0xFF08: // （
+        case 0xFF3B: // ［
+        case 0xFF5B: // ｛
+        case 0xFF5F: // ｟
+        case 0x2018: // ‘
+        case 0x201C: // “
+            return CjkPunctuationRole::kOpen;
+
+        case 0x3009: // 〉
+        case 0x300B: // 》
+        case 0x300D: // 」
+        case 0x300F: // 』
+        case 0x3011: // 】
+        case 0x3015: // 〕
+        case 0x3017: // 〗
+        case 0x3019: // 〙
+        case 0x301B: // 〛
+        case 0x301E: // 〞
+        case 0x301F: // 〟
+        case 0xFF09: // ）
+        case 0xFF3D: // ］
+        case 0xFF5D: // ｝
+        case 0xFF60: // ｠
+        case 0x2019: // ’
+        case 0x201D: // ”
+            return CjkPunctuationRole::kClose;
+
         case 0x3001: // 、
         case 0x3002: // 。
-        case 0x3008: case 0x3009: // 〈〉
-        case 0x300A: case 0x300B: // 《》
-        case 0x300C: case 0x300D: // 「」
-        case 0x300E: case 0x300F: // 『』
-        case 0x3010: case 0x3011: // 【】
-        case 0x3014: case 0x3015: // 〔〕
-        case 0x3016: case 0x3017: // 〖〗
-        case 0x301A: case 0x301B: // 〚〛
-        case 0xFF08: case 0xFF09: // （）
-        case 0xFF1A: case 0xFF1B: // ：；
-        case 0xFF0C: case 0xFF0E: // ，．
-        case 0xFF01: case 0xFF1F: // ！？
-        case 0x201C: case 0x201D: // “ ”
-        case 0x2018: case 0x2019: // ‘ ’
-        case 0x2026: // …
-            return true;
+        case 0xFF0C: // ，
+        case 0xFF0E: // ．
+            return CjkPunctuationRole::kDot;
+
+        case 0xFF1A: // ：
+        case 0xFF1B: // ；
+        case 0xFF01: // ！
+        case 0xFF1F: // ？
+            return CjkPunctuationRole::kColonOrMark;
+
+        case 0x30FB: // ・
+            return CjkPunctuationRole::kMiddleDot;
+
         default:
-            return false;
+            return CjkPunctuationRole::kNone;
     }
 }
+
+enum class CjkPunctuationTrimSide {
+    kNone,
+    kLeading,   // Ink sits in trailing half [0.5, 1.0]; trim leading half (-0.5em shift & advance)
+    kTrailing,  // Ink sits in leading half [0.0, 0.5]; trim trailing half (-0.5em advance)
+    kCentered,  // Ink sits centered in [0.25, 0.75]; trim both sides (-0.25em shift, -0.5em advance)
+    kFull,      // Full-em punctuation glyph with no half-em trimmable whitespace
+};
+
+struct CjkPunctuationInfo {
+    CjkPunctuationTrimSide side = CjkPunctuationTrimSide::kNone;
+    SkScalar baseAdvance = 0;
+};
 
 SkUnichar FirstCodePoint(ParagraphImpl* owner, const Cluster& cluster) {
     const auto text = owner->text(cluster.textRange());
@@ -1185,13 +1241,105 @@ SkUnichar FirstCodePoint(ParagraphImpl* owner, const Cluster& cluster) {
     return ptr < end ? SkUTF::NextUTF8(&ptr, end) : -1;
 }
 
-bool IsChwsEnabled(const TextStyle& style) {
+bool IsChwsEnabled(const TextStyle& style, bool uprightVertical) {
+    bool enabled = false;
     for (const auto& feature : style.getFontFeatures()) {
-        if (feature.fName.equals("chws")) {
-            return feature.fValue != 0;
+        if (feature.fName.equals("chws") || (uprightVertical && feature.fName.equals("vchw"))) {
+            enabled = feature.fValue != 0;
         }
     }
-    return false;
+    return enabled;
+}
+
+CjkPunctuationInfo ClassifyCjkPunctuationCluster(ParagraphImpl* owner, const Cluster& cluster) {
+    if (cluster.textRange().empty() || cluster.runIndex() == EMPTY_RUN) {
+        return {};
+    }
+    const CjkPunctuationRole role = ClassifyCjkPunctuationCodePoint(FirstCodePoint(owner, cluster));
+    if (role == CjkPunctuationRole::kNone) {
+        return {};
+    }
+
+    const Run& run = cluster.run(owner);
+    if (run.isPlaceholder() || !run.leftToRight() ||
+        cluster.endPos() != cluster.startPos() + 1 ||
+        cluster.startPos() >= run.size()) {
+        return {};
+    }
+
+    const SkScalar fontSize = run.font().getSize();
+    const SkScalar baseAdvance = cluster.width() - cluster.getHalfLetterSpacing() * 2.0f;
+    if (!SkIsFinite(fontSize) || fontSize <= 0 ||
+        !SkIsFinite(baseAdvance) || baseAdvance < fontSize * 0.75f || baseAdvance > fontSize * 1.25f) {
+        return {};
+    }
+
+    const SkGlyphID glyph = run.glyphs()[cluster.startPos()];
+    const SkRect bounds = run.font().getBounds(glyph, nullptr);
+    if (bounds.isEmpty() || !bounds.isFinite()) {
+        return {};
+    }
+
+    const SkPoint offset = run.glyphOffset(cluster.startPos());
+    SkScalar inkStart = 0;
+    SkScalar inkEnd = 0;
+    if (run.isVertical()) {
+        if (run.isSideways()) {
+            inkStart = offset.fY + bounds.fLeft;
+            inkEnd = offset.fY + bounds.fRight;
+        } else {
+            inkStart = offset.fY + bounds.fTop;
+            inkEnd = offset.fY + bounds.fBottom;
+        }
+    } else {
+        inkStart = offset.fX + bounds.fLeft;
+        inkEnd = offset.fX + bounds.fRight;
+    }
+
+    const SkScalar startFrac = inkStart / baseAdvance;
+    const SkScalar endFrac = inkEnd / baseAdvance;
+    const SkScalar spanFrac = endFrac - startFrac;
+
+    // Small tolerance accommodates minor outline overshoot (e.g. 》 ending at ~0.505em).
+    constexpr SkScalar kHalfTolerance = 0.03f;
+    constexpr SkScalar kQuarterMin = 0.25f - 0.02f;
+    constexpr SkScalar kQuarterMax = 0.75f + 0.02f;
+    constexpr SkScalar kCenteredMaxSpan = 0.45f;
+
+    CjkPunctuationTrimSide side = CjkPunctuationTrimSide::kFull;
+    switch (role) {
+        case CjkPunctuationRole::kOpen:
+            side = startFrac >= 0.5f - kHalfTolerance
+                    ? CjkPunctuationTrimSide::kLeading
+                    : CjkPunctuationTrimSide::kFull;
+            break;
+
+        case CjkPunctuationRole::kClose:
+            side = endFrac <= 0.5f + kHalfTolerance
+                    ? CjkPunctuationTrimSide::kTrailing
+                    : CjkPunctuationTrimSide::kFull;
+            break;
+
+        case CjkPunctuationRole::kDot:
+        case CjkPunctuationRole::kColonOrMark:
+            if (endFrac <= 0.5f + kHalfTolerance) {
+                side = CjkPunctuationTrimSide::kTrailing;
+            } else if (startFrac >= kQuarterMin && endFrac <= kQuarterMax && spanFrac <= kCenteredMaxSpan) {
+                side = CjkPunctuationTrimSide::kCentered;
+            }
+            break;
+
+        case CjkPunctuationRole::kMiddleDot:
+            if (startFrac >= kQuarterMin && endFrac <= kQuarterMax && spanFrac <= kCenteredMaxSpan) {
+                side = CjkPunctuationTrimSide::kCentered;
+            }
+            break;
+
+        case CjkPunctuationRole::kNone:
+            side = CjkPunctuationTrimSide::kNone;
+            break;
+    }
+    return {side, baseAdvance};
 }
 
 bool IsAutospaceIdeograph(SkUnichar ch) {
@@ -1283,41 +1431,99 @@ void ParagraphImpl::applyTextAutospace() {
 }
 
 void ParagraphImpl::applyCjkPunctuationCompression() {
-    // This is the Chromium text-spacing-trim fallback for horizontal fonts
-    // without chws, and for vertical fonts without vchw. Upright vertical runs
-    // that shaped with vchw are already compressed by the font.
-    // Compress only the first member of an adjacent punctuation pair. Thus a
-    // trailing punctuation mark remains full width, while `、，。` compresses
-    // the first two marks.
-    for (size_t index = 0; index + 1 < fClusters.size(); ++index) {
-        auto& current = fClusters[index];
-        auto& next = fClusters[index + 1];
-        if (current.textRange().empty() || next.textRange().empty() ||
-            !IsCjkPunctuation(FirstCodePoint(this, current)) ||
-            !IsCjkPunctuation(FirstCodePoint(this, next)) ||
-            current.runIndex() == EMPTY_RUN || next.runIndex() == EMPTY_RUN) {
-            continue;
-        }
+    // Chromium-style text-spacing-trim fallback for horizontal fonts without chws
+    // and vertical fonts without vchw. Upright vertical runs that shaped with vchw
+    // are already compressed by the font.
+    //
+    // Classify each fullwidth punctuation glyph from its shaped ink bounds so
+    // locale-specific forms (e.g. zh-Hant centered periods/commas) and full-height
+    // vertical marks (`！`, `？`, `：`, `；`) are handled without colliding:
+    // - kTrailing (closing brackets, corner periods/commas): trim trailing half.
+    // - kLeading (opening brackets): trim leading half (shift glyph by -0.5em).
+    // - kCentered (centered periods/commas/colons): trim quarter-em on each side
+    //   (-0.25em shift, -0.5em advance), matching halt/vhal metrics.
+    // - kFull (full-height vertical `！`/`？`/`：`/`；`, etc.): never trim itself.
+    if (fClusters.size() < 2) {
+        return;
+    }
 
+    std::vector<CjkPunctuationInfo> infos(fClusters.size());
+    for (size_t i = 0; i < fClusters.size(); ++i) {
+        infos[i] = ClassifyCjkPunctuationCluster(this, fClusters[i]);
+    }
+
+    std::vector<bool> trimmed(fClusters.size(), false);
+    std::vector<SkScalar> runInlineDelta(this->isVertical() ? fRuns.size() : 0, 0);
+    bool anyVerticalCompressed = false;
+
+    auto canTrimCluster = [&](size_t clusterIdx) -> bool {
+        if (trimmed[clusterIdx]) {
+            return false;
+        }
+        Cluster& cluster = fClusters[clusterIdx];
+        Run& run = cluster.run(this);
+        if (run.isVertical() && run.vchwEnabled()) {
+            return false;
+        }
         const auto styleIndex = std::partition_point(
                 fTextStyles.begin(), fTextStyles.end(), [&](const Block& block) {
-                    return block.fRange.end <= current.textRange().start;
+                    return block.fRange.end <= cluster.textRange().start;
                 });
-        if (styleIndex == fTextStyles.end() || !IsChwsEnabled(styleIndex->fStyle)) {
+        if (styleIndex == fTextStyles.end()) {
+            return false;
+        }
+        const bool uprightVertical = run.isVertical() && !run.isSideways();
+        return IsChwsEnabled(styleIndex->fStyle, uprightVertical);
+    };
+
+    auto applyTrim = [&](size_t clusterIdx, SkScalar leadingTrim, SkScalar trailingTrim) {
+        const SkScalar totalTrim = leadingTrim + trailingTrim;
+        if (totalTrim <= 0) {
+            return;
+        }
+        Cluster& cluster = fClusters[clusterIdx];
+        Run& run = cluster.run(this);
+        run.compressCluster(&cluster, leadingTrim, trailingTrim);
+        trimmed[clusterIdx] = true;
+        if (run.isVertical()) {
+            runInlineDelta[run.index()] -= totalTrim;
+            anyVerticalCompressed = true;
+        } else {
+            fMaxIntrinsicWidth -= totalTrim;
+        }
+    };
+
+    for (size_t index = 0; index + 1 < fClusters.size(); ++index) {
+        const CjkPunctuationInfo& cur = infos[index];
+        const CjkPunctuationInfo& next = infos[index + 1];
+        if (cur.side == CjkPunctuationTrimSide::kNone ||
+            next.side == CjkPunctuationTrimSide::kNone) {
             continue;
         }
 
-        const SkScalar amount = std::min(current.width(), next.width()) * 0.5f;
-        if (amount <= 0) {
-            continue;
+        if (cur.side == CjkPunctuationTrimSide::kTrailing) {
+            if (canTrimCluster(index)) {
+                applyTrim(index, 0, cur.baseAdvance * 0.5f);
+            }
+        } else if (next.side == CjkPunctuationTrimSide::kLeading) {
+            if (canTrimCluster(index + 1)) {
+                applyTrim(index + 1, next.baseAdvance * 0.5f, 0);
+            }
+        } else if (cur.side == CjkPunctuationTrimSide::kCentered &&
+                   (next.side == CjkPunctuationTrimSide::kTrailing ||
+                    next.side == CjkPunctuationTrimSide::kCentered)) {
+            if (canTrimCluster(index)) {
+                const SkScalar quarter = cur.baseAdvance * 0.25f;
+                applyTrim(index, quarter, quarter);
+            }
         }
-        Run& run = current.run(this);
-        if (run.isVertical() && run.vchwEnabled()) {
-            continue;
-        }
-        run.compressAfter(&current, amount);
-        if (!run.isVertical()) {
-            fMaxIntrinsicWidth -= amount;
+    }
+
+    if (anyVerticalCompressed) {
+        SkScalar cumulative = 0;
+        for (size_t r = 0; r < fRuns.size(); ++r) {
+            fRuns[r].fOffset.fY += cumulative;
+            cumulative += runInlineDelta[r];
         }
     }
 }
@@ -3073,12 +3279,14 @@ void ParagraphImpl::extendedVisit(const ExtendedVisitor& visitor) {
                         }
                         clusterPtr = &clusterStorage[0];
                     }
-                    std::vector<SkPoint> rubyPositions;
-                    if (hasRuby()) {
+                    const bool needAdjustedPositions = hasRuby() || !run->offsets().empty();
+                    std::vector<SkPoint> adjustedPositions;
+                    if (needAdjustedPositions) {
+                        adjustedPositions.reserve(context.size);
                         for (size_t index = context.pos; index < context.pos + context.size; ++index) {
                             auto position = run->positions()[index] + run->glyphOffset(index);
                             if (!run->fJustificationShifts.empty()) position.fX += run->fJustificationShifts[index].fX;
-                            rubyPositions.push_back(position);
+                            adjustedPositions.push_back(position);
                         }
                     }
                     const Paragraph::ExtendedVisitorInfo info = {
@@ -3087,7 +3295,7 @@ void ParagraphImpl::extendedVisit(const ExtendedVisitor& visitor) {
                         SkSize::Make(rect.width(), rect.height()),
                         SkToS16(context.size),
                         &run->glyphs()[context.pos],
-                        hasRuby() ? rubyPositions.data() : &run->fGlyphData->positions()[context.pos],
+                        needAdjustedPositions ? adjustedPositions.data() : &run->fGlyphData->positions()[context.pos],
                         &glyphBounds[context.pos],
                         clusterPtr,
                         0,  // flags
