@@ -99,11 +99,31 @@ namespace Milestro.Tests
         public void MarkdownAcquiresAndReleasesImages()
         {
             const string parserId = "markdown";
+            if (!RichTextParserService.TryCreate(parserId, out var parser) || parser == null)
+            {
+                var targetGroup = UnityEditor.BuildPipeline.GetBuildTargetGroup(
+                    UnityEditor.EditorUserBuildSettings.activeBuildTarget);
+                var namedTarget = targetGroup == UnityEditor.BuildTargetGroup.Standalone &&
+                                  UnityEditor.EditorUserBuildSettings.standaloneBuildSubtarget ==
+                                  UnityEditor.StandaloneBuildSubtarget.Server
+                    ? UnityEditor.Build.NamedBuildTarget.Server
+                    : targetGroup == UnityEditor.BuildTargetGroup.Unknown
+                        ? UnityEditor.Build.NamedBuildTarget.Standalone
+                        : UnityEditor.Build.NamedBuildTarget.FromBuildTargetGroup(targetGroup);
+                if (UnityEditor.PlayerSettings.GetApiCompatibilityLevel(namedTarget) !=
+                    UnityEditor.ApiCompatibilityLevel.NET_Standard)
+                {
+                    Assert.Ignore(
+                        "Markdown parser is excluded when API Compatibility Level is not .NET Standard 2.1.");
+                }
+
+                Assert.Fail("Expected the \"markdown\" rich-text parser to be registered under .NET Standard 2.1.");
+            }
+
             const string content = "![coin](coin)";
             var provider = new Provider { Resource = new ImageResource(sprite) };
             ImageResources.Providers.DefaultProvider = provider;
-            var parser = RichTextParserService.Create(parserId);
-            var payload = parser.Parse(content, new RichTextParseContext());
+            var payload = parser!.Parse(content, new RichTextParseContext());
             using (var session = new InlineImageSession())
             {
                 session.Bind(payload, content, parserId);

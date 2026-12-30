@@ -5,7 +5,8 @@ PluginImporter:
   serializedVersion: 2
   iconMap: {}
   executionOrder: {}
-  defineConstraints: []
+  defineConstraints:
+  - NET_STANDARD_2_1
   isPreloaded: 0
   isOverridable: 0
   isExplicitlyReferenced: 1

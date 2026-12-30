@@ -5,7 +5,9 @@ using System.Reflection;
 using Milestro.Components;
 using Milestro.Extensions;
 using Milestro.Model;
+#if NET_STANDARD_2_1
 using Milestro.RichText.Markdown;
+#endif
 using Milestro.RichText.TMPro;
 using Milestro.RichTextParser;
 using Milestro.Skia.TextLayout;
@@ -21,16 +23,20 @@ namespace Milestro.Demo.Showcase.Pages
         private enum ParserTab
         {
             Xml,
+#if NET_STANDARD_2_1
             Markdown,
+#endif
             Tmpro
         }
 
+#if NET_STANDARD_2_1
         private enum MarkdownThemePreset
         {
             Default,
             CyanDocs,
             Editorial
         }
+#endif
 
         private const string HorizontalExampleResourcePath = "Demo/Examples/horizontal-example";
 
@@ -46,7 +52,9 @@ namespace Milestro.Demo.Showcase.Pages
         private TextBlock? m_headerLead;
 
         private Button? m_xmlTabButton;
+#if NET_STANDARD_2_1
         private Button? m_markdownTabButton;
+#endif
         private Button? m_tmproTabButton;
         private TextLabel? m_tmproTabLabel;
         private Button? m_splitToggleButton;
@@ -66,16 +74,20 @@ namespace Milestro.Demo.Showcase.Pages
         private TextLabel? m_fontSizeLabel;
         private TextBlock? m_alignSectionTitle;
         private readonly Dictionary<TextAlign, Button> m_alignButtons = new();
+#if NET_STANDARD_2_1
         private RectTransform? m_markdownSectionRoot;
         private TextBlock? m_markdownSectionTitle;
         private readonly Dictionary<MarkdownThemePreset, Button> m_markdownPresetButtons = new();
         private Toggle? m_strikeTasksToggle;
         private TextLabel? m_strikeTasksLabel;
+#endif
 
         private ParserTab m_activeTab = ParserTab.Xml;
+#if NET_STANDARD_2_1
         private MarkdownThemePreset m_activeMarkdownPreset = MarkdownThemePreset.Default;
         private bool m_strikethroughCompletedTasks;
         private bool m_syncingMarkdownToggle;
+#endif
         private bool m_syncingSourceEditor;
         private bool m_splitSourceVisible;
         private TextAlign m_activeAlign = TextAlign.Start;
@@ -106,7 +118,9 @@ namespace Milestro.Demo.Showcase.Pages
             var tabBar = ui.CreateFlowRow(root, "ParserTabBar", spacingX: 8f, spacingY: 8f);
 
             m_xmlTabButton = ui.CreateButton(tabBar, "Tab_XML", "Milestro XML", () => SelectTab(ParserTab.Xml), activeStyle: true);
+#if NET_STANDARD_2_1
             m_markdownTabButton = ui.CreateButton(tabBar, "Tab_Markdown", "Markdown", () => SelectTab(ParserTab.Markdown), activeStyle: false);
+#endif
             m_tmproTabButton = ui.CreateButton(tabBar, "Tab_TMPro", ShowcaseLocalization.T("tab.tmpro"), () => SelectTab(ParserTab.Tmpro), activeStyle: false);
             m_tmproTabLabel = m_tmproTabButton.GetComponentInChildren<TextLabel>(true);
 
@@ -255,6 +269,7 @@ namespace Milestro.Demo.Showcase.Pages
                 m_alignButtons[align] = btn;
             }
 
+#if NET_STANDARD_2_1
             // MarkdownStyleOptions Inspector Section (shown when viewing Markdown)
             var mdBody = ui.CreateInspectorSection(inspectorContainer, GetLocalizedMarkdownSectionTitle());
             m_markdownSectionRoot = mdBody.parent as RectTransform;
@@ -316,6 +331,7 @@ namespace Milestro.Demo.Showcase.Pages
             }
 
             UpdateMarkdownInspectorVisibility();
+#endif
         }
 
         public override void RefreshLocalization()
@@ -342,8 +358,10 @@ namespace Milestro.Demo.Showcase.Pages
             if (m_typoSectionTitle != null) m_typoSectionTitle.Text = ShowcaseLocalization.T("insp.typo");
             if (m_fontSizeLabel != null) m_fontSizeLabel.Text = ShowcaseLocalization.T("insp.fontSize");
             if (m_alignSectionTitle != null) m_alignSectionTitle.Text = ShowcaseLocalization.T("insp.align");
+#if NET_STANDARD_2_1
             if (m_markdownSectionTitle != null) m_markdownSectionTitle.Text = GetLocalizedMarkdownSectionTitle();
             if (m_strikeTasksLabel != null) m_strikeTasksLabel.Text = GetLocalizedStrikeTasksLabel();
+#endif
 
             if (m_renderedProducer != null)
             {
@@ -354,7 +372,9 @@ namespace Milestro.Demo.Showcase.Pages
         public void Dispose()
         {
             ShowcaseSharedState.OnFontSizeChanged -= HandleSharedFontSizeChanged;
+#if NET_STANDARD_2_1
             MarkdownRichTextParser.DefaultOptions = new MarkdownStyleOptions();
+#endif
         }
 
         private void HandleSharedFontSizeChanged(float newSize)
@@ -416,7 +436,9 @@ namespace Milestro.Demo.Showcase.Pages
             if (m_ui != null)
             {
                 if (m_xmlTabButton != null) m_ui.SetButtonActiveStyle(m_xmlTabButton, m_activeTab == ParserTab.Xml);
+#if NET_STANDARD_2_1
                 if (m_markdownTabButton != null) m_ui.SetButtonActiveStyle(m_markdownTabButton, m_activeTab == ParserTab.Markdown);
+#endif
                 if (m_tmproTabButton != null) m_ui.SetButtonActiveStyle(m_tmproTabButton, m_activeTab == ParserTab.Tmpro);
             }
 
@@ -425,6 +447,7 @@ namespace Milestro.Demo.Showcase.Pages
 
             switch (m_activeTab)
             {
+#if NET_STANDARD_2_1
                 case ParserTab.Markdown:
                     MarkdownRichTextParser.DefaultOptions = BuildMarkdownStyleOptions(
                         m_activeMarkdownPreset,
@@ -432,6 +455,7 @@ namespace Milestro.Demo.Showcase.Pages
                     parserId = MarkdownRichTextParser.Id;
                     sampleContent = MarkdownSample;
                     break;
+#endif
                 case ParserTab.Tmpro:
                     parserId = TMProRichTextParser.Id;
                     sampleContent = TmproSample;
@@ -442,7 +466,9 @@ namespace Milestro.Demo.Showcase.Pages
                     break;
             }
 
+#if NET_STANDARD_2_1
             UpdateMarkdownInspectorVisibility();
+#endif
             m_activeParserId = parserId;
             m_activeSourceText = sampleContent;
             SetErrorBanner(null);
@@ -532,6 +558,7 @@ namespace Milestro.Demo.Showcase.Pages
             }
         }
 
+#if NET_STANDARD_2_1
         private void SetMarkdownPreset(MarkdownThemePreset preset)
         {
             m_activeMarkdownPreset = preset;
@@ -657,6 +684,7 @@ namespace Milestro.Demo.Showcase.Pages
                 _ => "Strikethrough Completed [x]"
             };
         }
+#endif
 
         private static TextBlock CreateScrollableTextViewport(
             Transform parent,
@@ -1293,6 +1321,7 @@ namespace Milestro.Demo.Showcase.Pages
                 "<span style=\"font-feature-settings: 'chws' 1\">「标点挤压」，测试。</span></p>";
         }
 
+#if NET_STANDARD_2_1
         private const string MarkdownSample =
 @"# Milestro Markdown & `MarkdownStyleOptions`
 
@@ -1300,13 +1329,13 @@ CommonMark + Markdig emphasis extras & task lists rendered directly through **Mi
 
 ---
 
-## Inline Code & Multilingual Mixing
+" + @"## Inline Code & Multilingual Mixing
 
 - **Bold**, *Italic*, ***Bold Italic***, and ~~Strikethrough~~
 - Literal case inside headings & inline code: `producer.richTextParserId = MarkdownRichTextParser.Id;`
 - Multilingual: 简体中文、繁體中文、日本語、한국어与 English 混排
 
-## Release Checklist (Task Lists)
+" + @"## Release Checklist (Task Lists)
 
 - [x] BudouX phrase breaking (`word-break: auto-phrase`) & `text-wrap: pretty`
 - [x] Vertical-RL / Vertical-LR & dual-side `<ruby>` annotations
@@ -1335,6 +1364,7 @@ var parser = new MarkdownRichTextParser(new MarkdownStyleOptions {
 
 Visit [Milestro Documentation](https://example.com/milestro) for full parser options.
 ";
+#endif
 
         private const string TmproSample =
 @"<size=145%><b><color=#7DD3FC>TMPro Compatibility Layer</color></b></size>

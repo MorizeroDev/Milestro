@@ -12,7 +12,9 @@
         "Markdig.dll"
     ],
     "autoReferenced": true,
-    "defineConstraints": [],
+    "defineConstraints": [
+        "NET_STANDARD_2_1"
+    ],
     "versionDefines": [],
     "noEngineReferences": false
 }
