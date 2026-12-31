@@ -537,4 +537,202 @@ namespace MilestroDocsPreview
             }
         }
     }
+
+    /// <summary>
+    /// Premultiplied-alpha floating-point drawing surface supporting true Porter-Duff SrcOver
+    /// compositing on a transparent canvas without dark/light fringe artifacts.
+    /// </summary>
+    internal sealed class PremulSurface
+    {
+        public readonly int Width;
+        public readonly int Height;
+        private readonly float[] _pr;
+        private readonly float[] _pg;
+        private readonly float[] _pb;
+        private readonly float[] _pa;
+
+        public PremulSurface(int width, int height)
+        {
+            Width = width;
+            Height = height;
+            int n = width * height;
+            _pr = new float[n];
+            _pg = new float[n];
+            _pb = new float[n];
+            _pa = new float[n];
+        }
+
+        public void BlendPixel(int x, int y, byte r, byte g, byte b, float alpha)
+        {
+            if (x < 0 || x >= Width || y < 0 || y >= Height || alpha <= 0f) return;
+            if (alpha > 1f) alpha = 1f;
+            int idx = y * Width + x;
+            float inv = 1f - alpha;
+            _pr[idx] = (r / 255f) * alpha + _pr[idx] * inv;
+            _pg[idx] = (g / 255f) * alpha + _pg[idx] * inv;
+            _pb[idx] = (b / 255f) * alpha + _pb[idx] * inv;
+            _pa[idx] = alpha + _pa[idx] * inv;
+        }
+
+        public void FillRect(int x0, int y0, int x1, int y1, Rgba c)
+        {
+            float a = c.A / 255f;
+            for (int y = Math.Max(0, y0); y < Math.Min(Height, y1); y++)
+                for (int x = Math.Max(0, x0); x < Math.Min(Width, x1); x++)
+                    BlendPixel(x, y, c.R, c.G, c.B, a);
+        }
+
+        private static float SdfRoundedBox(float px, float py, float cx, float cy, float hx, float hy, float r)
+        {
+            float qx = MathF.Abs(px - cx) - hx + r;
+            float qy = MathF.Abs(py - cy) - hy + r;
+            return MathF.Min(MathF.Max(qx, qy), 0f) +
+                   MathF.Sqrt(MathF.Max(qx, 0f) * MathF.Max(qx, 0f) + MathF.Max(qy, 0f) * MathF.Max(qy, 0f)) - r;
+        }
+
+        public void FillRoundedRect(
+            float x0, float y0, float x1, float y1, float radius,
+            Rgba fill, Rgba? border = null, float borderW = 0f,
+            int? clipY0 = null, int? clipY1 = null)
+        {
+            float cx = (x0 + x1) * 0.5f;
+            float cy = (y0 + y1) * 0.5f;
+            float hx = (x1 - x0) * 0.5f;
+            float hy = (y1 - y0) * 0.5f;
+            int minX = Math.Max(0, (int)MathF.Floor(x0 - 2));
+            int maxX = Math.Min(Width - 1, (int)MathF.Ceiling(x1 + 2));
+            int minY = Math.Max(clipY0 ?? 0, (int)MathF.Floor(y0 - 2));
+            int maxY = Math.Min((clipY1 ?? Height) - 1, (int)MathF.Ceiling(y1 + 2));
+            float fillA = fill.A / 255f;
+
+            for (int y = minY; y <= maxY; y++)
+            {
+                for (int x = minX; x <= maxX; x++)
+                {
+                    float d = SdfRoundedBox(x + 0.5f, y + 0.5f, cx, cy, hx, hy, radius);
+                    float outerCov = Math.Clamp(0.5f - d, 0f, 1f);
+                    if (outerCov <= 0f) continue;
+
+                    if (fillA > 0f)
+                        BlendPixel(x, y, fill.R, fill.G, fill.B, outerCov * fillA);
+
+                    if (border.HasValue && borderW > 0f && border.Value.A > 0)
+                    {
+                        float innerCov = Math.Clamp(0.5f - (d + borderW), 0f, 1f);
+                        float ringCov = Math.Clamp(outerCov - innerCov, 0f, 1f);
+                        if (ringCov > 0f)
+                        {
+                            var bd = border.Value;
+                            BlendPixel(x, y, bd.R, bd.G, bd.B, ringCov * (bd.A / 255f));
+                        }
+                    }
+                }
+            }
+        }
+
+        public void CompositeParagraph(Paragraph para, float x, float y)
+        {
+            var premul = EngineHost.PaintParagraphBuffer(Width, Height, para, x, y);
+            CompositePremulBuffer(premul);
+        }
+
+        public void CompositePremulBuffer(byte[] premul)
+        {
+            int n = Width * Height;
+            for (int i = 0; i < n; i++)
+            {
+                int off = i * 4;
+                byte saByte = premul[off + 3];
+                if (saByte == 0) continue;
+                float sa = saByte / 255f;
+                float inv = 1f - sa;
+                _pr[i] = (premul[off] / 255f) + _pr[i] * inv;
+                _pg[i] = (premul[off + 1] / 255f) + _pg[i] * inv;
+                _pb[i] = (premul[off + 2] / 255f) + _pb[i] * inv;
+                _pa[i] = sa + _pa[i] * inv;
+            }
+        }
+
+        public void FillCircle(float cx, float cy, float radius, Rgba c)
+        {
+            float a = c.A / 255f;
+            if (a <= 0f) return;
+            int minX = Math.Max(0, (int)MathF.Floor(cx - radius - 2));
+            int maxX = Math.Min(Width - 1, (int)MathF.Ceiling(cx + radius + 2));
+            int minY = Math.Max(0, (int)MathF.Floor(cy - radius - 2));
+            int maxY = Math.Min(Height - 1, (int)MathF.Ceiling(cy + radius + 2));
+            for (int y = minY; y <= maxY; y++)
+            {
+                for (int x = minX; x <= maxX; x++)
+                {
+                    float dx = (x + 0.5f) - cx;
+                    float dy = (y + 0.5f) - cy;
+                    float d = MathF.Sqrt(dx * dx + dy * dy) - radius;
+                    float cov = Math.Clamp(0.5f - d, 0f, 1f);
+                    if (cov > 0f) BlendPixel(x, y, c.R, c.G, c.B, cov * a);
+                }
+            }
+        }
+
+        public void DrawPolyline(ReadOnlySpan<(float x, float y)> pts, float width, Rgba c)
+        {
+            float a = c.A / 255f;
+            if (a <= 0f || width <= 0f || pts.Length < 2) return;
+            float halfW = width * 0.5f;
+            float minXf = float.MaxValue, maxXf = float.MinValue;
+            float minYf = float.MaxValue, maxYf = float.MinValue;
+            for (int i = 0; i < pts.Length; i++)
+            {
+                minXf = MathF.Min(minXf, pts[i].x);
+                maxXf = MathF.Max(maxXf, pts[i].x);
+                minYf = MathF.Min(minYf, pts[i].y);
+                maxYf = MathF.Max(maxYf, pts[i].y);
+            }
+            int minX = Math.Max(0, (int)MathF.Floor(minXf - halfW - 2));
+            int maxX = Math.Min(Width - 1, (int)MathF.Ceiling(maxXf + halfW + 2));
+            int minY = Math.Max(0, (int)MathF.Floor(minYf - halfW - 2));
+            int maxY = Math.Min(Height - 1, (int)MathF.Ceiling(maxYf + halfW + 2));
+
+            for (int y = minY; y <= maxY; y++)
+            {
+                for (int x = minX; x <= maxX; x++)
+                {
+                    float bestD = float.MaxValue;
+                    for (int i = 0; i + 1 < pts.Length; i++)
+                    {
+                        float x0 = pts[i].x, y0 = pts[i].y;
+                        float vx = pts[i + 1].x - x0, vy = pts[i + 1].y - y0;
+                        float lenSq = vx * vx + vy * vy;
+                        float px = (x + 0.5f) - x0;
+                        float py = (y + 0.5f) - y0;
+                        float t = lenSq > 1e-6f ? Math.Clamp((px * vx + py * vy) / lenSq, 0f, 1f) : 0f;
+                        float dx = px - t * vx;
+                        float dy = py - t * vy;
+                        float d = MathF.Sqrt(dx * dx + dy * dy);
+                        if (d < bestD) bestD = d;
+                    }
+                    float cov = Math.Clamp(0.5f - (bestD - halfW), 0f, 1f);
+                    if (cov > 0f) BlendPixel(x, y, c.R, c.G, c.B, cov * a);
+                }
+            }
+        }
+
+        public byte[] ToStraightRgba()
+        {
+            int n = Width * Height;
+            var straight = new byte[n * 4];
+            for (int i = 0; i < n; i++)
+            {
+                float a = _pa[i];
+                if (a <= 1e-6f) continue;
+                int off = i * 4;
+                float clampedA = Math.Clamp(a, 0f, 1f);
+                straight[off] = (byte)Math.Clamp((int)MathF.Round((_pr[i] / a) * 255f), 0, 255);
+                straight[off + 1] = (byte)Math.Clamp((int)MathF.Round((_pg[i] / a) * 255f), 0, 255);
+                straight[off + 2] = (byte)Math.Clamp((int)MathF.Round((_pb[i] / a) * 255f), 0, 255);
+                straight[off + 3] = (byte)Math.Clamp((int)MathF.Round(clampedA * 255f), 0, 255);
+            }
+            return straight;
+        }
+    }
 }

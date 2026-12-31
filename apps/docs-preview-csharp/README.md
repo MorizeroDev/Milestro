@@ -59,7 +59,7 @@ All native renders use **only** the OFL 1.1 test fonts already committed in `tes
 
 | `--only` target | Output files | Notes |
 | --- | --- | --- |
-| `chat` | `preview-chat-scene.png` | Unity Demo–styled multilingual chat scene (EN / ZH / JA / HE RTL+BiDi / KO input + color emoji) |
+| `chat` | `preview-chat-scene-{en,zh}-{light,dark}.png` | Transparent-background light/dark Unity Demo–styled multilingual chat scenes with hairline callouts for per-span glow, Pinyin Ruby, Furigana + wavy underline, and Hebrew RTL/BiDi (localized EN/ZH topbar title, callouts, and `Send` / `发送` button) |
 | `hero` | `hero-frames/{zh,en}-{light,dark}/` → `hero-typewriter-{zh,en}-{light,dark}.webp` | Transparent RGBA README headers assembled via `assemble_webp.py` (both single-line continuous reveals with no vertical float: Chinese fixes `「Milestro` and enables `chws=1` without pause as `，` follows `」`; English fixes `Milestro — ` and softly reveals the tagline in a matching cadence loop) |
 | `opentype` | `preview-opentype-diff.png`, `preview-opentype-diff-zh.png` | `chws` and `frac` before/after comparison cards |
 | `ruby` | `preview-ruby.png`, `preview-ruby-zh.png` | Single-, dual-side, and styled Ruby specimens |
@@ -79,7 +79,7 @@ The following 4 screenshots in `docs/assets/` are real Unity 6 Game-view capture
 
 ## Literary Text Provenance
 
-### `preview-chat-scene.png`
+### `preview-chat-scene-{en,zh}-{light,dark}.png`
 
 - **Source work:** William Shakespeare, *Romeo and Juliet*, Act II, Scene II (1597 Q1 / 1623 First Folio, public domain).
 - **English line:** Uses the public-domain original text directly (no modern copyrighted edition notes or modernizations).
