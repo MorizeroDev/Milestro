@@ -208,7 +208,7 @@ namespace Milestro.RichText.TMPro
                         return TryOpenSimple(tag, name, target => target.NoWrap = true, out openTag);
                     case "link":
                         if (tag.Value.Length == 0) return false;
-                        builder.BeginLink(tag.Value);
+                        builder.BeginLink(tag.Value, tag.Value);
                         openTag = new OpenTag(name, style, OpenTagKind.Link);
                         return true;
                     case "align": return TryOpenAlignment(tag, out openTag);

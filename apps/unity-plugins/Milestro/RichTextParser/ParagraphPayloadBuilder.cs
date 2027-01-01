@@ -25,6 +25,7 @@ namespace Milestro.RichTextParser
         private int linkStartUtf16 = -1;
         private string? linkHref;
         private string? linkId;
+        private int linkElementOccurrence = -1;
         private bool needsTateChuYokoCollection;
         private bool needsOrientationCollection;
 
@@ -218,7 +219,8 @@ namespace Milestro.RichTextParser
 
         /// <summary>
         /// Starts a clickable range; everything appended until <see cref="EndLink"/> belongs
-        /// to the link. Links cannot be nested.
+        /// to the link. Links cannot be nested. A non-empty <paramref name="id"/> also makes the
+        /// range queryable by element id, like <c>&lt;a id="..."&gt;</c> in the XML parser.
         /// </summary>
         public ParagraphPayloadBuilder BeginLink(string href, string id = "")
         {
@@ -235,6 +237,7 @@ namespace Milestro.RichTextParser
             linkHref = href;
             linkId = id ?? "";
             linkStartUtf16 = textLengthUtf16;
+            linkElementOccurrence = linkId.Length > 0 ? payload.BeginElement(linkId, textLengthUtf16) : -1;
             return this;
         }
 
@@ -247,6 +250,12 @@ namespace Milestro.RichTextParser
 
             payload.AddLink(new LinkAnnotation(linkHref, linkId ?? "", linkStartUtf16,
                 textLengthUtf16, payload.Links.Count));
+            if (linkElementOccurrence >= 0)
+            {
+                payload.EndElement(linkElementOccurrence, textLengthUtf16, ResolveEmptyElementBlockIndex());
+            }
+
+            linkElementOccurrence = -1;
             linkHref = null;
             linkId = null;
             linkStartUtf16 = -1;
@@ -330,6 +339,38 @@ namespace Milestro.RichTextParser
                     throw new ArgumentException($"Invalid sprite loop '{loopText}'.");
                 }
             }
+        }
+
+        private int ResolveEmptyElementBlockIndex()
+        {
+            if (linkStartUtf16 != textLengthUtf16)
+            {
+                return -1;
+            }
+
+            var blocks = payload.Blocks;
+            if (currentBlock != null)
+            {
+                for (var index = 0; index < blocks.Count; ++index)
+                {
+                    if (ReferenceEquals(blocks[index], currentBlock))
+                    {
+                        return index;
+                    }
+                }
+
+                return -1;
+            }
+
+            for (var index = blocks.Count - 1; index >= 0; --index)
+            {
+                if (blocks[index].StartUtf16 == linkStartUtf16)
+                {
+                    return index;
+                }
+            }
+
+            return -1;
         }
 
         private ParagraphBlock EnsureBlock()

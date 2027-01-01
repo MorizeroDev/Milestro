@@ -267,6 +267,50 @@ namespace Milestro.Tests
             Assert.That(resolved.HeightOverride, Is.True);
         }
 
+        [TestCase("<link=shop>open</link>")]
+        [TestCase("<link=\"shop\">open</link>")]
+        public void LinkFillsBothIdAndHrefAndRegistersElement(string markup)
+        {
+            var payload = Parse("go " + markup + " now");
+
+            var link = payload.Links.Single();
+            Assert.That(link.Href, Is.EqualTo("shop"));
+            Assert.That(link.Id, Is.EqualTo("shop"));
+            var element = payload.Elements.Single();
+            Assert.That(element.Id, Is.EqualTo("shop"));
+            Assert.That((element.StartUtf16, element.EndUtf16), Is.EqualTo((link.StartUtf16, link.EndUtf16)));
+            Assert.That((element.StartUtf16, element.EndUtf16), Is.EqualTo((3, 7)));
+        }
+
+        [Test]
+        public void LinkElementMatchesXmlAnchorWithSameIdAndHref()
+        {
+            var tmp = Parse("a<link=\"shop\"><b>bc</b></link>d");
+            var parser = new Milestro.RichTextParser.RichTextParser();
+            parser.ParseText("a<a href=\"shop\" id=\"shop\"><b>bc</b></a>d");
+            var xml = parser.ConvertToSegments();
+
+            Assert.That(tmp.Elements.Count, Is.EqualTo(xml.Elements.Count));
+            var tmpElement = tmp.Elements[0];
+            var xmlElement = xml.Elements[0];
+            Assert.That(tmpElement.Id, Is.EqualTo(xmlElement.Id));
+            Assert.That(tmpElement.StartUtf16, Is.EqualTo(xmlElement.StartUtf16));
+            Assert.That(tmpElement.EndUtf16, Is.EqualTo(xmlElement.EndUtf16));
+            Assert.That(tmpElement.Occurrence, Is.EqualTo(xmlElement.Occurrence));
+            Assert.That(tmp.Links[0].Href, Is.EqualTo(xml.Links[0].Href));
+            Assert.That(tmp.Links[0].Id, Is.EqualTo(xml.Links[0].Id));
+        }
+
+        [Test]
+        public void MultipleAndSpriteOnlyLinksRegisterOneElementEach()
+        {
+            var payload = Parse("<link=first>a</link> <link=second><sprite=\"items\" name=coin></link>");
+
+            Assert.That(payload.Elements.Select(element => element.Id), Is.EqualTo(new[] { "first", "second" }));
+            Assert.That(payload.Links.Select(link => link.Id), Is.EqualTo(new[] { "first", "second" }));
+            Assert.That(payload.Elements[1].EndUtf16 - payload.Elements[1].StartUtf16, Is.EqualTo(1));
+        }
+
         [Test]
         public void NestedLinksWarnAndRemainLiteralWithoutLosingOuterLink()
         {
@@ -277,6 +321,7 @@ namespace Milestro.Tests
             Assert.That(PlainText(payload), Is.EqualTo(expected));
             Assert.That(payload.Links.Single().Href, Is.EqualTo("outer"));
             Assert.That(payload.Links.Single().EndUtf16, Is.EqualTo(expected.Length));
+            Assert.That(payload.Elements.Select(element => element.Id), Is.EqualTo(new[] { "outer" }));
         }
 
         [Test]

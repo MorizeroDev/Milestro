@@ -55,6 +55,55 @@ namespace Milestro.Tests
         }
 
         [Test]
+        public void LinkWithIdRegistersMatchingElement()
+        {
+            var payload = new ParagraphPayloadBuilder()
+                .AppendText("see ")
+                .BeginLink("https://example.com", "ref")
+                .AppendText("details")
+                .EndLink()
+                .AppendText("!")
+                .Build();
+
+            Assert.That(payload.Elements, Has.Count.EqualTo(1));
+            var element = payload.Elements[0];
+            Assert.That(element.Id, Is.EqualTo("ref"));
+            Assert.That(element.StartUtf16, Is.EqualTo(4));
+            Assert.That(element.EndUtf16, Is.EqualTo(11));
+            Assert.That(element.Occurrence, Is.EqualTo(0));
+        }
+
+        [Test]
+        public void LinkWithoutIdRegistersNoElement()
+        {
+            var payload = new ParagraphPayloadBuilder()
+                .BeginLink("https://example.com")
+                .AppendText("details")
+                .EndLink()
+                .Build();
+
+            Assert.That(payload.Links, Has.Count.EqualTo(1));
+            Assert.That(payload.Elements, Is.Empty);
+        }
+
+        [Test]
+        public void EmptyLinkWithIdKeepsItsBlockForGeometry()
+        {
+            var payload = new ParagraphPayloadBuilder()
+                .AppendText("ab")
+                .BeginBlock()
+                .BeginLink("empty", "empty")
+                .EndLink()
+                .Build();
+
+            Assert.That(payload.Elements, Has.Count.EqualTo(1));
+            var element = payload.Elements[0];
+            Assert.That(element.StartUtf16, Is.EqualTo(2));
+            Assert.That(element.EndUtf16, Is.EqualTo(2));
+            Assert.That(element.BlockIndex, Is.EqualTo(payload.Blocks.Count - 1));
+        }
+
+        [Test]
         public void BuildClosesUnterminatedLink()
         {
             var payload = new ParagraphPayloadBuilder()

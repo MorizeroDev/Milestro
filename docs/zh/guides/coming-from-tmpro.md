@@ -211,7 +211,7 @@ input.onValueChanged.AddListener(OnChanged);
 | Margins | `producer.margin`（支持 `px`、`%`、`vw`、`vh`、`em`） |
 | Auto Size | `enableAutoFontSize`、`fontSizeMin`、`fontSizeMax` |
 | ContentSizeFitter | `TextBlockLayoutElement`；`TextLabelRenderTextureProducer` 实现 `ILayoutElement` |
-| `<link>` | Milestro Markup 用 `<a href="shop">商店</a>`（可选 `id`）；**TMPro** 兼容解析器可直接沿用 `<link="shop">商店</link>`；二者均通过 `TextBlock.onLinkClicked` 触发回调 |
+| `<link>` | Milestro Markup 用 `<a href="shop">商店</a>`（可选 `id`）；**TMPro** 兼容解析器可直接沿用 `<link="shop">商店</link>`（`shop` 同时作为 `href` 与 `id`）；二者均通过 `TextBlock.onLinkClicked` 触发回调 |
 | `<sprite>` | Milestro Markup 用 `<img .../>` / `<sprite .../>`；**TMPro** 兼容解析器支持常用 TMP `<sprite>` 语法；二者均通过 Provider 加载或借用 Unity 资源 |
 | `TMP_InputField` | `TextInput`（内置光标、选区与输入法管理） |
 | `characterLimit` | `TextInput.characterLimit`（按 Unicode 标量） |

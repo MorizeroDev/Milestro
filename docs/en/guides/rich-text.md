@@ -98,7 +98,9 @@ Supported tags are `<b>`, `<i>`, `<u>`, `<s>`, `<strikethrough>`, `<sup>`,
 `<line-height>`, `<indent>`, `<line-indent>`, `<margin>`, `<margin-left>`,
 `<margin-right>`, and `<width>`. `<font>` selects a family name, not a TMP font
 asset or material. `<align>` creates paragraph blocks. `<link=help>` reports
-`help` as the link event's `Href`; it does not navigate automatically.
+`help` as both the `Href` and the `Id` of the link event and lets
+`TextBlock.TryGetElementGeometryById("help", ...)` find the link; it does not
+navigate automatically.
 
 `<alpha=#80>` multiplies foreground opacity by `128/255` while preserving RGB; it
 also multiplies any alpha already present in the text color.

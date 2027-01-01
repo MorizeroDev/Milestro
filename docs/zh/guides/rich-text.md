@@ -73,7 +73,7 @@ textBlock.Text = "<color=#3366ff><b>你好</b></color> <link=help>帮助</link>"
 `<br>`、`<link>`、`<noparse>`、`<alpha>`、`<line-height>`、`<indent>`、
 `<line-indent>`、`<margin>`、`<margin-left>`、`<margin-right>`、`<width>`。
 `<font>` 选择字体族名称，不选择 TMP 字体资产或材质；`<align>` 创建段落块；
-`<link=help>` 在链接事件的 `Href` 中返回 `help`，不自动跳转。
+`<link=help>` 会把 `help` 同时作为链接事件的 `Href` 与 `Id`，也可用 `TextBlock.TryGetElementGeometryById("help", ...)` 查询链接位置，不自动跳转。
 
 `<alpha=#80>` 保留前景 RGB，将透明度乘以 `128/255`（颜色本身带有的 alpha 也参与相乘）。
 `<line-height=85%>` 或 `<line-height=0.85em>` 设置片段行高倍率，使用 Milestro 基于字号的行高模型，不采用 TMP 字体资产的默认行高度量。

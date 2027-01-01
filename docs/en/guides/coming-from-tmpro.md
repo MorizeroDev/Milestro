@@ -299,7 +299,7 @@ input.onValueChanged.AddListener(OnChanged);
 | Margins | `producer.margin` (`px`, `%`, `vw`, `vh`, `em`) |
 | Auto Size | `enableAutoFontSize`, `fontSizeMin`, `fontSizeMax` |
 | Content Size Fitter | `TextBlockLayoutElement` for paragraphs; `TextLabelRenderTextureProducer` implements `ILayoutElement` |
-| `<link>` | Milestro Markup uses `<a href="shop">Shop</a>` (optional `id`); the **TMPro** compatibility parser accepts `<link="shop">Shop</link>` directly; both fire `TextBlock.onLinkClicked` |
+| `<link>` | Milestro Markup uses `<a href="shop">Shop</a>` (optional `id`); the **TMPro** compatibility parser accepts `<link="shop">Shop</link>` directly and uses `shop` as both `href` and `id`; both fire `TextBlock.onLinkClicked` |
 | `<sprite>` / sprite asset | Milestro Markup uses `<img .../>` / `<sprite .../>`; the **TMPro** compatibility parser supports common TMP `<sprite>` syntax; both resolve Unity assets through a provider |
 | `TMP_InputField` | `TextInput` (built-in caret, selection, and IME handling) |
 | `characterLimit` | `TextInput.characterLimit` |
