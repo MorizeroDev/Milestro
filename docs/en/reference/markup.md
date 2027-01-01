@@ -310,13 +310,13 @@ Re-read the snapshot when `ContentVersion` or `Generation` changes.
 
 `<img>` requires a non-empty `src` and draws through a child uGUI overlay on the
 `TextBlock`. The overlay follows scrolling, scaling, horizontal or vertical
-layout, and parent masks, and does not intercept raycasts by default. Migrate
-legacy placeholder-only `<img>` tags without `src` to `<placeholder>`.
+layout, and parent masks, and does not intercept raycasts by default.
 
 Plain sources go to `ImageResources.Providers.DefaultProvider`; `scheme://`
-selects a registered provider. `file://` and `data:image/...` are built in. For
-Addressables and other sources, implement `IImageResourceProvider` and register
-it with `ImageResources.Providers.Register`. Providers own cross-`TextBlock`
+selects a registered provider. `file://` and `data:image/...` are built in
+(bitmaps and SVG). For Addressables and other sources, implement
+`IImageResourceProvider` and register it with
+`ImageResources.Providers.Register`. Providers own cross-`TextBlock`
 caching and their underlying resources; each `TextBlock` holds leases and
 releases them when content changes or the producer is disabled or destroyed.
 Call `textBlock.RefreshInlineImages()` to retry existing content after changing
@@ -331,7 +331,7 @@ suggestions, with a temporary 1:1 ratio before loading.
 `object-position`, `opacity`, and inheritable, overridable `visibility` are
 also supported. A loaded resource triggers remeasurement and layout. See
 [Inline images and placeholders](../development/inline-images-design.md) for
-provider contracts, Data URI/SVG rules, and lifecycle details.
+provider contracts and lifecycle details.
 
 XML also supports `<sprite name="coin"/>` and
 `<sprite pack="items"><item id="coin"/></sprite>`. Set

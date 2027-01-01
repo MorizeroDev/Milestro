@@ -5,7 +5,7 @@
 `<img>` loads through providers and displays through the TextBlock uGUI overlay.
 `<placeholder>` only lays out geometry; the application owns its visual objects.
 XML `<sprite>` borrows Unity Sprites from a provider and shares img layout and overlay rendering.
-GameObjects and prefabs are not accepted. Use placeholder instead of img without src.
+GameObjects and prefabs are not accepted.
 
 ## Resource entry point
 
@@ -21,7 +21,8 @@ and returns null.
 The image entry point additionally recognizes standard `data:` URIs and selects
 the registered data provider; the general router remains unchanged.
 
-The built-in file provider uses UnityWebRequestTexture with `file://…`.
+Built-in providers cover `file://…` (using UnityWebRequestTexture) and `data:image/…`
+Data URIs (`DataUriImageResourceProvider`, supporting bitmaps and SVG).
 Applications supply Addressables providers; no Addressables dependency is added.
 
 ```csharp
@@ -186,19 +187,6 @@ baseline, growing thickness to the right. Objects are always drawn upright;
 objects inside Ruby are ignored with an error.
 
 Dimensions accept px and em, and margins take nonnegative px/em.
-
-## Data URIs and SVG
-
-DataUriImageResourceProvider accepts `data:image/…`, with base64 or percent-encoded
-binary bytes. Plus signs stay literal. PNG/JPEG and other raster formats use Skia
-decoding and RGBA readback, preserving orientation and straight alpha.
-
-MIME `image/svg+xml` selects SkSVGDOM instead of a bitmap codec. SVG uses root
-intrinsic dimensions, then viewBox dimensions when incomplete, then 300×150.
-SVG rasterization occurs once and enlarges from the cached raster; SVG content
-must be self-contained, with no extra loader for external references inside SVG.
-SVG raster dimensions are limited to 16384 per axis. URI-encode SVG before
-XML-escaping attributes.
 
 ## Native pairing
 

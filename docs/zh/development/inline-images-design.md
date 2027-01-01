@@ -5,7 +5,6 @@
 `<img>` 通过资源 Provider 加载图片，由 TextBlock 的 uGUI Overlay 显示。
 `<placeholder>` 只排版并提供几何，应用拥有其视觉对象。XML `<sprite>` 从 Provider 借用 Unity Sprite，
 与 img 共享排版及 Overlay；不接收 GameObject 或 Prefab。
-不带 src 的 img 应使用 placeholder。
 
 ## 资源入口
 
@@ -18,7 +17,7 @@ scheme 使用 `[A-Za-z][A-Za-z0-9+.-]*`，不区分大小写。
 默认 Provider 记录错误并返回 null。图片入口额外识别标准 `data:` URI，
 路由到注册的 data Provider；通用 Router 的规则保持不变。
 
-内置 file Provider 使用 UnityWebRequestTexture，通过 `file://…` 加载。
+内置 `file://` Provider（使用 UnityWebRequestTexture）与 `data:image/…` Data URI 图片 Provider（`DataUriImageResourceProvider`，支持位图与 SVG）。
 Addressables 需要应用自行注册，不引入对应包依赖。
 
 ```csharp
@@ -153,17 +152,6 @@ Source 标识资源，key 用于业务，id 用于几何查询。Visible 同时�
 向右增长列厚。图片始终按直立方向绘制；Ruby 内的对象会被忽略并报错。
 
 尺寸单位支持 px 与 em，margin 取非负 px/em。
-
-## Data URI 与 SVG
-
-DataUriImageResourceProvider 接受 `data:image/…`，支持 base64 和百分号编码二进制。
-加号保持字面含义。PNG/JPEG 等由 Skia 解码，再读取 RGBA 生成 Unity 纹理，
-保留上下方向及非预乘 Alpha。
-
-`image/svg+xml` 按 MIME 单独走 SkSVGDOM，不能交给普通位图解码器。
-SVG 优先使用根节点固有尺寸，缺少完整尺寸时使用 viewBox，否则使用 300×150。
-SVG 只栅格化一次，放大时沿用已有光栅；SVG 内容需自包含，内部外部引用无额外加载器。
-SVG 光栅每边最多 16384。XML 属性中的 SVG 先 URI 编码，再进行 XML 转义。
 
 ## 原生绑定
 

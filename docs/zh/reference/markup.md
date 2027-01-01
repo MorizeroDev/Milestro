@@ -246,10 +246,10 @@ if (textBlock.TryGetPlaceholderGeometrySnapshot(out var snapshot))
 ```
 
 `<img>` 必须提供非空 `src`，由 `TextBlock` 的子级 uGUI Overlay 绘制。Overlay 跟随滚动、缩放、
-横竖排和父级遮罩，默认不拦截射线。旧版不带 `src` 的占位 `<img>` 应迁移为 `<placeholder>`。
+横竖排和父级遮罩，默认不拦截射线。
 
 普通 `src` 交给 `ImageResources.Providers.DefaultProvider`，`scheme://` 选择已注册 Provider。
-内置支持 `file://` 和 `data:image/...`；Addressables 等来源由应用实现 `IImageResourceProvider`
+内置支持 `file://` 和 `data:image/...`（位图与 SVG）；Addressables 等来源由应用实现 `IImageResourceProvider`
 并调用 `ImageResources.Providers.Register` 注册。Provider 负责跨 `TextBlock` 缓存及底层资源所有权，
 `TextBlock` 只持有租约并在内容变化、producer 禁用或销毁时释放。更换 Provider 后调用
 `textBlock.RefreshInlineImages()` 重试已有内容。
@@ -258,7 +258,7 @@ if (textBlock.TryGetPlaceholderGeometrySnapshot(out var snapshot))
 只指定一边时按固有比例推导另一边；两边均为 `auto` 时使用 Provider 建议尺寸，没有建议时高度为 `1em`，
 加载前暂用 1:1。另支持 `vertical-align: middle | top | bottom | baseline`、`object-fit`、
 `object-position`、`opacity` 与可继承覆盖的 `visibility`。资源加载完成后自动触发重新测量与布局。
-完整 Provider 契约、Data URI/SVG 规则与生命周期见[内联图片设计](../development/inline-images-design.md)。
+完整 Provider 契约与生命周期见[内联图片与占位符](../development/inline-images-design.md)。
 
 XML 也支持 `<sprite name="coin"/>` 和 `<sprite pack="items"><item id="coin"/></sprite>`。
 设置 `SpriteResources.Provider` 为应用的 `ISpriteResourceProvider`；它接收全部属性与保留结构的内部 XML，
