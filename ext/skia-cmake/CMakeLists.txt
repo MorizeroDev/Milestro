@@ -568,7 +568,6 @@ add_custom_target(skia_gn_build
 set(MILESTRO_SKIA_PUBLIC_INCLUDES
         "${MILESTRO_SKIA_SOURCE_DIR}"
         "${MILESTRO_SKIA_OUT_DIR}/gen"
-        "${MILESTRO_SKIA_SOURCE_DIR}/third_party/externals/icu/source/common"
 )
 
 add_library(skia INTERFACE)

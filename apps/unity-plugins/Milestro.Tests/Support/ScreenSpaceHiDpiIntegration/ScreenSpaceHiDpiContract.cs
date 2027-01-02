@@ -17,7 +17,7 @@ namespace Milestro.Tests.ScreenSpaceHiDpiIntegration
         public const string RootHostContainerMetaPath = "Resources.meta";
         public const string NestedHostContainerMetaPath = "Resources/Milestro.meta";
         public const string ExpectedIcuSha256 =
-            "310d9b2cb42947fad7f388b09d2ae574e2adeb60ca76abf280438908f20b2d7b";
+            "208a8392975e81a351fd9e3759f7a2c7a5659c97ef258c7a7435e2d9c31a61ce";
         public const int ExpectedFileCount = 424;
         public const int ExpectedGuidCount = 232;
 

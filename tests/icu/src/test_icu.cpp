@@ -11,19 +11,37 @@
 #include <gtest/gtest.h>
 #include <iostream>
 #include <memory>
+#include <unicode/icudataver.h>
+#include <unicode/uchar.h>
+#include <unicode/udata.h>
+#include <unicode/uloc.h>
+#include <unicode/uversion.h>
 #include <vector>
 
 namespace fs = std::filesystem;
 
 class IcuTest : public ::testing::Test {
 protected:
+    struct alignas(16) AlignedBlock {
+        uint8_t bytes[16];
+    };
+    inline static std::vector<AlignedBlock> icudtlAlignedData;
+
     static void SetUpTestSuite() {
-        std::ifstream icudtl(MILESTRO_TEST_ICUDTL_PATH, std::ios::binary);
+        std::ifstream icudtl(MILESTRO_TEST_ICUDTL_PATH, std::ios::binary | std::ios::ate);
         ASSERT_TRUE(icudtl.is_open()) << MILESTRO_TEST_ICUDTL_PATH;
-        std::vector<uint8_t> data((std::istreambuf_iterator<char>(icudtl)),
-                                  std::istreambuf_iterator<char>());
-        ASSERT_FALSE(data.empty());
-        ASSERT_EQ(MilestroCopyAndLoadICU(data.data(), data.size(), nullptr), MILESTRO_API_RET_OK);
+        const std::streampos endPos = icudtl.tellg();
+        ASSERT_GT(endPos, 0);
+        const auto length = static_cast<size_t>(endPos);
+        icudtlAlignedData.resize((length + sizeof(AlignedBlock) - 1) / sizeof(AlignedBlock));
+        icudtl.seekg(0);
+        icudtl.read(reinterpret_cast<char*>(icudtlAlignedData.data()), static_cast<std::streamsize>(length));
+        ASSERT_TRUE(icudtl.good());
+        ASSERT_EQ(MilestroCopyAndLoadICU(reinterpret_cast<uint8_t*>(icudtlAlignedData.data()), length, nullptr),
+                  MILESTRO_API_RET_OK);
+        UErrorCode status = U_ZERO_ERROR;
+        udata_setCommonData(icudtlAlignedData.data(), &status);
+        ASSERT_TRUE(U_SUCCESS(status)) << u_errorName(status);
     }
 
     void SetUp() override {
@@ -138,6 +156,45 @@ TEST_F(IcuTest, SkUnicodeProviderComputesArabicBidiRegions) {
                                   });
     ASSERT_NE(rtlRegion, bidiRegions.end());
     EXPECT_LT(rtlRegion->start, rtlRegion->end);
+}
+
+TEST_F(IcuTest, LoadedRuntimeAndDataMatchIcu79AndUnicode18) {
+    UVersionInfo runtimeVersion = {};
+    u_getVersion(runtimeVersion);
+    EXPECT_EQ(runtimeVersion[0], U_ICU_VERSION_MAJOR_NUM);
+    EXPECT_EQ(runtimeVersion[1], U_ICU_VERSION_MINOR_NUM);
+    EXPECT_EQ(runtimeVersion[0], 79);
+    EXPECT_EQ(runtimeVersion[1], 1);
+
+    UVersionInfo dataVersion = {};
+    UErrorCode dataStatus = U_ZERO_ERROR;
+    u_getDataVersion(dataVersion, &dataStatus);
+    ASSERT_TRUE(U_SUCCESS(dataStatus)) << u_errorName(dataStatus);
+    EXPECT_EQ(dataVersion[0], runtimeVersion[0]);
+    EXPECT_EQ(dataVersion[1], runtimeVersion[1]);
+
+    UVersionInfo unicodeVersion = {};
+    u_getUnicodeVersion(unicodeVersion);
+    EXPECT_EQ(unicodeVersion[0], 18);
+    EXPECT_EQ(unicodeVersion[1], 0);
+
+    // Exercise Milestro's public C API on a post-Unicode-16 cased pair (U+A7CF -> U+A7CE).
+    milestro::game::model::BytesWrapper* mapped = nullptr;
+    ASSERT_EQ(MilestroUnicodeCaseMapToUpper(
+                      mapped,
+                      reinterpret_cast<uint8_t*>(const_cast<char*>("en")),
+                      reinterpret_cast<uint8_t*>(const_cast<char*>("\xEA\x9F\x8F"))),
+              MILESTRO_API_RET_OK);
+    std::unique_ptr<milestro::game::model::BytesWrapper> mappedOwner(mapped);
+    EXPECT_EQ(std::string(reinterpret_cast<char*>(mapped->GetPtr()), mapped->GetSize()), "\xEA\x9F\x8E");
+
+    // Regression for ICU-22923 (und-Latn-RS -> sr_Latn_RS) without fork-specific patches.
+    char maximized[64] = {};
+    UErrorCode locStatus = U_ZERO_ERROR;
+    int32_t length = uloc_addLikelySubtags("und-Latn-RS", maximized, sizeof(maximized), &locStatus);
+    ASSERT_TRUE(U_SUCCESS(locStatus)) << u_errorName(locStatus);
+    ASSERT_GT(length, 0);
+    EXPECT_STREQ(maximized, "sr_Latn_RS");
 }
 
 int main(int argc, char **argv) {
