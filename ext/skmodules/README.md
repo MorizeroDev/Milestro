@@ -8,7 +8,7 @@ the text modules against Milestro's ICU target instead.
 ## Source and version contract
 
 The current upstream revision is
-`e81c32d414f0149af37da3095dcbd7d86c7e7441`.
+`402696f56726c65478bac5c312641dac6ca73056`.
 
 `vendor-meta` records two revisions:
 
@@ -37,32 +37,46 @@ Milestro selects the ICU Unicode backend; its no-data fallback lives in
 ## Milestro extensions
 
 Local changes support horizontal Ruby, vertical text, text orientation overrides,
-tate-chu-yoko, first-line indentation, no-wrap ranges, and CJK punctuation spacing.
-They also extend metrics, painting, visitors, and cache keys for those features.
+tate-chu-yoko, first-line indentation, no-wrap ranges, BudouX phrase segmentation,
+and CJK punctuation spacing. They also extend metrics, painting, visitors, and
+cache keys for those features.
 
 The complete list of preserved files is the `overlay_paths` array in
-`scripts/vendor-skia-modules.sh`. It is used both to detect upstream changes that
-need review and to exclude local overlays from automatic replacement. Treat
-`OneLineShaper.cpp` and `OneLineShaper.h` as one overlay when updating shaping.
+`scripts/vendor-skia-modules.sh` (including Milestro's local `BudouXSegmenter.{h,cpp}`).
+It is used both to detect upstream changes that need review and to exclude local
+overlays from automatic replacement. Treat `OneLineShaper.cpp` and
+`OneLineShaper.h` as one overlay when updating shaping.
 
 The current upstream Run representation stores glyphs, positions, and cluster
-indexes in one exact-size allocation. Horizontal shaping stores offsets only
-when nonzero; positions and cluster indexes have a sentinel entry, offsets do
-not. Milestro explicitly allocates vertical run data. Ruby detaches shared glyph
-data and materializes writable offsets before changing padding, so cached runs
-and other paragraphs retain their original geometry. Unresolved codepoint sets
-are shared with paragraph cache entries and remain immutable after shaping.
+indexes in one exact-size allocation and takes caller-supplied `SkFontMetrics`.
+Horizontal shaping stores runs in a per-block deque, moves fully resolved runs,
+and keeps offsets only when nonzero; positions and cluster indexes have a sentinel
+entry, offsets do not. Milestro explicitly allocates vertical run data. Ruby
+detaches shared glyph data and materializes writable offsets before changing
+padding, so cached runs and other paragraphs retain their original geometry.
+Unresolved codepoint sets are shared with paragraph cache entries and remain
+immutable after shaping.
 
 Clusters do not retain a paragraph pointer; layout callers supply the owning
-paragraph when accessing runs or break properties. Default-ignorable clusters
-retain zero width under letter spacing, and shaped ellipses are cached within
-each paragraph. Upstream paragraph tests are split by feature; the decoration
-and shaping test overlays retain Milestro's painter and visitor extensions.
+paragraph when accessing runs or break properties. Unshaped gaps remain
+`EMPTY_INDEX` in `fClustersIndexFromCodeUnit` (`getLineNumberAt` returns `-1`),
+default-ignorable clusters retain zero width under letter spacing, and shaped
+ellipses are cached within each paragraph. `ParagraphCache` merges paint-only
+style blocks into shaping blocks while keeping Milestro's layout/shaping keys
+separate. Laid-out paragraphs synchronize lazy text-blob and word caches across
+threads and invalidate cached line paints on `updateForegroundPaint`,
+`updateBackgroundPaint`, and `updateTextAlign`. Decorations without an explicit
+color inherit the foreground `SkPaint`. Upstream paragraph tests are split by
+feature; the decoration and shaping test overlays retain Milestro's painter and
+visitor extensions.
 
 Line-final whitespace follows the paragraph direction at the visual line end
 (UAX #9 L1), including selection rectangles and hit testing across bidirectional
-runs. SkUnicode's hardcoded character properties use the upstream range tables;
-Milestro continues to select its own ICU backend.
+runs. SkUnicode decodes ill-formed UTF-8 by maximal subpart (`U+FFFD`), exposes
+`SkBreakIterator` navigation and script/mark queries, and uses the upstream
+hardcoded character-property tables (including full `Emoji_Component` ranges);
+Milestro continues to select its own ICU backend with the no-data fallback in
+`src/skia/unicode/`.
 
 See [Ruby layout](../../docs/en/development/ruby-layout.md) and
 [the layout engine](../../docs/en/reference/layout-engine.md) for public behavior.

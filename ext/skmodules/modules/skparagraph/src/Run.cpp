@@ -33,6 +33,7 @@ sk_sp<Run::GlyphData> Run::GlyphData::Make(size_t n, bool hasOffsets) {
 
 Run::Run(ParagraphImpl* owner,
          const SkShaper::RunHandler::RunInfo& info,
+         const SkFontMetrics& fontMetrics,
          size_t firstChar,
          SkScalar heightMultiplier,
          bool useHalfLeading,
@@ -44,6 +45,7 @@ Run::Run(ParagraphImpl* owner,
     , fClusterRange(EMPTY_CLUSTERS)
     , fFont(info.fFont)
     , fClusterStart(firstChar)
+    , fFontMetrics(fontMetrics)
     , fHeightMultiplier(heightMultiplier)
     , fUseHalfLeading(useHalfLeading)
     , fBaselineShift(baselineShift)
@@ -55,8 +57,6 @@ Run::Run(ParagraphImpl* owner,
     fIndex = index;
     fUtf8Range = info.utf8Range;
     fOffset = SkVector::Make(offsetX, 0);
-
-    info.fFont.getMetrics(&fFontMetrics);
 
     this->calculateMetrics();
 
@@ -173,43 +173,6 @@ void Run::copyTo(SkTextBlobBuilder& builder, size_t pos, size_t size) const {
         }
         blobBuffer.points()[i] = point;
     }
-}
-
-// Find a cluster range from text range (within one run)
-// Cluster range is normalized ([start:end) start < end regardless of TextDirection
-// Boolean value in triple indicates whether the cluster range was found or not
-std::tuple<bool, ClusterIndex, ClusterIndex> Run::findLimitingClusters(TextRange text) const {
-    if (text.width() == 0) {
-        // Special Flutter case for "\n" and "...\n"
-        if (text.end > this->fTextRange.start) {
-            ClusterIndex index = fOwner->clusterIndex(text.end - 1);
-            return std::make_tuple(true, index, index);
-        } else {
-            return std::make_tuple(false, 0, 0);
-        }
-    }
-
-    ClusterRange clusterRange;
-    bool found = true;
-    // Deal with the case when either start or end are not align with glyph cluster edge
-    // In such case we shift the text range to the right
-    // (cutting from the left and adding to the right)
-    if (leftToRight()) {
-        // LTR: [start:end)
-        found = clusterRange.start != fClusterRange.end;
-        clusterRange.start = fOwner->clusterIndex(text.start);
-        clusterRange.end = fOwner->clusterIndex(text.end - 1);
-    } else {
-        // RTL: (start:end]
-        clusterRange.start = fOwner->clusterIndex(text.end);
-        clusterRange.end = fOwner->clusterIndex(text.start + 1);
-        found = clusterRange.end != fClusterRange.start;
-    }
-
-    return std::make_tuple(
-            found,
-            clusterRange.start,
-            clusterRange.end);
 }
 
 std::tuple<bool, TextIndex, TextIndex> Run::findLimitingGlyphClusters(TextRange text) const {
@@ -447,11 +410,16 @@ void Run::updateMetrics(InternalLineMetrics* endlineMetrics) {
             fFontMetrics.fAscent = fFontMetrics.fDescent - height;
             break;
 
-        case PlaceholderAlignment::kMiddle:
-            auto mid = (-fFontMetrics.fDescent - fFontMetrics.fAscent)/2.0;
+        case PlaceholderAlignment::kMiddle: {
+            // Center on the font, not on fFontMetrics: it holds the previous layout's result,
+            // which drifts on rounding and turns into NaN after an infinite height
+            SkFontMetrics fontMetrics;
+            fFont.getMetrics(&fontMetrics);
+            auto mid = (-fontMetrics.fDescent - fontMetrics.fAscent)/2.0;
             fFontMetrics.fDescent = height/2.0 - mid;
             fFontMetrics.fAscent =  - height/2.0 - mid;
             break;
+        }
     }
 
     this->calculateMetrics();

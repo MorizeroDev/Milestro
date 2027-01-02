@@ -703,6 +703,12 @@ void TextLine::paintRevealed(ParagraphPainter* painter,
     }
 }
 
+void TextLine::resetPaint() {
+    fTextBlobCache.clear();
+    fTextBlobCachePopulated = false;
+    this->updateStyleFlags();
+}
+
 void TextLine::ensureTextBlobCachePopulated() {
     if (fTextBlobCachePopulated) {
         return;
@@ -940,14 +946,16 @@ void TextLine::paintShadow(ParagraphPainter* painter,
 
 void TextLine::paintDecorations(ParagraphPainter* painter, SkScalar x, SkScalar y, TextRange textRange, const TextStyle& style, const ClipContext& context) const {
     ParagraphPainterAutoRestore ppar(painter);
-    painter->translate(x + this->offset().fX, y + this->offset().fY + style.getBaselineShift());
+    const SkVector origin = {x + this->offset().fX,
+                             y + this->offset().fY + style.getBaselineShift()};
+    painter->translate(origin.fX, origin.fY);
     Decorations decorations;
     // Gaps are cut where glyphs cross the decoration, so they must be measured against the
     // baseline buildTextBlob() draws the text at, relative to the already shifted origin
-    SkScalar correctedBaseline =
+    const SkScalar correctedBaseline =
             SkScalarFloorToScalar(this->baseline() + style.getBaselineShift() + 0.5) -
             style.getBaselineShift();
-    decorations.paint(painter, style, context, correctedBaseline);
+    decorations.paint(painter, style, context, correctedBaseline, origin);
 }
 
 void TextLine::justify(SkScalar maxWidth) {
@@ -1595,7 +1603,11 @@ std::unique_ptr<Run> TextLine::ShapeString(ParagraphImpl* owner,
 
         Buffer runBuffer(const RunInfo& info) override {
             SkASSERT(!fRun);
-            fRun = std::make_unique<Run>(nullptr, info, 0, fLineHeight, fUseHalfLeading, fBaselineShift, 0, 0);
+            // The ellipsis is shaped into a single run, so its metrics are computed right here
+            SkFontMetrics fontMetrics;
+            info.fFont.getMetrics(&fontMetrics);
+            fRun = std::make_unique<Run>(nullptr, info, fontMetrics, 0, fLineHeight,
+                                         fUseHalfLeading, fBaselineShift, 0, 0);
             return fRun->newRunBuffer(&fBuffer, info.glyphCount);
         }
 

@@ -4,6 +4,7 @@
 * Use of this source code is governed by a BSD-style license that can be
 * found in the LICENSE file.
 */
+#include "include/core/SkFourByteTag.h"
 #include "include/core/SkRefCnt.h"
 #include "include/core/SkSpan.h"
 #include "include/core/SkString.h"
@@ -27,6 +28,7 @@
 #include <unicode/uchar.h>
 #include <unicode/uloc.h>
 #include <unicode/umachine.h>
+#include <unicode/uscript.h>
 #include <unicode/utext.h>
 #include <unicode/utypes.h>
 
@@ -78,11 +80,17 @@ static void ubrk_close_wrapper(UBreakIterator* bi) {
 
 using ICUUText = std::unique_ptr<UText, SkFunctionObject<utext_close_wrapper>>;
 using ICUBreakIterator = std::unique_ptr<UBreakIterator, SkFunctionObject<ubrk_close_wrapper>>;
-/** Replaces invalid utf-8 sequences with REPLACEMENT CHARACTER U+FFFD. */
-static inline SkUnichar utf8_next(const char** ptr, const char* end) {
-    SkUnichar val = SkUTF::NextUTF8(ptr, end);
-    return val < 0 ? 0xFFFD : val;
-}
+
+// SkBreakIterator::kDone and status() match ICU constants unchanged
+static_assert(SkBreakIterator::kDone == UBRK_DONE);
+static_assert(SkBreakIterator::kLineSoft == UBRK_LINE_SOFT);
+static_assert(SkBreakIterator::kLineHard == UBRK_LINE_HARD);
+static_assert(SkBreakIterator::kWordNone == UBRK_WORD_NONE);
+static_assert(SkBreakIterator::kWordNoneLimit == UBRK_WORD_NONE_LIMIT);
+static_assert(SkBreakIterator::kWordNumber == UBRK_WORD_NUMBER);
+static_assert(SkBreakIterator::kWordLetter == UBRK_WORD_LETTER);
+static_assert(SkBreakIterator::kWordKana == UBRK_WORD_KANA);
+static_assert(SkBreakIterator::kWordIdeo == UBRK_WORD_IDEO);
 
 static UBreakIteratorType convertType(SkUnicode::BreakType type) {
     switch (type) {
@@ -108,6 +116,21 @@ class SkBreakIterator_icu : public SkBreakIterator {
     Position next() override { return fLastResult = sk_ubrk_next(fBreakIterator.get()); }
     Status status() override { return sk_ubrk_getRuleStatus(fBreakIterator.get()); }
     bool isDone() override { return fLastResult == UBRK_DONE; }
+    Position last() override { return fLastResult = sk_ubrk_last(fBreakIterator.get()); }
+    Position previous() override { return fLastResult = sk_ubrk_previous(fBreakIterator.get()); }
+    // ubrk_preceding/ubrk_following treat offsets outside the text as the SkBreakIterator
+    // contract does, so they need no clamping (SkUnicode_BreakIterator_Navigation pins it)
+    Position preceding(Position offset) override {
+        return fLastResult = sk_ubrk_preceding(fBreakIterator.get(), offset);
+    }
+    Position following(Position offset) override {
+        return fLastResult = sk_ubrk_following(fBreakIterator.get(), offset);
+    }
+    bool isBoundary(Position offset) override {
+        bool boundary = sk_ubrk_isBoundary(fBreakIterator.get(), offset) != 0;
+        fLastResult = sk_ubrk_current(fBreakIterator.get());
+        return boundary;
+    }
 
     bool setText(const char utftext8[], int utf8Units) override {
         UErrorCode status = U_ZERO_ERROR;
@@ -411,7 +434,7 @@ class SkUnicode_icu : public SkUnicode {
             const char* end = utf8 + utf8Units;
             const char* ch = utf8;
             while (ch < end) {
-                auto unichar = utf8_next(&ch, end);
+                auto unichar = SkUTF::NextUTF8WithReplacement(&ch, end);
                 if (SkUnicode_icu::isHardLineBreak(unichar)) {
                     setBreak(ch - utf8, UBRK_LINE_HARD);
                 }
@@ -462,6 +485,35 @@ class SkUnicode_icu : public SkUnicode {
 
     bool isIdeographic(SkUnichar unichar) override {
         return sk_u_hasBinaryProperty(unichar, UCHAR_IDEOGRAPHIC);
+    }
+
+    SupportedProperties supportedProperties() const override {
+        return SupportedProperties::kScript | SupportedProperties::kNonSpacingMark;
+    }
+
+    SkFourByteTag getScript(SkUnichar unichar) override {
+        constexpr SkFourByteTag kUnknown = SkSetFourByteTag('Z', 'z', 'z', 'z');
+        if (unichar < 0 || unichar > 0x10FFFF) {
+            return kUnknown;
+        }
+        UErrorCode status = U_ZERO_ERROR;
+        UScriptCode script = sk_uscript_getScript(unichar, &status);
+        if (U_FAILURE(status)) {
+            return kUnknown;
+        }
+        const char* name = sk_uscript_getShortName(script);
+        if (!name || std::strlen(name) != 4) {
+            return kUnknown;
+        }
+        return SkSetFourByteTag(name[0], name[1], name[2], name[3]);
+    }
+
+    bool isNonSpacingMark(SkUnichar unichar) override {
+        if (unichar < 0 || unichar > 0x10FFFF) {
+            return false;
+        }
+        int32_t category = sk_u_getIntPropertyValue(unichar, UCHAR_GENERAL_CATEGORY);
+        return category == U_NON_SPACING_MARK || category == U_ENCLOSING_MARK;
     }
 
     bool isTabulation(SkUnichar utf8) override {
@@ -627,8 +679,7 @@ public:
         const char* end = utf8 + utf8Units;
         while (current < end) {
             auto before = current - utf8;
-            SkUnichar unichar = SkUTF::NextUTF8(&current, end);
-            if (unichar < 0) unichar = 0xFFFD;
+            SkUnichar unichar = SkUTF::NextUTF8WithReplacement(&current, end);
             auto after = current - utf8;
             if (replaceTabs && this->isTabulation(unichar)) {
                 results->at(before) |= SkUnicode::kTabulation;

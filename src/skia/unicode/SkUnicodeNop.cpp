@@ -75,6 +75,26 @@ public:
         return done;
     }
 
+    Position last() override {
+        return this->defaultLast();
+    }
+
+    Position previous() override {
+        return this->defaultPrevious();
+    }
+
+    Position preceding(Position offset) override {
+        return this->defaultPreceding(offset);
+    }
+
+    Position following(Position offset) override {
+        return this->defaultFollowing(offset);
+    }
+
+    bool isBoundary(Position offset) override {
+        return this->defaultIsBoundary(offset);
+    }
+
     bool setText(const char utftext8[], int utf8Units) override {
         reset();
         if (utftext8 == nullptr) {
@@ -122,8 +142,6 @@ private:
         Position position;
         Status status;
     };
-
-    static constexpr Position kDone = -1;
 
     static bool isAsciiSpace(char ch) {
         return ch == '\t' || ch == '\n' || ch == '\v' || ch == '\f' || ch == '\r' || ch == ' ';

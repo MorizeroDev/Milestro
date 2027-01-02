@@ -6,6 +6,7 @@
 #include "modules/skparagraph/src/ParagraphBuilderImpl.h"
 #include "modules/skparagraph/src/ParagraphImpl.h"
 #include "modules/skunicode/include/SkUnicode_icu.h"
+#include <cstring>
 #include <fstream>
 #include <gtest/gtest.h>
 #include <tuple>
@@ -1071,6 +1072,321 @@ TEST_F(RubyLayoutTest, SpaceAroundAndSpaceBetweenOverhangAllowDoNotCollideOrClip
         EXPECT_NEAR(above0.centerX(), base0.centerX(), 2.0f);
         EXPECT_NEAR(above1.centerX(), base1.centerX(), 2.0f);
         EXPECT_NEAR(below1.centerX(), base1.centerX(), 2.0f);
+    }
+}
+
+TEST_F(RubyLayoutTest, ParagraphCacheHitsOnPaintOnlyChangeAndIsolatesRubyVerticalAndCjkSpacing) {
+    auto* cache = fonts->getParagraphCache();
+    ASSERT_NE(cache, nullptr);
+
+    auto countPixelsNear = [](const SkBitmap& bitmap, SkColor target) {
+        int count = 0;
+        for (int y = 0; y < bitmap.height(); ++y) {
+            for (int x = 0; x < bitmap.width(); ++x) {
+                const SkColor c = bitmap.getColor(x, y);
+                if (SkColorGetA(c) > 200 &&
+                    std::abs(static_cast<int>(SkColorGetR(c)) - static_cast<int>(SkColorGetR(target))) < 40 &&
+                    std::abs(static_cast<int>(SkColorGetG(c)) - static_cast<int>(SkColorGetG(target))) < 40 &&
+                    std::abs(static_cast<int>(SkColorGetB(c)) - static_cast<int>(SkColorGetB(target))) < 40) {
+                    ++count;
+                }
+            }
+        }
+        return count;
+    };
+
+    auto paintToBitmap = [](Paragraph& paragraph, int w = 512, int h = 256) {
+        SkBitmap bitmap;
+        bitmap.allocN32Pixels(w, h);
+        bitmap.eraseColor(SK_ColorTRANSPARENT);
+        SkCanvas canvas(bitmap);
+        paragraph.paint(&canvas, 16, 16);
+        return bitmap;
+    };
+
+    // 1. Paint-only color block split hits the ParagraphCache (ShapingBlocks) and still paints
+    // the new colors, while disabling CJK punctuation compression (chws=0) or enabling autospace
+    // misses the cache and produces distinct widths.
+    {
+        cache->reset();
+        ASSERT_EQ(cache->count(), 0);
+
+        const std::string punctText = "「测试」，「文本」";
+        ParagraphStyle pStyle = style;
+        TextStyle baseStyle = style.getTextStyle();
+        baseStyle.setColor(SK_ColorWHITE);
+        baseStyle.addFontFeature(SkString("chws"), 1);
+        pStyle.setTextStyle(baseStyle);
+
+        ParagraphBuilderImpl b1(pStyle, fonts, unicode);
+        b1.pushStyle(baseStyle);
+        b1.addText(punctText.data(), punctText.size());
+        auto p1 = b1.Build();
+        p1->layout(1000);
+        EXPECT_EQ(cache->count(), 1);
+
+        TextStyle redStyle = baseStyle;
+        redStyle.setColor(SK_ColorRED);
+        TextStyle blueStyle = baseStyle;
+        blueStyle.setColor(SK_ColorBLUE);
+        const size_t split = std::strlen("「测试」，");
+
+        ParagraphBuilderImpl b2(pStyle, fonts, unicode);
+        b2.pushStyle(redStyle);
+        b2.addText(punctText.data(), split);
+        b2.pop();
+        b2.pushStyle(blueStyle);
+        b2.addText(punctText.data() + split, punctText.size() - split);
+        auto p2 = b2.Build();
+        p2->layout(1000);
+        EXPECT_EQ(cache->count(), 1);
+        EXPECT_NEAR(p2->getLongestLine(), p1->getLongestLine(), 0.01f);
+
+        const SkBitmap bmp2 = paintToBitmap(*p2);
+        EXPECT_GT(countPixelsNear(bmp2, SK_ColorRED), 10);
+        EXPECT_GT(countPixelsNear(bmp2, SK_ColorBLUE), 10);
+        EXPECT_EQ(countPixelsNear(bmp2, SK_ColorWHITE), 0);
+
+        // Changing CJK punctuation compression (chws=0) must NOT reuse p1's cached compressed layout.
+        TextStyle noCompressStyle = baseStyle;
+        noCompressStyle.resetFontFeatures();
+        noCompressStyle.addFontFeature(SkString("chws"), 0);
+        ParagraphStyle noCompressPStyle = pStyle;
+        noCompressPStyle.setTextStyle(noCompressStyle);
+        ParagraphBuilderImpl b3(noCompressPStyle, fonts, unicode);
+        b3.pushStyle(noCompressStyle);
+        b3.addText(punctText.data(), punctText.size());
+        auto p3 = b3.Build();
+        p3->layout(1000);
+        EXPECT_EQ(cache->count(), 2);
+        EXPECT_GT(p3->getLongestLine(), p1->getLongestLine() + 5.0f);
+
+        // Changing text-autospace must NOT reuse the non-autospace cached layout.
+        const std::string mixedText = "中文ABC";
+        ParagraphBuilderImpl b4(pStyle, fonts, unicode);
+        b4.pushStyle(baseStyle);
+        b4.addText(mixedText.data(), mixedText.size());
+        auto p4 = b4.Build();
+        p4->layout(1000);
+        EXPECT_EQ(cache->count(), 3);
+
+        ParagraphStyle autospaceStyle = pStyle;
+        autospaceStyle.setTextAutospace(TextAutospace::kNormal);
+        ParagraphBuilderImpl b5(autospaceStyle, fonts, unicode);
+        b5.pushStyle(baseStyle);
+        b5.addText(mixedText.data(), mixedText.size());
+        auto p5 = b5.Build();
+        p5->layout(1000);
+        EXPECT_EQ(cache->count(), 4);
+        EXPECT_GT(p5->getLongestLine(), p4->getLongestLine() + 2.0f);
+
+        // Switching writing mode to vertical-rl must NOT reuse horizontal cached runs, while a
+        // paint-only color split in vertical-rl still hits the vertical cache entry.
+        ParagraphStyle verticalPStyle = pStyle;
+        verticalPStyle.setWritingMode(WritingMode::kVerticalRl);
+        verticalPStyle.setTextAlign(TextAlign::kStart);
+        ParagraphBuilderImpl bv1(verticalPStyle, fonts, unicode);
+        bv1.pushStyle(baseStyle);
+        bv1.addText(punctText.data(), punctText.size());
+        auto v1 = bv1.Build();
+        v1->layoutWithInlineExtent(600);
+        EXPECT_EQ(cache->count(), 5);
+        EXPECT_FALSE(v1->getLayoutMetrics().columns.empty());
+
+        ParagraphBuilderImpl bv2(verticalPStyle, fonts, unicode);
+        bv2.pushStyle(redStyle);
+        bv2.addText(punctText.data(), split);
+        bv2.pop();
+        bv2.pushStyle(blueStyle);
+        bv2.addText(punctText.data() + split, punctText.size() - split);
+        auto v2 = bv2.Build();
+        v2->layoutWithInlineExtent(600);
+        EXPECT_EQ(cache->count(), 5);
+        EXPECT_EQ(v2->getLayoutMetrics().physicalSize, v1->getLayoutMetrics().physicalSize);
+        const SkBitmap bmpV2 = paintToBitmap(*v2, 256, 512);
+        EXPECT_GT(countPixelsNear(bmpV2, SK_ColorRED), 10);
+        EXPECT_GT(countPixelsNear(bmpV2, SK_ColorBLUE), 10);
+        EXPECT_EQ(countPixelsNear(bmpV2, SK_ColorWHITE), 0);
+
+        // Disabling CJK punctuation compression in vertical-rl must miss the cache and grow inline extent.
+        ParagraphStyle verticalNoCompressPStyle = verticalPStyle;
+        verticalNoCompressPStyle.setTextStyle(noCompressStyle);
+        ParagraphBuilderImpl bv3(verticalNoCompressPStyle, fonts, unicode);
+        bv3.pushStyle(noCompressStyle);
+        bv3.addText(punctText.data(), punctText.size());
+        auto v3 = bv3.Build();
+        v3->layoutWithInlineExtent(600);
+        EXPECT_EQ(cache->count(), 6);
+        ASSERT_EQ(v1->getLayoutMetrics().columns.size(), 1u);
+        ASSERT_EQ(v3->getLayoutMetrics().columns.size(), 1u);
+        EXPECT_GT(v3->getLayoutMetrics().columns[0].inlineExtent,
+                  v1->getLayoutMetrics().columns[0].inlineExtent + 5.0f);
+    }
+
+    // 2. Ruby runs detach shared cached glyph data; changing Ruby annotations or paint-only color
+    // blocks never leaks Ruby padding into plain paragraphs or reuses a stale Ruby layout.
+    {
+        cache->reset();
+        ASSERT_EQ(cache->count(), 0);
+
+        const std::string baseText = "漢字";
+        auto plainBefore = build(baseText, {}, 1000);
+        EXPECT_EQ(cache->count(), 1);
+        const SkScalar plainWidth = plainBefore->getLongestLine();
+        const SkRect plainInk = ink(*plainBefore, false);
+
+        TextStyle redStyle = style.getTextStyle();
+        redStyle.setColor(SK_ColorRED);
+        TextStyle blueStyle = style.getTextStyle();
+        blueStyle.setColor(SK_ColorBLUE);
+        ParagraphBuilderImpl rubyBuilder(style, fonts, unicode);
+        rubyBuilder.pushStyle(redStyle);
+        rubyBuilder.addText(baseText.data(), 3);
+        rubyBuilder.pop();
+        rubyBuilder.pushStyle(blueStyle);
+        rubyBuilder.addText(baseText.data() + 3, baseText.size() - 3);
+        rubyBuilder.addRuby({{0, baseText.size()}, "かんじながい", {}});
+        auto longRuby = rubyBuilder.Build();
+        longRuby->layout(1000);
+        // Base shaping reuses the cached "漢字" entry while the Ruby annotation adds its own entry.
+        EXPECT_EQ(cache->count(), 2);
+        EXPECT_GT(longRuby->getLongestLine(), plainWidth + 10.0f);
+        const SkRect longRubyInk = ink(*longRuby, true);
+        EXPECT_FALSE(longRubyInk.isEmpty());
+
+        // Another color-only split with the same Ruby hits cache for both base and annotation.
+        TextStyle greenStyle = style.getTextStyle();
+        greenStyle.setColor(SK_ColorGREEN);
+        ParagraphBuilderImpl rubyBuilder2(style, fonts, unicode);
+        rubyBuilder2.pushStyle(greenStyle);
+        rubyBuilder2.addText(baseText.data(), baseText.size());
+        rubyBuilder2.addRuby({{0, baseText.size()}, "かんじながい", {}});
+        auto longRubyGreen = rubyBuilder2.Build();
+        longRubyGreen->layout(1000);
+        EXPECT_EQ(cache->count(), 2);
+        EXPECT_NEAR(longRubyGreen->getLongestLine(), longRuby->getLongestLine(), 0.01f);
+
+        auto plainAfter = build(baseText, {}, 1000);
+        EXPECT_EQ(cache->count(), 2);
+        EXPECT_NEAR(plainAfter->getLongestLine(), plainWidth, 0.01f);
+        EXPECT_NEAR(ink(*plainAfter, false).width(), plainInk.width(), 0.5f);
+
+        auto shortRuby = build(baseText, {{{0, baseText.size()}, "か", {}}}, 1000);
+        EXPECT_EQ(cache->count(), 3);
+        EXPECT_LT(shortRuby->getLongestLine(), longRuby->getLongestLine() - 10.0f);
+        EXPECT_LT(ink(*shortRuby, true).width(), longRubyInk.width() - 10.0f);
+    }
+}
+
+TEST_F(RubyLayoutTest, PartialFontGapRejectsRubyAndTateChuYokoWithInvalidArgument) {
+    // Mirror upstream SkParagraph_PartialFontGaps: use a strict provider + asset font manager
+    // with fallback disabled so an absent family is dropped during shaping while "Latin" shapes,
+    // leaving explicit EMPTY_INDEX entries in the cluster map.
+    class StrictTypefaceFontProvider final : public TypefaceFontProvider {
+    public:
+        sk_sp<SkTypeface> onLegacyMakeTypeface(const char familyName[],
+                                               SkFontStyle style) const override {
+            return familyName ? this->matchFamilyStyle(familyName, style) : nullptr;
+        }
+    };
+
+    auto strictFonts = sk_make_sp<FontCollection>();
+    auto loader = SkFontMgr_New_Custom_Empty();
+    auto provider = sk_make_sp<StrictTypefaceFontProvider>();
+    auto latinFace = loader->makeFromFile(RUBY_TEST_ROOT "/ext/skia/resources/fonts/Roboto-Regular.ttf");
+    ASSERT_NE(latinFace, nullptr);
+    provider->registerTypeface(latinFace, SkString("Latin"));
+    strictFonts->setAssetFontManager(provider);
+    strictFonts->disableFontFallback();
+
+    TextStyle missingStyle;
+    missingStyle.setFontFamilies({SkString("MissingFontFamily")});
+    missingStyle.setFontSize(32);
+    missingStyle.setColor(SK_ColorBLACK);
+
+    TextStyle validStyle;
+    validStyle.setFontFamilies({SkString("Latin")});
+    validStyle.setFontSize(32);
+    validStyle.setColor(SK_ColorBLACK);
+
+    auto makePartialGapParagraph = [&](WritingMode mode,
+                                       bool interiorGap,
+                                       std::vector<RubyAnnotation> rubies,
+                                       std::vector<TateChuYokoAnnotation> tcy = {}) {
+        ParagraphStyle pStyle;
+        pStyle.setTextStyle(validStyle);
+        pStyle.setApplyRoundingHack(false);
+        pStyle.setWritingMode(mode);
+        pStyle.setTextAlign(mode == WritingMode::kHorizontalTb ? TextAlign::kLeft : TextAlign::kStart);
+
+        ParagraphBuilderImpl builder(pStyle, strictFonts, unicode);
+        if (interiorGap) {
+            builder.pushStyle(validStyle);
+            builder.addText("a", 1);
+            builder.pop();
+            builder.pushStyle(missingStyle);
+            builder.addText("x", 1);
+            builder.pop();
+            builder.pushStyle(validStyle);
+            builder.addText("b", 1);
+            builder.pop();
+        } else {
+            builder.pushStyle(missingStyle);
+            builder.addText("x", 1);
+            builder.pop();
+            builder.pushStyle(validStyle);
+            builder.addText("a", 1);
+            builder.pop();
+        }
+        for (const auto& r : rubies) {
+            builder.addRuby(r);
+        }
+        for (const auto& t : tcy) {
+            builder.addTateChuYoko(t.range, t.sizing);
+        }
+        return builder.Build();
+    };
+
+    // Horizontal Ruby: unshaped leading gap, spanning gap, and interior gap must throw invalid_argument.
+    {
+        auto leadingGap = makePartialGapParagraph(WritingMode::kHorizontalTb, false, {{{0, 1}, "r", {}}});
+        EXPECT_THROW(leadingGap->layout(200), std::invalid_argument);
+
+        auto spanningGap = makePartialGapParagraph(WritingMode::kHorizontalTb, false, {{{0, 2}, "r", {}}});
+        EXPECT_THROW(spanningGap->layout(200), std::invalid_argument);
+
+        auto interiorGap = makePartialGapParagraph(WritingMode::kHorizontalTb, true, {{{0, 3}, "r", {}}});
+        EXPECT_THROW(interiorGap->layout(200), std::invalid_argument);
+
+        // Ruby restricted strictly to the shaped "a" range still succeeds while byte 0 stays a gap.
+        auto validOnly = makePartialGapParagraph(WritingMode::kHorizontalTb, false, {{{1, 2}, "r", {}}});
+        ASSERT_NO_THROW(validOnly->layout(200));
+        EXPECT_EQ(validOnly->getLineNumberAt(0), -1);
+        EXPECT_EQ(validOnly->getLineNumberAt(1), 0);
+        EXPECT_FALSE(ink(*validOnly, true).isEmpty());
+    }
+
+    // Vertical Ruby & Tate-chu-yoko: unshaped gaps must throw invalid_argument, while valid ranges succeed.
+    {
+        auto verticalRubyLeading = makePartialGapParagraph(WritingMode::kVerticalRl, false, {{{0, 1}, "r", {}}});
+        EXPECT_THROW(verticalRubyLeading->layoutWithInlineExtent(200), std::invalid_argument);
+
+        auto verticalRubyInterior = makePartialGapParagraph(WritingMode::kVerticalRl, true, {{{0, 3}, "r", {}}});
+        EXPECT_THROW(verticalRubyInterior->layoutWithInlineExtent(200), std::invalid_argument);
+
+        auto verticalRubyValid = makePartialGapParagraph(WritingMode::kVerticalRl, false, {{{1, 2}, "r", {}}});
+        ASSERT_NO_THROW(verticalRubyValid->layoutWithInlineExtent(200));
+        EXPECT_FALSE(verticalRubyValid->getLayoutMetrics().columns.empty());
+
+        auto verticalTcyLeading = makePartialGapParagraph(WritingMode::kVerticalRl, false, {}, {{{0, 1}}});
+        EXPECT_THROW(verticalTcyLeading->layoutWithInlineExtent(200), std::invalid_argument);
+
+        auto verticalTcyInterior = makePartialGapParagraph(WritingMode::kVerticalRl, true, {}, {{{0, 3}}});
+        EXPECT_THROW(verticalTcyInterior->layoutWithInlineExtent(200), std::invalid_argument);
+
+        auto verticalTcyValid = makePartialGapParagraph(WritingMode::kVerticalRl, false, {}, {{{1, 2}}});
+        ASSERT_NO_THROW(verticalTcyValid->layoutWithInlineExtent(200));
+        EXPECT_FALSE(verticalTcyValid->getLayoutMetrics().columns.empty());
     }
 }
 

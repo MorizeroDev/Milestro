@@ -95,6 +95,11 @@ public:
 
     ~SkUnicode_client() override = default;
 
+    // Client data carries breaks only, and client builds omit the UCD script and mark tables
+    SupportedProperties supportedProperties() const override { return SupportedProperties::kNone; }
+    SkFourByteTag getScript(SkUnichar) override { return SkSetFourByteTag('Z', 'z', 'z', 'z'); }
+    bool isNonSpacingMark(SkUnichar) override { return false; }
+
     void reset() { fData->reset(); }
     // For SkShaper
     std::unique_ptr<SkBidiIterator> makeBidiIterator(const uint16_t text[], int count,
@@ -157,8 +162,7 @@ public:
         const char* end = utf8 + utf8Units;
         while (current < end) {
             auto before = current - utf8;
-            SkUnichar unichar = SkUTF::NextUTF8(&current, end);
-            if (unichar < 0) unichar = 0xFFFD;
+            SkUnichar unichar = SkUTF::NextUTF8WithReplacement(&current, end);
             auto after = current - utf8;
             if (replaceTabs && SkUnicodeHardCodedCharProperties::isTabulation(unichar)) {
                 results->at(before) |= SkUnicode::kTabulation;
@@ -253,11 +257,16 @@ public:
       { return fData->fLineBreaks[fStart + fLastResult + 1].pos; }
     Status status() override {
         return fData->fLineBreaks[fStart + fLastResult].breakType ==
-                       SkUnicode::LineBreakType::kHardLineBreak
-                       ? SkUnicode::CodeUnitFlags::kHardLineBreakBefore
-                       : SkUnicode::CodeUnitFlags::kSoftLineBreakBefore;
+                               SkUnicode::LineBreakType::kHardLineBreak
+                       ? kLineHard
+                       : kLineSoft;
     }
     bool isDone() override { return fStart + fLastResult == fEnd; }
+    Position last() override { return this->defaultLast(); }
+    Position previous() override { return this->defaultPrevious(); }
+    Position preceding(Position offset) override { return this->defaultPreceding(offset); }
+    Position following(Position offset) override { return this->defaultFollowing(offset); }
+    bool isBoundary(Position offset) override { return this->defaultIsBoundary(offset); }
     bool setText(const char utftext8[], int utf8Units) override {
         SkASSERT(utftext8 >= fData->fText8.data() &&
                  utf8Units <= SkToS16(fData->fText8.size()));

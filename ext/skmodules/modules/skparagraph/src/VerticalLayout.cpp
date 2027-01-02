@@ -952,12 +952,15 @@ bool ParagraphImpl::shapeVerticalRuns() {
             continue;
         }
 
+        SkFontMetrics sourceFontMetrics;
+        source.font().getMetrics(&sourceFontMetrics);
+
         if (source.isPlaceholder()) {
             const auto& placeholder = *source.placeholderStyle();
             const SkShaper::RunHandler::RunInfo info = {
                     source.font(), 0, 0, "", SkPoint::Make(0, placeholder.fHeight), 0,
                     SkShaper::RunHandler::Range(0, sourceText.width())};
-            verticalRuns.emplace_back(this, info, sourceText.start, 0, false, 0, runIndex++, 0);
+            verticalRuns.emplace_back(this, info, sourceFontMetrics, sourceText.start, 0, false, 0, runIndex++, 0);
             Run& run = verticalRuns.back();
             run.fVertical = true;
             run.fSideways = false;
@@ -989,6 +992,7 @@ bool ParagraphImpl::shapeVerticalRuns() {
                 };
                 verticalRuns.emplace_back(this,
                                           info,
+                                          sourceFontMetrics,
                                           zeroStart,
                                           source.heightMultiplier(),
                                           source.useHalfLeading(),
@@ -1082,6 +1086,7 @@ bool ParagraphImpl::shapeVerticalRuns() {
 
             verticalRuns.emplace_back(this,
                                       info,
+                                      sourceFontMetrics,
                                       segmentStart,
                                       source.heightMultiplier(),
                                       source.useHalfLeading(),
@@ -1210,6 +1215,12 @@ void ParagraphImpl::prepareVerticalRuby() {
         if (!SkUnicode::hasGraphemeStartFlag(rawFlags[range.start]) ||
             !SkUnicode::hasGraphemeStartFlag(rawFlags[range.end])) {
             throw std::invalid_argument("ruby raw-grapheme boundary rejected");
+        }
+        for (TextIndex i = range.start; i < range.end; ++i) {
+            if (i >= SkToSizeT(fClustersIndexFromCodeUnit.size()) ||
+                fClustersIndexFromCodeUnit[i] == EMPTY_INDEX) {
+                throw std::invalid_argument("ruby shaped-cluster boundary rejected");
+            }
         }
         const auto first = clusterIndex(range.start);
         const auto last = clusterIndex(range.end - 1) + 1;
@@ -1708,6 +1719,12 @@ void ParagraphImpl::prepareVerticalTateChuYoko() {
             throw std::invalid_argument("tate-chu-yoko range has no visible grapheme");
         }
 
+        for (TextIndex i = range.start; i < range.end; ++i) {
+            if (i >= SkToSizeT(fClustersIndexFromCodeUnit.size()) ||
+                fClustersIndexFromCodeUnit[i] == EMPTY_INDEX) {
+                throw std::invalid_argument("tate-chu-yoko range is not aligned to shaped clusters");
+            }
+        }
         const ClusterIndex first = clusterIndex(range.start);
         const ClusterIndex last = clusterIndex(range.end - 1) + 1;
         if (first >= last || fClusters[first].textRange().start != range.start ||
@@ -2010,6 +2027,8 @@ void ParagraphImpl::ensureVerticalLayoutReady() const {
 
 void ParagraphImpl::invalidateVerticalLayout() {
     fLines.clear();
+    fTextBlobsReady.store(false, std::memory_order_relaxed);
+    fEmptyLaidOut = false;
     fVerticalColumns.clear();
     fVerticalRuby.clear();
     fVerticalTateChuYoko.clear();
@@ -2045,7 +2064,8 @@ void ParagraphImpl::layoutVertical(SkScalar inlineExtent) {
 
     const bool sameExtent = fOldInlineExtent == inlineExtent;
     if (fState == kFormatted && sameExtent) {
-        // Reuse the existing formatted columns.
+        // Reuse the existing formatted columns without mutating shared fields.
+        return;
     } else if (fState >= kLineBroken) {
         fState = kShaped;
     }

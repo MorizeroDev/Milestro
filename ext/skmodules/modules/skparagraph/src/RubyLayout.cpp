@@ -167,6 +167,11 @@ void ParagraphImpl::prepareRuby() {
         if (!SkUnicode::hasGraphemeStartFlag(rawFlags[range.start]) ||
             !SkUnicode::hasGraphemeStartFlag(rawFlags[range.end]))
             throw std::invalid_argument("ruby raw-grapheme boundary rejected");
+        for (TextIndex i = range.start; i < range.end; ++i) {
+            if (i >= SkToSizeT(fClustersIndexFromCodeUnit.size()) ||
+                fClustersIndexFromCodeUnit[i] == EMPTY_INDEX)
+                throw std::invalid_argument("ruby shaped-cluster boundary rejected");
+        }
         auto first = clusterIndex(range.start);
         auto last = clusterIndex(range.end - 1) + 1;
         if (fClusters[first].textRange().start != range.start ||

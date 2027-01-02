@@ -5,21 +5,21 @@
  * found in the LICENSE file.
  */
 
+#include "include/core/SkFourByteTag.h"
 #include "include/core/SkSpan.h"
 #include "include/core/SkString.h"
 #include "include/core/SkTypes.h"
 #include "include/private/SkAssert.h"
 #include "include/private/SkMutex.h"
 #include "include/private/SkTArray.h"
-#include "include/private/SkTemplates.h"
 #include "modules/skunicode/include/SkUnicode.h"
 #include "modules/skunicode/include/SkUnicode_apple.h"
 #include "modules/skunicode/src/SkBidiFactory_icu_subset.h"
+#include "modules/skunicode/src/SkUnicode_apple_tables.h"
 #include "modules/skunicode/src/SkUnicode_hardcoded.h"
 #include "modules/skunicode/src/SkUnicode_icu_bidi.h"
 #include "src/core/SkBitmaskEnum.h"
 #include "src/core/SkNoDestructor.h"
-#include "src/core/SkUTF.h"
 #include "src/utils/mac/SkUniqueCFRef.h"
 
 #include <CoreFoundation/CoreFoundation.h>
@@ -36,56 +36,40 @@ using namespace skia_private;
 
 namespace {
 
-void CFDefaultDeallocate(UniChar* ptr) { CFAllocatorDeallocate(kCFAllocatorDefault, ptr); }
-
 constexpr std::string_view kUtf8Bom = "\xEF\xBB\xBF";
 
-// CoreFoundation UTF-8 decoding always drops a leading EF BB BF as a byte order mark, but here
-// U+FEFF is a real ZWNBSP that owns code units. CFStringCreateWithCharactersNoCopy keeps it and
-// adopts our UTF-16 buffer directly
-SkUniqueCFRef<CFStringRef> MakeCFStringKeepingLeadingZwnbsp(std::string_view utf8) {
-    SkASSERT(utf8.starts_with(kUtf8Bom));
-    std::string_view afterBom = utf8.substr(kUtf8Bom.size());
-    // LIFETIME: this probe borrows the caller's bytes and dies before the if body. SkUTF accepts
-    // overlongs and encoded surrogates, CF does not. Let CF reject ill-formed text after the BOM,
-    // so the result does not depend on whether the text starts with U+FEFF
-    if (!SkUniqueCFRef<CFStringRef>(CFStringCreateWithBytesNoCopy(kCFAllocatorDefault,
-                                                                  (const UInt8*)afterBom.data(),
-                                                                  SkToInt(afterBom.size()),
-                                                                  kCFStringEncodingUTF8,
-                                                                  false,
-                                                                  kCFAllocatorNull))) {
-        return nullptr;
-    }
-    // UTF-8 never needs more UTF-16 code units than it has bytes
-    const int utf8Units = SkToInt(utf8.size());
-    std::unique_ptr<UniChar, SkFunctionObject<CFDefaultDeallocate>> utf16(static_cast<UniChar*>(
-            CFAllocatorAllocate(kCFAllocatorDefault, utf8Units * CFIndex{sizeof(UniChar)}, 0)));
-    SkASSERT_RELEASE(utf16);
-    // utf8 starts with valid U+FEFF and CF already validated afterBom
-    const int utf16Units = SkUTF::UTF8ToUTF16(utf16.get(), utf8Units, utf8.data(), utf8.size());
-    SkASSERT(utf16Units >= 1);
-    // kCFAllocatorDefault as contentsDeallocator hands the buffer to CF, which frees it
-    SkUniqueCFRef<CFStringRef> string(CFStringCreateWithCharactersNoCopy(
-            kCFAllocatorDefault, utf16.release(), utf16Units, kCFAllocatorDefault));
+// An owned UTF-16 copy decoded by the NextUTF8WithReplacement walk Utf16ToUtf8Mapper also uses,
+// so a leading U+FEFF stays and each ill-formed maximal subpart becomes one U+FFFD
+SkUniqueCFRef<CFStringRef> MakeCFStringCopy(std::string_view utf8) {
+    SkASSERT(!utf8.empty());
+    const std::u16string utf16 = SkUnicode::convertUtf8ToUtf16(utf8.data(), SkToInt(utf8.size()));
+    SkUniqueCFRef<CFStringRef> string(
+            CFStringCreateWithCharacters(kCFAllocatorDefault,
+                                         reinterpret_cast<const UniChar*>(utf16.data()),
+                                         SkToInt(utf16.size())));
     SkASSERT_RELEASE(string);
     return string;
 }
 
-// Wrap caller-owned buffers with kCFAllocatorNull to avoid copying text when the encoding is valid
-SkUniqueCFRef<CFStringRef> MakeCFStringNoCopy(const char utf8[], int utf8Units) {
-    // LIFETIME: the returned CFString borrows utf8, so callers keep the buffer alive until it is
-    // released (TokenizerPool::give drops its reference). A leading BOM gets an owned UTF-16 copy
-    // instead, since CF UTF-8 decoding would strip that U+FEFF
-    if (std::string_view text(utf8, SkToSizeT(utf8Units)); text.starts_with(kUtf8Bom)) {
-        return MakeCFStringKeepingLeadingZwnbsp(text);
+// Never null. CF UTF-8 decoding returns null on ill-formed text and drops a leading EF BB BF as a
+// byte order mark, but here U+FEFF is a real ZWNBSP that owns code units: both get a copy
+SkUniqueCFRef<CFStringRef> MakeCFString(const char utf8[], int utf8Units) {
+    std::string_view text(utf8, SkToSizeT(utf8Units));
+    if (!text.starts_with(kUtf8Bom)) {
+        // LIFETIME: the CFString borrows utf8, so callers keep the buffer alive until it is
+        // released (TokenizerPool::give drops its reference)
+        SkUniqueCFRef<CFStringRef> string(
+                CFStringCreateWithBytesNoCopy(kCFAllocatorDefault,
+                                              reinterpret_cast<const UInt8*>(utf8),
+                                              utf8Units,
+                                              kCFStringEncodingUTF8,
+                                              false,
+                                              kCFAllocatorNull));
+        if (string) {
+            return string;
+        }
     }
-    return SkUniqueCFRef<CFStringRef>(CFStringCreateWithBytesNoCopy(kCFAllocatorDefault,
-                                                                    (const UInt8*)utf8,
-                                                                    utf8Units,
-                                                                    kCFStringEncodingUTF8,
-                                                                    false,
-                                                                    kCFAllocatorNull));
+    return MakeCFStringCopy(text);
 }
 
 SkUniqueCFRef<CFStringRef> MakeCFStringNoCopy(const char16_t utf16[], int utf16Units) {
@@ -182,11 +166,11 @@ private:
 
 // Tokenize [0, len16) with CFStringTokenizer and invoke callback with each token's UTF-16 CFRange
 template <typename Callback>
-bool Tokenize(CFStringRef str,
-              CFIndex len16,
-              CFOptionFlags unit,
-              const char* locale,
-              Callback&& callback) {
+[[nodiscard]] bool Tokenize(CFStringRef str,
+                            CFIndex len16,
+                            CFOptionFlags unit,
+                            const char* locale,
+                            Callback&& callback) {
     if (len16 <= 0 || !str) {
         return true;
     }
@@ -219,24 +203,110 @@ bool Tokenize(CFStringRef str,
     return true;
 }
 
+// True for code units that no UAX #29 rule joins with each other: every member has
+// Grapheme_Cluster_Break Other (split by GB999) or Hangul LV/LVT (GB6-GB8 need L, V or T), and
+// none is InCB Linker or Extend (GB9c). Holds for Unicode 17; CF agrees on all 40497^2 pairs
+bool IsStandaloneGrapheme(UniChar c) {
+    // Letters, digits, punctuation and spaces of common scripts and Hangul syllables. The
+    // SkUnicode_Apple_GraphemeFastPath* tests fail if CF joins a code unit the ranges admit
+    static constexpr auto kRanges = std::to_array<std::pair<UniChar, UniChar>>({
+            {0x0020, 0x007E}, {0x00A0, 0x00AC}, {0x00AE, 0x02FF}, {0x0370, 0x0377},
+            {0x037A, 0x037F}, {0x0384, 0x038A}, {0x038C, 0x038C}, {0x038E, 0x03A1},
+            {0x03A3, 0x0482}, {0x048A, 0x052F}, {0x05D0, 0x05EA}, {0x0620, 0x064A},
+            {0x0660, 0x066F}, {0x0671, 0x06D3}, {0x0904, 0x0939}, {0x0E01, 0x0E30},
+            {0x3000, 0x3029}, {0x3041, 0x3096}, {0x30A0, 0x30FF}, {0x3400, 0x4DBF},
+            {0x4E00, 0x9FFF}, {0xAC00, 0xD7A3}, {0xFF01, 0xFF60},
+    });
+    // One bit per BMP code unit, built at compile time (8 KB): the only lookup measured faster
+    // than a range search on every input, on arm64 and x86_64
+    static constexpr std::array<uint64_t, 1024> kBits = [] {
+        std::array<uint64_t, 1024> bits{};
+        for (const auto& range : kRanges) {
+            for (int u = range.first; u <= range.second; ++u) {
+                bits[u >> 6] |= uint64_t{1} << (u & 63);
+            }
+        }
+        return bits;
+    }();
+    return (kBits[c >> 6] >> (c & 63)) & 1;
+}
+
 // Emit start-of-cluster and end-of-text UTF-16 offsets with guaranteed forward progress even on
 // zero-length ranges from malformed surrogates
 template <typename Callback>
 void ForEachGraphemeBoundary(CFStringRef str, CFIndex len16, Callback&& callback) {
+    CFStringInlineBuffer buffer;
+    CFStringInitInlineBuffer(str, &buffer, CFRangeMake(0, len16));
     CFIndex idx = 0;
     while (idx < len16) {
+        // idx starts a cluster, so two standalone code units make a one-unit cluster without
+        // the per-cluster CoreFoundation call
+        if (IsStandaloneGrapheme(CFStringGetCharacterFromInlineBuffer(&buffer, idx)) &&
+            (idx + 1 == len16 ||
+             IsStandaloneGrapheme(CFStringGetCharacterFromInlineBuffer(&buffer, idx + 1)))) {
+            callback(idx);
+            ++idx;
+            continue;
+        }
         CFRange r = CFStringGetRangeOfComposedCharactersAtIndex(str, idx);
         callback(r.location);
         CFIndex next = std::max(idx + 1, r.location + std::max<CFIndex>(r.length, 1));
         // CFStringGetRangeOfComposedCharactersAtIndex splits CRLF; coalesce per UAX #29 GB3
-        if (next < len16 &&
-            CFStringGetCharacterAtIndex(str, idx) == '\r' &&
-            CFStringGetCharacterAtIndex(str, next) == '\n') {
+        if (next < len16 && CFStringGetCharacterFromInlineBuffer(&buffer, idx) == '\r' &&
+            CFStringGetCharacterFromInlineBuffer(&buffer, next) == '\n') {
             ++next;
         }
         idx = next;
     }
     callback(len16);
+}
+
+// ranges: sorted, disjoint inclusive ranges, as SkUnicode_apple_tables.h emits them
+bool InRanges(SkSpan<const std::pair<SkUnichar, SkUnichar>> ranges, SkUnichar unichar) {
+    auto it =
+            std::ranges::lower_bound(ranges, unichar, {}, &std::pair<SkUnichar, SkUnichar>::second);
+    return it != ranges.end() && unichar >= it->first;
+}
+
+// ICU-numbered status of a word token from its code points: kWordIdeo if it has a code point of
+// kWordIdeographicRanges (ICU gives Kana kWordIdeo too), else the class of its last letter or
+// decimal digit, as ICU chains letter-digit words ("abc123" is kWordNumber)
+SkBreakIterator::Status WordStatus(CFStringInlineBuffer* buffer, CFRange token) {
+    static CFCharacterSetRef digits = CFCharacterSetGetPredefined(kCFCharacterSetDecimalDigit);
+    // L* and M*; marks are skipped first
+    static CFCharacterSetRef letters = CFCharacterSetGetPredefined(kCFCharacterSetLetter);
+    // Combining marks extend the previous letter or digit (UAX #29 WB4)
+    static CFCharacterSetRef marks = CFCharacterSetGetPredefined(kCFCharacterSetNonBase);
+    SkBreakIterator::Status status = SkBreakIterator::kWordNone;
+    const CFIndex end = token.location + token.length;
+    for (CFIndex i = token.location; i < end; ++i) {
+        UTF32Char c = CFStringGetCharacterFromInlineBuffer(buffer, i);
+        if (CFStringIsSurrogateHighCharacter(c) && i + 1 < end) {
+            UniChar low = CFStringGetCharacterFromInlineBuffer(buffer, i + 1);
+            if (CFStringIsSurrogateLowCharacter(low)) {
+                c = CFStringGetLongCharacterForSurrogatePair(c, low);
+                ++i;
+            }
+        }
+        if (CFCharacterSetIsLongCharacterMember(marks, c)) {
+            continue;
+        }
+        if (InRanges(SkUnicodeTables::kWordIdeographicRanges, c)) {
+            return SkBreakIterator::kWordIdeo;
+        }
+        if (CFCharacterSetIsLongCharacterMember(digits, c)) {
+            status = SkBreakIterator::kWordNumber;
+        } else if (CFCharacterSetIsLongCharacterMember(letters, c)) {
+            status = SkBreakIterator::kWordLetter;
+        }
+    }
+    return status;
+}
+
+// UAX #14 mandatory breaks (BK, LF, NL, or CR not followed by LF); SkUnicode::isHardBreak
+// excludes CR and U+0085 to match ICU's property-only check
+bool IsMandatoryLineBreak(SkUnicode* unicode, SkUnichar unichar, bool nextIsLF) {
+    return unicode->isHardBreak(unichar) || unichar == 0x0085 || (unichar == '\r' && !nextIsLF);
 }
 
 class SkBreakIterator_apple : public SkBreakIterator {
@@ -246,14 +316,18 @@ public:
 
     ~SkBreakIterator_apple() override = default;
 
-    Position first() override { return fBreaks.empty() ? 0 : fBreaks[(fIndex = 0)]; }
+    Position first() override {
+        fDone = false;
+        return fBreaks.empty() ? 0 : fBreaks[(fIndex = 0)];
+    }
     Position current() override { return fBreaks.empty() ? 0 : fBreaks[fIndex]; }
+    // Past the end fIndex stays on the last boundary, so current() and previous() match ICU
     Position next() override {
         if (fIndex + 1 < SkTo<Position>(fBreaks.size())) {
             return fBreaks[++fIndex];
         }
-        fIndex = fBreaks.size();
-        return -1;
+        fDone = true;
+        return kDone;
     }
     Status status() override {
         if (fIndex < SkTo<Position>(fStatuses.size())) {
@@ -261,7 +335,27 @@ public:
         }
         return 0;
     }
-    bool isDone() override { return fIndex >= SkTo<Position>(fBreaks.size()); }
+    bool isDone() override { return fDone || fBreaks.empty(); }
+
+    Position last() override { return fBreaks.empty() ? kDone : this->moveTo(fBreaks.end() - 1); }
+    Position previous() override {
+        return fIndex == 0 ? kDone : this->moveTo(fBreaks.begin() + fIndex - 1);
+    }
+    Position preceding(Position offset) override {
+        auto it = std::lower_bound(fBreaks.begin(), fBreaks.end(), offset);
+        if (it == fBreaks.begin()) {
+            this->first();
+            return kDone;
+        }
+        return this->moveTo(it - 1);
+    }
+    Position following(Position offset) override {
+        return this->moveToOrDone(std::upper_bound(fBreaks.begin(), fBreaks.end(), offset));
+    }
+    bool isBoundary(Position offset) override {
+        auto it = std::lower_bound(fBreaks.begin(), fBreaks.end(), offset);
+        return this->moveToOrDone(it) == offset && offset >= 0;
+    }
 
     bool setText(const char utftext8[], int utf8Units) override {
         this->reset();
@@ -272,17 +366,11 @@ public:
         // Empty inputs still emit a boundary at 0 to match ICU BreakIterator::first() and
         // SkParagraph empty-text expectations
         if (utf8Units == 0) {
-            this->addBreak(0, fType == SkUnicode::BreakType::kLines
-                                      ? SkUnicode::CodeUnitFlags::kSoftLineBreakBefore
-                                      : 0);
+            this->addBreak(0, 0);
             return true;
         }
 
-        // CFStringCreateWithBytesNoCopy validates UTF-8 and returns nullptr on ill-formed sequences
-        SkUniqueCFRef<CFStringRef> str = MakeCFStringNoCopy(utftext8, utf8Units);
-        if (!str) {
-            return false;
-        }
+        SkUniqueCFRef<CFStringRef> str = MakeCFString(utftext8, utf8Units);
 
         // Populate soft line, grapheme, word, or sentence boundaries mapped to UTF-8 byte offsets
         if (!this->populateBreaks(str.get(),
@@ -293,11 +381,12 @@ public:
         }
 
         // CFStringTokenizer does not distinguish mandatory breaks from soft wrap opportunities;
-        // scan codepoints to tag positions after LF/BK characters with kHardLineBreakBefore
+        // scan codepoints to tag positions after UAX #14 mandatory breaks with kLineHard
         if (fType == SkUnicode::BreakType::kLines) {
             fUnicode->forEachCodepoint(
                     utftext8, utf8Units, [&](SkUnichar unichar, int32_t, int32_t end, size_t) {
-                        if (fUnicode->isHardBreak(unichar)) {
+                        if (IsMandatoryLineBreak(
+                                    fUnicode, unichar, end < utf8Units && utftext8[end] == '\n')) {
                             this->addHardBreak(end);
                         }
                     });
@@ -314,9 +403,7 @@ public:
         // Empty inputs still emit a boundary at 0 to match ICU BreakIterator::first() and
         // SkParagraph empty-text expectations
         if (utf16Units == 0) {
-            this->addBreak(0, fType == SkUnicode::BreakType::kLines
-                                      ? SkUnicode::CodeUnitFlags::kSoftLineBreakBefore
-                                      : 0);
+            this->addBreak(0, 0);
             return true;
         }
 
@@ -333,11 +420,13 @@ public:
             return false;
         }
 
-        // Tag positions immediately following UAX #14 LF/BK codepoints with kHardLineBreakBefore
+        // Tag positions immediately following UAX #14 mandatory breaks with kLineHard
         if (fType == SkUnicode::BreakType::kLines) {
             fUnicode->forEachCodepoint(
                     utftext16, utf16Units, [&](SkUnichar unichar, int32_t, int32_t end) {
-                        if (fUnicode->isHardBreak(unichar)) {
+                        if (IsMandatoryLineBreak(fUnicode,
+                                                 unichar,
+                                                 end < utf16Units && utftext16[end] == u'\n')) {
                             this->addHardBreak(end);
                         }
                     });
@@ -346,10 +435,28 @@ public:
     }
 
 private:
+    using BreakIt = std::vector<Position>::const_iterator;
+
+    Position moveTo(BreakIt it) {
+        fIndex = SkToInt(it - fBreaks.cbegin());
+        fDone = false;
+        return *it;
+    }
+    // Past the last boundary the iterator becomes done, as after next()
+    Position moveToOrDone(BreakIt it) {
+        if (it != fBreaks.cend()) {
+            return this->moveTo(it);
+        }
+        fIndex = fBreaks.empty() ? 0 : SkToInt(fBreaks.size()) - 1;
+        fDone = true;
+        return kDone;
+    }
+
     void reset() {
         fBreaks.clear();
         fStatuses.clear();
         fIndex = 0;
+        fDone = false;
     }
 
     // Maintain strictly increasing break positions and deduplicate overlapping tokenizer boundaries
@@ -360,38 +467,37 @@ private:
         }
     }
 
-    // Upgrade an existing soft break at pos to a hard break, or insert a new break carrying both
-    // hard and soft flags when CFStringTokenizer omitted the boundary
+    // Upgrade an existing soft break at pos to a hard break, or insert a hard break when
+    // CFStringTokenizer omitted the boundary
     void addHardBreak(Position pos) {
         auto it = std::lower_bound(fBreaks.begin(), fBreaks.end(), pos);
         auto idx = std::distance(fBreaks.begin(), it);
         if (it != fBreaks.end() && *it == pos) {
-            fStatuses[idx] |= SkUnicode::CodeUnitFlags::kHardLineBreakBefore;
+            fStatuses[idx] = kLineHard;
         } else {
             fBreaks.insert(it, pos);
-            fStatuses.insert(fStatuses.begin() + idx,
-                             SkUnicode::CodeUnitFlags::kHardLineBreakBefore |
-                                     SkUnicode::CodeUnitFlags::kSoftLineBreakBefore);
+            fStatuses.insert(fStatuses.begin() + idx, kLineHard);
         }
     }
 
     // Always bracket token boundaries with 0 and totalUnits so inputs skipped by CFStringTokenizer
     // (such as standalone CR or punctuation-only strings) still yield valid [0, end] break ranges
     template <typename MapFn>
-    bool populateBreaks(CFStringRef str, CFIndex len16, Position totalUnits, MapFn&& map16) {
+    [[nodiscard]] bool populateBreaks(CFStringRef str,
+                                      CFIndex len16,
+                                      Position totalUnits,
+                                      MapFn&& map16) {
         const char* loc = fLocale.empty() ? nullptr : fLocale.c_str();
         if (fType == SkUnicode::BreakType::kLines) {
             // Line-break tokens span between wrap opportunities, so candidate breaks occur at the
             // end of each token (r.location + r.length)
-            this->addBreak(0, SkUnicode::CodeUnitFlags::kSoftLineBreakBefore);
-            if (!Tokenize(str, len16, kCFStringTokenizerUnitLineBreak, loc,
-                          [&](CFRange r) {
-                              this->addBreak(map16(r.location + r.length),
-                                             SkUnicode::CodeUnitFlags::kSoftLineBreakBefore);
-                          })) {
+            this->addBreak(0, kLineSoft);
+            if (!Tokenize(str, len16, kCFStringTokenizerUnitLineBreak, loc, [&](CFRange r) {
+                    this->addBreak(map16(r.location + r.length), kLineSoft);
+                })) {
                 return false;
             }
-            this->addBreak(totalUnits, SkUnicode::CodeUnitFlags::kSoftLineBreakBefore);
+            this->addBreak(totalUnits, kLineSoft);
         } else if (fType == SkUnicode::BreakType::kGraphemes) {
             // CFStringTokenizer does not expose extended grapheme clusters; use composed character
             // ranges instead
@@ -399,13 +505,23 @@ private:
                 this->addBreak(map16(pos16), 0);
             });
             this->addBreak(totalUnits, 0);
+        } else if (fType == SkUnicode::BreakType::kWords) {
+            // A token start keeps kWordNone for any untokenized gap before it; its end gets the
+            // token's status
+            CFStringInlineBuffer buffer;
+            CFStringInitInlineBuffer(str, &buffer, CFRangeMake(0, len16));
+            this->addBreak(0, kWordNone);
+            if (!Tokenize(str, len16, kCFStringTokenizerUnitWordBoundary, loc, [&](CFRange r) {
+                    this->addBreak(map16(r.location), kWordNone);
+                    this->addBreak(map16(r.location + r.length), WordStatus(&buffer, r));
+                })) {
+                return false;
+            }
+            this->addBreak(totalUnits, kWordNone);
         } else {
-            // Word and sentence tokens report unit starts at r.location
-            CFOptionFlags unit = (fType == SkUnicode::BreakType::kWords)
-                                         ? kCFStringTokenizerUnitWordBoundary
-                                         : kCFStringTokenizerUnitSentence;
+            // Sentence tokens report unit starts at r.location
             this->addBreak(0, 0);
-            if (!Tokenize(str, len16, unit, loc, [&](CFRange r) {
+            if (!Tokenize(str, len16, kCFStringTokenizerUnitSentence, loc, [&](CFRange r) {
                     this->addBreak(map16(r.location), 0);
                 })) {
                 return false;
@@ -421,7 +537,26 @@ private:
     std::vector<Position> fBreaks;
     std::vector<Status> fStatuses;
     Position fIndex = 0;
+    bool fDone = false;
 };
+
+SkFourByteTag GetScript(SkUnichar unichar) {
+    using SkUnicodeTables::kScriptRanges;
+    if (unichar < 0 || unichar > 0x10FFFF) {
+        return SkSetFourByteTag('Z', 'z', 'z', 'z');
+    }
+    // The ranges start at U+0000, so the one before the first range past unichar holds it
+    static_assert(kScriptRanges.front().first == 0);
+    auto next = std::ranges::upper_bound(kScriptRanges, unichar, {}, [](const auto& range) {
+        return static_cast<SkUnichar>(range.first);
+    });
+    SkASSERT(next != kScriptRanges.begin());
+    return SkUnicodeTables::kScriptTags[(next - 1)->script];
+}
+
+bool IsNonSpacingMark(SkUnichar unichar) {
+    return InRanges(SkUnicodeTables::kNonSpacingMarkRanges, unichar);
+}
 
 }  // namespace
 
@@ -429,6 +564,12 @@ class SkUnicode_apple : public SkUnicodeHardCodedCharProperties {
 public:
     SkUnicode_apple() = default;
     ~SkUnicode_apple() override = default;
+
+    SupportedProperties supportedProperties() const override {
+        return SupportedProperties::kScript | SupportedProperties::kNonSpacingMark;
+    }
+    SkFourByteTag getScript(SkUnichar unichar) override { return GetScript(unichar); }
+    bool isNonSpacingMark(SkUnichar unichar) override { return IsNonSpacingMark(unichar); }
 
     std::unique_ptr<SkBidiIterator> makeBidiIterator(const uint16_t text[],
                                                      int count,
@@ -458,10 +599,7 @@ public:
             return SkString();
         }
         // Manage CFString and CFLocale lifetimes via SkUniqueCFRef across early returns
-        SkUniqueCFRef<CFStringRef> cfStr = MakeCFStringNoCopy(str.c_str(), SkToInt(str.size()));
-        if (!cfStr) {
-            return str;
-        }
+        SkUniqueCFRef<CFStringRef> cfStr = MakeCFString(str.c_str(), SkToInt(str.size()));
         SkUniqueCFRef<CFMutableStringRef> mutStr(
                 CFStringCreateMutableCopy(kCFAllocatorDefault, 0, cfStr.get()));
         if (!mutStr) {
@@ -519,10 +657,7 @@ public:
             return true;
         }
 
-        SkUniqueCFRef<CFStringRef> str = MakeCFStringNoCopy(utf8, utf8Units);
-        if (!str) {
-            return false;
-        }
+        SkUniqueCFRef<CFStringRef> str = MakeCFString(utf8, utf8Units);
 
         // Tokenize word boundaries in UTF-16 code units; only append the end-of-text sentinel when
         // at least one word token was found so whitespace-only strings stay empty
@@ -569,10 +704,7 @@ public:
             return true;
         }
 
-        SkUniqueCFRef<CFStringRef> str = MakeCFStringNoCopy(utf8, utf8Units);
-        if (!str) {
-            return false;
-        }
+        SkUniqueCFRef<CFStringRef> str = MakeCFString(utf8, utf8Units);
 
         // Tokenize sentence starts in UTF-16 and map them directly to UTF-8 byte offsets, appending
         // the trailing end-of-text sentinel only when at least one sentence was emitted
@@ -604,18 +736,17 @@ public:
             return true;
         }
 
-        SkUniqueCFRef<CFStringRef> str = MakeCFStringNoCopy(utf8, utf8Units);
-        if (!str) {
-            return false;
-        }
+        SkUniqueCFRef<CFStringRef> str = MakeCFString(utf8, utf8Units);
 
         // Map UTF-16 grapheme and line break boundaries to UTF-8 byte positions and apply
         // per-codepoint property flags across all bytes of each sequence
-        this->computeBreakFlags(str.get(),
-                                CFStringGetLength(str.get()),
-                                utf8Units,
-                                Utf16ToUtf8Mapper(utf8, utf8Units),
-                                results);
+        if (!this->computeBreakFlags(str.get(),
+                                     CFStringGetLength(str.get()),
+                                     utf8Units,
+                                     Utf16ToUtf8Mapper(utf8, utf8Units),
+                                     results)) {
+            return false;
+        }
 
         this->forEachCodepoint(utf8,
                                utf8Units,
@@ -649,11 +780,14 @@ public:
         }
 
         // Populate grapheme, line break, and codepoint property flags directly in UTF-16 coordinates
-        this->computeBreakFlags(str.get(),
-                                utf16Units,
-                                utf16Units,
-                                [](CFIndex pos16) { return SkTo<Position>(pos16); },
-                                results);
+        if (!this->computeBreakFlags(
+                    str.get(),
+                    utf16Units,
+                    utf16Units,
+                    [](CFIndex pos16) { return SkTo<Position>(pos16); },
+                    results)) {
+            return false;
+        }
 
         this->forEachCodepoint(
                 utf16, utf16Units, [&](SkUnichar unichar, int32_t start, int32_t end) {
@@ -664,25 +798,24 @@ public:
 
 private:
     // Share grapheme and soft line break flag population between UTF-8 and UTF-16 overloads via
-    // a coordinate-mapping callback, always marking index 0 and the trailing sentinel at units
+    // a coordinate-mapping callback, always marking index 0 and the trailing sentinel at units.
+    // Returns false when the line break tokenizer fails
     template <typename MapFn>
-    void computeBreakFlags(CFStringRef str,
-                           CFIndex len16,
-                           int units,
-                           MapFn&& map16,
-                           TArray<CodeUnitFlags, true>* results) {
+    [[nodiscard]] bool computeBreakFlags(CFStringRef str,
+                                         CFIndex len16,
+                                         int units,
+                                         MapFn&& map16,
+                                         TArray<CodeUnitFlags, true>* results) {
         ForEachGraphemeBoundary(str, len16, [&](CFIndex pos16) {
             (*results)[map16(pos16)] |= CodeUnitFlags::kGraphemeStart;
         });
         (*results)[units] |= CodeUnitFlags::kGraphemeStart;
 
         (*results)[0] |= CodeUnitFlags::kSoftLineBreakBefore;
-        Tokenize(str, len16, kCFStringTokenizerUnitLineBreak, nullptr,
-                 [&](CFRange r) {
-                     (*results)[map16(r.location + r.length)] |=
-                             CodeUnitFlags::kSoftLineBreakBefore;
-                 });
         (*results)[units] |= CodeUnitFlags::kSoftLineBreakBefore;
+        return Tokenize(str, len16, kCFStringTokenizerUnitLineBreak, nullptr, [&](CFRange r) {
+            (*results)[map16(r.location + r.length)] |= CodeUnitFlags::kSoftLineBreakBefore;
+        });
     }
 
     // Share per-codepoint property flag assignment and optional tab-to-space replacement between

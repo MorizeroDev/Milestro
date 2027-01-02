@@ -51,9 +51,22 @@ TEST(SkiaUnicodeFallbackTest, ProviderExistsWhenIcuDataWasNotLoaded) {
     auto iterator = unicode->makeBreakIterator("en-US", SkUnicode::BreakType::kWords);
     ASSERT_NE(iterator, nullptr);
     const char text[] = "hello world";
-    ASSERT_TRUE(iterator->setText(text, static_cast<int>(std::strlen(text))));
+    const int textLen = static_cast<int>(std::strlen(text));
+    ASSERT_TRUE(iterator->setText(text, textLen));
     EXPECT_EQ(iterator->first(), 0);
-    EXPECT_GT(iterator->next(), 0);
+    const auto second = iterator->next();
+    EXPECT_GT(second, 0);
+    EXPECT_EQ(iterator->last(), textLen);
+    EXPECT_EQ(iterator->previous(), second);
+    EXPECT_EQ(iterator->preceding(textLen + 10), textLen);
+    EXPECT_EQ(iterator->preceding(0), SkBreakIterator::kDone);
+    EXPECT_EQ(iterator->following(-1), 0);
+    EXPECT_EQ(iterator->following(0), second);
+    EXPECT_EQ(iterator->following(textLen), SkBreakIterator::kDone);
+    EXPECT_TRUE(iterator->isBoundary(0));
+    EXPECT_TRUE(iterator->isBoundary(second));
+    EXPECT_TRUE(iterator->isBoundary(textLen));
+    EXPECT_FALSE(iterator->isBoundary(1));
 
     std::vector<SkUnicode::BidiRegion> bidiRegions;
     EXPECT_TRUE(unicode->getBidiRegions(text,

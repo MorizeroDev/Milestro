@@ -89,7 +89,7 @@ ParagraphImpl::ParagraphImpl(const SkString& text,
       fPlaceholders(std::move(placeholders)), fText(text), fState(kUnknown), fUnresolvedGlyphs(0), fPicture(nullptr),
       fStrutMetrics(false), fOldWidth(0), fOldHeight(0), fOldInlineExtent(0), fTextIndent(0),
       fUnicode(std::move(unicode)), fHasLineBreaks(false), fHasWhitespacesInside(false),
-      fHasDefaultIgnorables(false), fTrailingSpaces(0) {
+      fHasDefaultIgnorables(false), fEmptyLaidOut(false), fTrailingSpaces(0) {
     SkASSERT(fUnicode);
 }
 
@@ -148,6 +148,14 @@ void ParagraphImpl::layout(SkScalar rawWidth) {
     if (getApplyRoundingHack()) {
         floorWidth = SkScalarFloorToScalar(floorWidth);
     }
+
+    bool sameWidth = floorWidth == fOldWidth || (SkIsNaN(floorWidth) && SkIsNaN(fOldWidth));
+    if ((fState == kFormatted || fEmptyLaidOut) && sameWidth) {
+        // Same width, NaN included: return before any state change. The single-line branch below
+        // would drop to kShaped and rebuild fLines while other threads read or paint them
+        return;
+    }
+
     auto textIndent = fParagraphStyle.getTextIndent();
     if (fParagraphStyle.getTextIndentIsPercentage()) {
         textIndent = SkIsFinite(floorWidth) ? floorWidth * textIndent / 100 : 0;
@@ -169,6 +177,8 @@ void ParagraphImpl::layout(SkScalar rawWidth) {
     }
 
     if (fState < kShaped) {
+        // Set again only if shaping below yields no runs
+        fEmptyLaidOut = false;
         this->fShapedEllipses.clear();
         // Check if we have the text in the cache and don't need to shape it again
         fRubyPrepared = false;
@@ -190,6 +200,8 @@ void ParagraphImpl::layout(SkScalar rawWidth) {
                 this->resolveStrut();
                 this->computeEmptyMetrics();
                 this->fLines.clear();
+                // Lines from an earlier non-empty layout are gone; drop their ready flag too
+                fTextBlobsReady.store(false, std::memory_order_relaxed);
 
                 // Set the important values that are not zero
                 fWidth = floorWidth;
@@ -205,6 +217,9 @@ void ParagraphImpl::layout(SkScalar rawWidth) {
                 fMaxIntrinsicWidth = 0;
                 this->fOldWidth = floorWidth;
                 this->fOldHeight = this->fHeight;
+                // fState stays below kShaped here; this flag lets the next layout() at the same
+                // width return early
+                fEmptyLaidOut = true;
 
                 return;
             } else {
@@ -277,9 +292,25 @@ void ParagraphImpl::paint(ParagraphPainter* painter, SkScalar x, SkScalar y) {
         this->paintVertical(painter, x, y);
         return;
     }
+    this->ensureTextBlobs();
     for (auto& line : fLines) {
         line.paint(painter, x, y);
     }
+}
+
+void ParagraphImpl::ensureTextBlobs() {
+    if (fTextBlobsReady.load(std::memory_order_acquire)) {
+        return;
+    }
+    SkAutoMutexExclusive lock(fLazyCacheMutex);
+    // Another thread may have built the blobs while this one waited for the lock
+    if (fTextBlobsReady.load(std::memory_order_relaxed)) {
+        return;
+    }
+    for (auto& line : fLines) {
+        line.ensureTextBlobCachePopulated();
+    }
+    fTextBlobsReady.store(true, std::memory_order_release);
 }
 
 void ParagraphImpl::paintRevealed(SkCanvas* canvas,
@@ -986,16 +1017,17 @@ void ParagraphImpl::buildClusterTable() {
     // It's possible that one grapheme includes few runs; we cannot handle it
     // so we break graphemes by the runs instead
     // It's not the ideal solution and has to be revisited later
+    constexpr auto kRunEdgeFlags =
+            SkUnicode::CodeUnitFlags::kGraphemeStart | SkUnicode::CodeUnitFlags::kGlyphClusterStart;
     int cluster_count = 1;
     for (auto& run : fRuns) {
         // A 0-glyph run still produces one 0-width cluster covering its text range
         cluster_count += (run.isPlaceholder() || run.size() == 0) ? 1 : run.size();
-        fCodeUnitProperties[run.fTextRange.start] |= SkUnicode::CodeUnitFlags::kGraphemeStart;
-        fCodeUnitProperties[run.fTextRange.start] |= SkUnicode::CodeUnitFlags::kGlyphClusterStart;
-    }
-    if (!fRuns.empty()) {
-        fCodeUnitProperties[fRuns.back().textRange().end] |= SkUnicode::CodeUnitFlags::kGraphemeStart;
-        fCodeUnitProperties[fRuns.back().textRange().end] |= SkUnicode::CodeUnitFlags::kGlyphClusterStart;
+        fCodeUnitProperties[run.fTextRange.start] |= kRunEdgeFlags;
+        // Dropped runs leave gaps where run[i].end < run[i + 1].start;
+        // mark every run's end (not only fRuns.back().end) so forward
+        // grapheme/cluster scans stop at run.end instead of extending into the gap
+        fCodeUnitProperties[run.fTextRange.end] |= kRunEdgeFlags;
     }
     fClusters.reserve_exact(fClusters.size() + cluster_count);
 
@@ -1129,24 +1161,26 @@ void ParagraphImpl::buildClusterTable() {
                 }
             });
         }
-        fCodeUnitProperties[run.textRange().start] |= SkUnicode::CodeUnitFlags::kGlyphClusterStart;
-
         run.setClusterRange(runStart, fClusters.size());
         fMaxIntrinsicWidth += run.advance().fX;
     }
     fClustersIndexFromCodeUnit[fText.size()] = fClusters.size();
     fClusters.emplace_back(this, EMPTY_RUN, 0, 0, this->text({fText.size(), fText.size()}), 0);
 
-    // Invariant: guarantee no code unit remains EMPTY_INDEX in fClustersIndexFromCodeUnit.
-    // Any unmapped code units (0-glyph runs or dropped controls) attach to the last valid cluster
-    ClusterIndex lastValidCluster = 0;
-    for (size_t i = 0; i <= fText.size(); ++i) {
-        if (fClustersIndexFromCodeUnit[i] != EMPTY_INDEX) {
-            lastValidCluster = fClustersIndexFromCodeUnit[i];
-        } else {
-            fClustersIndexFromCodeUnit[i] = lastValidCluster;
+#ifdef SK_DEBUG
+    // Every code unit inside each emitted run and the trailing sentinel must map to a cluster;
+    // unshaped ranges dropped by OneLineShaper::finish stay EMPTY_INDEX so gaps stay explicit
+    for (const auto& run : fRuns) {
+        for (size_t i = run.textRange().start; i < run.textRange().end; ++i) {
+            SkASSERTF(fClustersIndexFromCodeUnit[i] != EMPTY_INDEX,
+                      "code unit %zu in run [%zu, %zu) has no cluster",
+                      i,
+                      run.textRange().start,
+                      run.textRange().end);
         }
     }
+    SkASSERT(fClustersIndexFromCodeUnit[fText.size()] != EMPTY_INDEX);
+#endif
 
     this->applyNoWrapRanges();
 }
@@ -1611,12 +1645,17 @@ SkUnichar ParagraphImpl::firstCodePointOfCluster(const Cluster& cluster) const {
 }
 
 void ParagraphImpl::breakShapedTextIntoLinesSinglePass(SkScalar maxWidth) {
+    // Both branches below add new lines without text blobs, including the single-line fast path
+    fTextBlobsReady.store(false, std::memory_order_relaxed);
 
+    // Ensure the single run spans all of fText: blocks with no resolved font are
+    // dropped with fUnresolvedGlyphs == 0, and must go through TextWrapper
     if (!hasRuby() && !fHasLineBreaks &&
         !fHasWhitespacesInside &&
         fParagraphStyle.getHangingPunctuation() == HangingPunctuationFlags::kHangingNone &&
         fPlaceholders.size() == 1 &&
-        fRuns.size() == 1 && fRuns[0].fAdvance.fX <= firstLineWidth(maxWidth)) {
+        fRuns.size() == 1 && fRuns[0].textRange() == TextRange(0, fText.size()) &&
+        fRuns[0].fAdvance.fX <= firstLineWidth(maxWidth)) {
         // This is a short version of a line breaking when we know that:
         // 1. We have only one line of text
         // 2. It's shaped into a single run
@@ -2655,10 +2694,17 @@ PositionWithAffinity ParagraphImpl::getGlyphPositionAtCoordinate(SkScalar dx, Sk
 // the glyph at index offset.
 // By "glyph" they mean a character index - indicated by Minikin's code
 SkRange<size_t> ParagraphImpl::getWordBoundary(unsigned offset) {
-
-    if (fWords.empty()) {
-        if (!fUnicode->getWords(fText.c_str(), fText.size(), nullptr, &fWords)) {
-            return {0, 0 };
+    // Mutex + flag rather than SkOnce because ParagraphCache::updateTo overwrites fWords.
+    // fWords may already come from the cache; the flag stays clear when getWords fails, so the
+    // next call retries. fText never changes, so nothing clears the flag after it is set
+    if (!fWordsReady.load(std::memory_order_acquire)) {
+        SkAutoMutexExclusive lock(fLazyCacheMutex);
+        if (!fWordsReady.load(std::memory_order_relaxed)) {
+            if (fWords.empty() &&
+                !fUnicode->getWords(fText.c_str(), fText.size(), nullptr, &fWords)) {
+                return {0, 0};
+            }
+            fWordsReady.store(true, std::memory_order_release);
         }
     }
 
@@ -2750,10 +2796,13 @@ void ParagraphImpl::setState(InternalState state) {
 
         case kShaped:
             fLines.clear();
+            fTextBlobsReady.store(false, std::memory_order_relaxed);
             [[fallthrough]];
 
         case kLineBroken:
             fPicture = nullptr;
+            // Any step back from the laid-out state also voids an empty layout
+            fEmptyLaidOut = false;
             [[fallthrough]];
 
         default:
@@ -2850,6 +2899,8 @@ void ParagraphImpl::updateFontSize(size_t from, size_t to, SkScalar fontSize) {
   }
 
   fState = std::min(fState, kIndexed);
+  // An empty paragraph must reshape too: its height comes from the font size
+  fEmptyLaidOut = false;
   fOldWidth = 0;
   fOldHeight = 0;
 }
@@ -2878,6 +2929,9 @@ void ParagraphImpl::updateTextAlign(TextAlign textAlign) {
 
     if (fState >= kLineBroken) {
         fState = hasRuby() ? kShaped : kLineBroken;
+        // Relayout at the same width only reformats the lines: drop the blobs built at the
+        // old offsets so the next paint rebuilds them
+        this->resetLinePaints();
     }
 }
 
@@ -2909,6 +2963,7 @@ void ParagraphImpl::updateForegroundPaint(size_t from, size_t to, SkPaint paint)
             }
         }
     }
+    this->resetLinePaints();
 }
 
 void ParagraphImpl::updateBackgroundPaint(size_t from, size_t to, SkPaint paint) {
@@ -2923,6 +2978,14 @@ void ParagraphImpl::updateBackgroundPaint(size_t from, size_t to, SkPaint paint)
     for (auto& textStyle : fTextStyles) {
         textStyle.fStyle.setBackgroundColor(paint);
     }
+    this->resetLinePaints();
+}
+
+void ParagraphImpl::resetLinePaints() {
+    for (auto& line : fLines) {
+        line.resetPaint();
+    }
+    fTextBlobsReady.store(false, std::memory_order_relaxed);
 }
 
 TArray<TextIndex> ParagraphImpl::countSurroundingGraphemes(TextRange textRange) const {
@@ -2985,9 +3048,9 @@ void ParagraphImpl::visit(const Visitor& visitor) {
     if (this->isVertical()) {
         throw std::logic_error("the legacy visit() API has horizontal-only semantics; use extendedVisit()");
     }
+    this->ensureTextBlobs();
     int lineNumber = 0;
     for (auto& line : fLines) {
-        line.ensureTextBlobCachePopulated();
         for (auto& rec : line.fTextBlobCache) {
             if (rec.fBlob == nullptr) {
                 continue;
@@ -3045,12 +3108,21 @@ int ParagraphImpl::getLineNumberAt(TextIndex codeUnitIndex) const {
     if (codeUnitIndex >= fText.size() || fLines.empty()) {
         return -1;
     }
-    size_t startLine = 0;
-    size_t endLine = SkToSizeT(fLines.size() - 1);
-    if (codeUnitIndex < fLines[0].textWithNewlines().start ||
-        fLines[endLine].textWithNewlines().end <= codeUnitIndex) {
+    // Reject empty layouts (e.g. no fonts) and tails truncated by maxLines
+    if (fLines.back().textWithNewlines().end <= codeUnitIndex) {
         return -1;
     }
+    // Unshaped gaps left by OneLineShaper::finish remain EMPTY_INDEX, including
+    // a leading gap before the first line and gaps inside a line's span
+    SkASSERT(codeUnitIndex < SkToSizeT(fClustersIndexFromCodeUnit.size()));
+    if (fClustersIndexFromCodeUnit[codeUnitIndex] == EMPTY_INDEX) {
+        return -1;
+    }
+    if (codeUnitIndex < fLines.front().textWithNewlines().start) {
+        return -1;
+    }
+    size_t startLine = 0;
+    size_t endLine = SkToSizeT(fLines.size() - 1);
 
     size_t foundLine = startLine;
     bool matched = false;

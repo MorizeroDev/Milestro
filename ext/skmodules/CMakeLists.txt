@@ -79,6 +79,9 @@ target_include_directories(milestro_skunicode PRIVATE "${MILESTRO_SKMODULES_ROOT
 target_link_libraries(milestro_skunicode
         PUBLIC skia icu
 )
+# SkShaper's SkUnicode BiDi iterator calls SkUnicode::convertUtf8ToUtf16, so
+# Milestro::SkUnicode must follow libskshaper.a on static-archive link lines.
+target_link_libraries(skia_shaper_archive INTERFACE Milestro::SkUnicode)
 
 set(MILESTRO_SKPARAGRAPH_SOURCES
         modules/skparagraph/src/BudouXSegmenter.cpp

@@ -320,3 +320,69 @@ TEST_F(SkiaTextEffectsTest, SoftHyphenDrawsHyphenOnlyWhereTheLineBreaks) {
     EXPECT_EQ(unbrokenOn.first, 1u);
     EXPECT_EQ(unbrokenOn.second, unbrokenOff.second);
 }
+
+TEST_F(SkiaTextEffectsTest, DecorationInheritsForegroundPaintAndUpdatePaintRefreshesTextBlobs) {
+    milestro_text::ParagraphStyle paragraphStyle;
+    auto style = MakeStyle("Liberation Sans");
+    style.setColor(SK_ColorWHITE);
+    style.setDecoration(skia_text::TextDecoration::kUnderline);
+    style.setDecorationColor(SK_ColorTRANSPARENT);
+    style.setDecorationThicknessMultiplier(3.0f);
+
+    const std::string text = "Hi";
+    auto paragraph = Build(paragraphStyle, style, text, 300.0f);
+
+    auto surface = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(320, 100));
+    surface->getCanvas()->clear(SK_ColorTRANSPARENT);
+    paragraph->paint(surface->getCanvas(), 10, 10);
+    SkPixmap pixmap;
+    ASSERT_TRUE(surface->peekPixels(&pixmap));
+    EXPECT_GT(CountPixelsNear(pixmap, SK_ColorWHITE), 50);
+
+    // updateForegroundPaint after paint() must invalidate cached TextBlobs without needing layout(),
+    // and the transparent-color underline must inherit the new foreground SkPaint (not white TextStyle::color).
+    SkPaint magenta;
+    magenta.setColor(SK_ColorMAGENTA);
+    paragraph->unwrap()->updateForegroundPaint(0, text.size(), magenta);
+    surface->getCanvas()->clear(SK_ColorTRANSPARENT);
+    paragraph->paint(surface->getCanvas(), 10, 10);
+    ASSERT_TRUE(surface->peekPixels(&pixmap));
+    const int underlinedMagenta = CountPixelsNear(pixmap, SK_ColorMAGENTA);
+    EXPECT_GT(underlinedMagenta, 50);
+    EXPECT_EQ(CountPixelsNear(pixmap, SK_ColorWHITE), 0);
+
+    // Control without underline proves the underline itself contributed magenta pixels.
+    auto plainStyle = MakeStyle("Liberation Sans");
+    plainStyle.setColor(SK_ColorWHITE);
+    milestro_text::ParagraphStyle plainParagraphStyle;
+    auto plainParagraph = Build(plainParagraphStyle, plainStyle, text, 300.0f);
+    plainParagraph->unwrap()->updateForegroundPaint(0, text.size(), magenta);
+    surface->getCanvas()->clear(SK_ColorTRANSPARENT);
+    plainParagraph->paint(surface->getCanvas(), 10, 10);
+    ASSERT_TRUE(surface->peekPixels(&pixmap));
+    const int plainMagenta = CountPixelsNear(pixmap, SK_ColorMAGENTA);
+    EXPECT_GT(underlinedMagenta, plainMagenta + 20);
+
+    // updateTextAlign + same-width layout() must invalidate cached TextBlobs and paint at the new alignment.
+    paragraph->unwrap()->updateTextAlign(skia_text::TextAlign::kRight);
+    paragraph->layout(300.0f);
+    surface->getCanvas()->clear(SK_ColorTRANSPARENT);
+    paragraph->paint(surface->getCanvas(), 10, 10);
+    ASSERT_TRUE(surface->peekPixels(&pixmap));
+    int leftHalfMagenta = 0;
+    int rightHalfMagenta = 0;
+    for (int y = 0; y < pixmap.height(); ++y) {
+        for (int x = 0; x < pixmap.width(); ++x) {
+            const SkColor c = pixmap.getColor(x, y);
+            if (SkColorGetA(c) > 200 && SkColorGetR(c) > 200 && SkColorGetG(c) < 50 && SkColorGetB(c) > 200) {
+                if (x < pixmap.width() / 2) {
+                    ++leftHalfMagenta;
+                } else {
+                    ++rightHalfMagenta;
+                }
+            }
+        }
+    }
+    EXPECT_EQ(leftHalfMagenta, 0);
+    EXPECT_GT(rightHalfMagenta, 50);
+}

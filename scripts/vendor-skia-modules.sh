@@ -120,6 +120,8 @@ fi
 
 overlay_paths=(
     modules/skparagraph/include/TextStyle.h
+    modules/skparagraph/src/BudouXSegmenter.cpp
+    modules/skparagraph/src/BudouXSegmenter.h
     modules/skparagraph/src/TextLine.h
     modules/skparagraph/src/FontCollection.cpp
     modules/skparagraph/include/Metrics.h

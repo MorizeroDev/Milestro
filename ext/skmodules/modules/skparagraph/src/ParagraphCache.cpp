@@ -1,4 +1,5 @@
 // Copyright 2019 Google LLC
+#include <atomic>
 #include <memory>
 
 #include "modules/skparagraph/include/FontArguments.h"
@@ -43,7 +44,7 @@ struct ParagraphCache::Cache {
     static const int kMaxEntries = 128;
 
     SkLRUCache<ParagraphCacheKey, std::unique_ptr<Entry>, KeyHash> fLRUCacheMap;
-    bool fCacheIsOn;
+    std::atomic<bool> fCacheIsOn;
     ParagraphCacheValue* fLastCachedValue;
 
 #ifdef PARAGRAPH_CACHE_STATS
@@ -75,7 +76,7 @@ public:
         , fOrientationOverrides(paragraph->fOrientationOverrides)
         , fNoWrapRanges(paragraph->fNoWrapRanges)
         , fPlaceholders(paragraph->fPlaceholders)
-        , fTextStyles(paragraph->fTextStyles)
+        , fTextStyles(ShapingBlocks(paragraph->fTextStyles))
         , fParagraphStyle(paragraph->paragraphStyle()) {
         fHash = computeHash();
     }
@@ -103,6 +104,7 @@ public:
 private:
     static uint32_t mix(uint32_t hash, uint32_t data);
     static uint32_t mixTextStyle(uint32_t hash, const TextStyle& style);
+    static TArray<Block> ShapingBlocks(SkSpan<const Block> blocks);
     uint32_t computeHash() const;
 
     SkString fText;
@@ -190,6 +192,25 @@ uint32_t ParagraphCacheKey::mixTextStyle(uint32_t hash, const TextStyle& style) 
     return hash;
 }
 
+// Only shaping inputs go into the key: paint-only splits (color, background, decoration,
+// shadows) are merged away, and a cache hit paints from the new paragraph's own fTextStyles
+TArray<Block> ParagraphCacheKey::ShapingBlocks(SkSpan<const Block> blocks) {
+    TArray<Block> result;
+    result.reserve_exact(blocks.size());
+    for (const Block& block : blocks) {
+        if (block.fRange.width() == 0 || block.fStyle.isPlaceholder()) {
+            continue;
+        }
+        if (!result.empty() && result.back().fRange.end == block.fRange.start &&
+            result.back().fStyle.equalsByFonts(block.fStyle)) {
+            result.back().add(block.fRange);
+        } else {
+            result.push_back(block);
+        }
+    }
+    return result;
+}
+
 uint32_t ParagraphCacheKey::computeHash() const {
     uint32_t hash = 0;
     for (const auto& annotation : fTateChuYokoAnnotations) {
@@ -220,9 +241,6 @@ uint32_t ParagraphCacheKey::computeHash() const {
     }
 
     for (auto& ts : fTextStyles) {
-        if (ts.fStyle.isPlaceholder()) {
-            continue;
-        }
         hash = mixTextStyle(hash, ts.fStyle);
         hash = mix(hash, SkGoodHash()(ts.fRange));
     }
@@ -350,9 +368,6 @@ bool ParagraphCacheKey::operator==(const ParagraphCacheKey& other) const {
     for (int i = 0; i < fTextStyles.size(); ++i) {
         auto& tsa = fTextStyles[i];
         auto& tsb = other.fTextStyles[i];
-        if (tsa.fStyle.isPlaceholder()) {
-            continue;
-        }
         if (!(tsa.fStyle.equalsByFonts(tsb.fStyle))) {
             return false;
         }
@@ -400,8 +415,13 @@ ParagraphCache::ParagraphCache()
 
 ParagraphCache::~ParagraphCache() { }
 
-void ParagraphCache::turnOn(bool value) { fCache->fCacheIsOn = value; }
-int ParagraphCache::count() { return fCache->fLRUCacheMap.count(); }
+void ParagraphCache::turnOn(bool value) {
+    fCache->fCacheIsOn.store(value, std::memory_order_relaxed);
+}
+int ParagraphCache::count() const {
+    SkAutoMutexExclusive lock(fParagraphMutex);
+    return fCache->fLRUCacheMap.count();
+}
 
 void ParagraphCache::updateTo(ParagraphImpl* paragraph, const Entry* entry) {
 
@@ -414,6 +434,7 @@ void ParagraphCache::updateTo(ParagraphImpl* paragraph, const Entry* entry) {
     paragraph->fCodeUnitProperties = entry->fValue->fCodeUnitProperties;
     paragraph->fEmergencyBreakBefore = entry->fValue->fEmergencyBreakBefore;
     paragraph->fWords = entry->fValue->fWords;
+    paragraph->fWordsReady.store(false, std::memory_order_relaxed);
     paragraph->fBidiRegions = entry->fValue->fBidiRegions;
     paragraph->fHasLineBreaks = entry->fValue->fHasLineBreaks;
     paragraph->fHasWhitespacesInside = entry->fValue->fHasWhitespacesInside;
@@ -426,6 +447,7 @@ void ParagraphCache::updateTo(ParagraphImpl* paragraph, const Entry* entry) {
 }
 
 void ParagraphCache::printStatistics() {
+    SkAutoMutexExclusive lock(fParagraphMutex);
     fCache->printStatistics();
 }
 
@@ -445,13 +467,13 @@ void ParagraphCache::reset() {
 }
 
 bool ParagraphCache::findParagraph(ParagraphImpl* paragraph) {
-    if (!fCache->fCacheIsOn) {
+    if (!fCache->fCacheIsOn.load(std::memory_order_relaxed)) {
         return false;
     }
+    SkAutoMutexExclusive lock(fParagraphMutex);
 #ifdef PARAGRAPH_CACHE_STATS
     ++fCache->fTotalRequests;
 #endif
-    SkAutoMutexExclusive lock(fParagraphMutex);
     ParagraphCacheKey key(paragraph);
     std::unique_ptr<Entry>* entry = fCache->fLRUCacheMap.find(key);
 
@@ -469,13 +491,13 @@ bool ParagraphCache::findParagraph(ParagraphImpl* paragraph) {
 }
 
 bool ParagraphCache::updateParagraph(ParagraphImpl* paragraph) {
-    if (!fCache->fCacheIsOn) {
+    if (!fCache->fCacheIsOn.load(std::memory_order_relaxed)) {
         return false;
     }
+    SkAutoMutexExclusive lock(fParagraphMutex);
 #ifdef PARAGRAPH_CACHE_STATS
     ++fCache->fTotalRequests;
 #endif
-    SkAutoMutexExclusive lock(fParagraphMutex);
 
     ParagraphCacheKey key(paragraph);
     std::unique_ptr<Entry>* entry = fCache->fLRUCacheMap.find(key);

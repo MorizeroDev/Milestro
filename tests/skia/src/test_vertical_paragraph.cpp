@@ -4412,7 +4412,7 @@ TEST_F(SkiaVerticalParagraph, V48_HardBreaksEmptyColumnsAndDegenerateIndentsKeep
     constexpr SkScalar kIndent = 30;
     auto build = [&](const std::string& text,
                      size_t maxLines = std::numeric_limits<size_t>::max(),
-                     SkScalar indent = kIndent) {
+                     SkScalar indent = 30) {
         return BuildConfiguredParagraph(text, PrimaryStyle(), [&](skia_text::ParagraphStyle& style) {
             style.setTextIndent(indent, false);
             style.setMaxLines(maxLines);

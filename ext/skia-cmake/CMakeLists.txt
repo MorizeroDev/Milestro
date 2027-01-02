@@ -10,7 +10,7 @@ set(MILESTRO_SKIA_REPOSITORY_URL
         "Skia git repository URL used when the source checkout is missing."
 )
 set(MILESTRO_SKIA_COMMIT
-        "e81c32d414f0149af37da3095dcbd7d86c7e7441"
+        "402696f56726c65478bac5c312641dac6ca73056"
         CACHE STRING
         "Skia git commit checked out after cloning. Leave empty to use the repository default branch."
 )
@@ -547,7 +547,9 @@ list(APPEND MILESTRO_SKIA_LINK_LIBRARIES ${MILESTRO_SKIA_LIBRARIES_HARFBUZZ})
 set(MILESTRO_SKIA_SHAPER_LINK_LIBRARIES
         ${MILESTRO_SKIA_LIBRARIES_SKSHAPER}
 )
-list(REMOVE_ITEM MILESTRO_SKIA_SHAPER_LINK_LIBRARIES ${MILESTRO_SKIA_LIBRARIES_HARFBUZZ})
+list(REMOVE_ITEM MILESTRO_SKIA_SHAPER_LINK_LIBRARIES ${MILESTRO_SKIA_LINK_LIBRARIES})
+milestro_skia_lib_path(MILESTRO_SKIA_SHAPER_ARCHIVE_FILE "skshaper")
+list(REMOVE_ITEM MILESTRO_SKIA_SHAPER_LINK_LIBRARIES "${MILESTRO_SKIA_SHAPER_ARCHIVE_FILE}")
 if (APPLE)
     list(REMOVE_DUPLICATES MILESTRO_SKIA_LINK_LIBRARIES)
     list(REMOVE_DUPLICATES MILESTRO_SKIA_SHAPER_LINK_LIBRARIES)
@@ -588,6 +590,16 @@ target_link_libraries(skia INTERFACE
         ${MILESTRO_SKIA_LINK_LIBRARIES}
 )
 
+add_library(skia_shaper_archive STATIC IMPORTED GLOBAL)
+add_dependencies(skia_shaper_archive skia_gn_build)
+set_target_properties(skia_shaper_archive PROPERTIES
+        IMPORTED_LOCATION "${MILESTRO_SKIA_SHAPER_ARCHIVE_FILE}"
+)
+target_link_libraries(skia_shaper_archive INTERFACE
+        ${MILESTRO_SKIA_SHAPER_LINK_LIBRARIES}
+        skia
+)
+
 add_library(skia_shaper INTERFACE)
 add_dependencies(skia_shaper skia_gn_build)
 target_include_directories(skia_shaper INTERFACE ${MILESTRO_SKIA_PUBLIC_INCLUDES})
@@ -597,7 +609,7 @@ target_compile_definitions(skia_shaper INTERFACE
         SK_SHAPER_UNICODE_AVAILABLE
 )
 target_link_libraries(skia_shaper INTERFACE
-        ${MILESTRO_SKIA_SHAPER_LINK_LIBRARIES}
+        skia_shaper_archive
         skia
 )
 

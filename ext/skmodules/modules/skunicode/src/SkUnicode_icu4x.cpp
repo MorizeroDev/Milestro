@@ -79,6 +79,11 @@ public:
     bool isRegionalIndicator(SkUnichar utf8) override { return fRegionalIndicator.contains(utf8); }
     bool isIdeographic(SkUnichar utf8) override { return fIdeographic.contains(utf8); }
 
+    // ICU4X has Script and General_Category data, but this backend does not load it yet
+    SupportedProperties supportedProperties() const override { return SupportedProperties::kNone; }
+    SkFourByteTag getScript(SkUnichar) override { return SkSetFourByteTag('Z', 'z', 'z', 'z'); }
+    bool isNonSpacingMark(SkUnichar) override { return false; }
+
     // TODO: is there a check for tabulation
     bool isTabulation(SkUnichar utf8) override {
         return utf8 == '\t';
@@ -205,7 +210,7 @@ private:
         const char* end = utf8 + utf8Units;
         const char* ch = utf8;
         while (ch < end) {
-            auto unichar = SkUTF::NextUTF8(&ch, end);
+            auto unichar = SkUTF::NextUTF8WithReplacement(&ch, end);
             if (this->isHardBreak(unichar)) {
                 (*results)[ch - utf8] |= CodeUnitFlags::kHardLineBreakBefore;
             }
@@ -278,8 +283,7 @@ private:
         const char* end = utf8 + utf8Units;
         while (current < end) {
             auto before = current - utf8;
-            SkUnichar unichar = SkUTF::NextUTF8(&current, end);
-            if (unichar < 0) unichar = 0xFFFD;
+            SkUnichar unichar = SkUTF::NextUTF8WithReplacement(&current, end);
             auto after = current - utf8;
             if (replaceTabs && SkUnicode_icu4x::isTabulation(unichar)) {
                 results->at(before) |= SkUnicode::kTabulation;
@@ -350,6 +354,26 @@ public:
     Position next() override { SkASSERT(false); return -1; }
     Status status() override { SkASSERT(false); return -1; }
     bool isDone() override { SkASSERT(false); return false; }
+    Position last() override {
+        SkASSERT(false);
+        return kDone;
+    }
+    Position previous() override {
+        SkASSERT(false);
+        return kDone;
+    }
+    Position preceding(Position) override {
+        SkASSERT(false);
+        return kDone;
+    }
+    Position following(Position) override {
+        SkASSERT(false);
+        return kDone;
+    }
+    bool isBoundary(Position) override {
+        SkASSERT(false);
+        return false;
+    }
     bool setText(const char utftext8[], int utf8Units) override { SkASSERT(false); return false; }
     bool setText(const char16_t utftext16[], int utf16Units) override { SkASSERT(false); return false; }
 };

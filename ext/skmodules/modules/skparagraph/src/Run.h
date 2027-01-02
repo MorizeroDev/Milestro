@@ -57,8 +57,11 @@ class DirText {
 
 class Run {
 public:
+    // fontMetrics must be info.fFont's metrics; callers that make many runs with one font
+    // compute them once
     Run(ParagraphImpl* owner,
         const SkShaper::RunHandler::RunInfo& info,
+        const SkFontMetrics& fontMetrics,
         size_t firstChar,
         SkScalar heightMultiplier,
         bool useHalfLeading,
@@ -181,7 +184,6 @@ public:
     using ClusterVisitor = std::function<void(Cluster* cluster)>;
     void iterateThroughClusters(const ClusterVisitor& visitor);
 
-    std::tuple<bool, ClusterIndex, ClusterIndex> findLimitingClusters(TextRange text) const;
     std::tuple<bool, TextIndex, TextIndex> findLimitingGlyphClusters(TextRange text) const;
     std::tuple<bool, TextIndex, TextIndex> findLimitingGraphemes(TextRange text) const;
     SkSpan<const SkGlyphID> glyphs() const { return {fGlyphData->glyphs(), this->size()}; }
