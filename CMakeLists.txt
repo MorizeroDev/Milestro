@@ -196,6 +196,7 @@ if (ANDROID)
     include(MilestroAndroidGraphics)
     set(ANDROID_SDK_VERSION "${MILESTRO_ANDROID_API_LEVEL}")
 endif ()
+include(MilestroDesktopVulkan)
 set(PROJECT_PLATFORM_INCLUDES)
 
 # Setup external libraries
@@ -359,16 +360,6 @@ if (MILESTRO_ENABLE_DESKTOP_OPENGL_RENDER AND UNIX AND NOT APPLE AND NOT ANDROID
         set(PROJECT_PLATFORM_LIBRARIES ${PROJECT_PLATFORM_LIBRARIES} OpenGL::GL)
     else ()
         message(STATUS "Milestro Unity GL render backend disabled: OpenGL package not found")
-    endif ()
-endif ()
-
-if (MILESTRO_ENABLE_DESKTOP_VULKAN_RENDER AND NOT ANDROID)
-    find_package(Vulkan QUIET)
-    if (Vulkan_FOUND)
-        set(MILESTRO_ENABLE_UNITY_VULKAN_RENDER ON)
-        set(PROJECT_PLATFORM_LIBRARIES ${PROJECT_PLATFORM_LIBRARIES} Vulkan::Vulkan)
-    else ()
-        message(STATUS "Milestro Unity Vulkan render backend disabled: Vulkan package not found")
     endif ()
 endif ()
 

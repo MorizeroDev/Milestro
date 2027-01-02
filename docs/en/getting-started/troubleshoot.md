@@ -180,7 +180,8 @@ uses an unsupported format.
 1. Confirm the native plugin for the target platform and CPU architecture is
    included and comes from the same revision as the managed C# sources.
 2. Confirm the active graphics API matches a supported render backend (desktop
-   OpenGL and Vulkan are experimental build options).
+   OpenGL and desktop Vulkan outside the Windows package are experimental
+   build options).
 3. Confirm render targets do not use unsupported MSAA, and OpenGL ES does not
    use `BGRA32`.
 

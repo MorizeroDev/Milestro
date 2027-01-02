@@ -14,7 +14,7 @@
 
 | 平台 | 预编译库 | CI 构建与检查 | 真机验证 | 当前建议 |
 | --- | --- | --- | --- | --- |
-| Windows | `x86-64`（默认 D3D12 / D3D11；不含 arm64） | CI 预编译构建 | 需在目标机实测 | 按[渲染与评估](../reference/rendering.md#evaluation-checklist)实测显存与帧耗 |
+| Windows | `x86-64`（内置 D3D12 / D3D11 与 Vulkan；不含 arm64） | CI 预编译构建；CI 校验已编入 Vulkan 且不依赖 `vulkan-1.dll` | 需在目标机实测；Vulkan 待 Windows 真机验证 | 按[渲染与评估](../reference/rendering.md#evaluation-checklist)实测显存与帧耗 |
 | Linux | `x86-64`（实验性桌面 OpenGL / Vulkan，Ubuntu 24.04 构建） | CI 预编译构建与运行时兼容检查 | 需在目标机实测 | 桌面 OpenGL / Vulkan 为实验性后端，启用前在目标机确认画面与性能 |
 | macOS | **arm64（Apple Silicon）**（不含 Intel x86-64） | CI 预编译构建 | 需在目标机实测（IME 候选窗边界见[已知限制](../reference/limitations.md)） | 使用 `TextInput` 时实测系统 IME 焦点切换 |
 | Android | **arm64-v8a**（不含 armeabi-v7a；Vulkan 需 API 24+） | CI 预编译构建 | 待真机验证 | 接入生产前在目标真机验证渲染、IME、触摸、安全区、包体与性能（见[已知限制](../reference/limitations.md)） |

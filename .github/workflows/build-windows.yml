@@ -17,6 +17,9 @@ env:
   MILESTRO_TARGET_OS: windows
   MILESTRO_TARGET_ARCH: amd64
   MILESTRO_INSTALL_DIR: milestro-native-windows-amd64
+  # Vulkan headers only (v1.4.309). The plugin resolves every Vulkan function
+  # through Unity, so no Vulkan SDK runtime or vulkan-1.lib is needed.
+  VULKAN_HEADERS_REF: 952f776f6573aafbb62ea717d871cd1d6816c387
 
 jobs:
   build:
@@ -33,6 +36,23 @@ jobs:
         uses: actions/setup-python@v7.1.0
         with:
           python-version: "3.x"
+
+      - name: Fetch pinned Vulkan headers
+        uses: actions/checkout@v7.0.1
+        with:
+          repository: KhronosGroup/Vulkan-Headers
+          ref: ${{ env.VULKAN_HEADERS_REF }}
+          path: vulkan-headers
+
+      - name: Point VULKAN_SDK at the headers
+        shell: bash
+        run: printf 'VULKAN_SDK=%s\n' "$(cygpath -w "$GITHUB_WORKSPACE/vulkan-headers")" >> "$GITHUB_ENV"
+
+      - name: Test desktop Vulkan build policy
+        shell: bash
+        run: |
+          python tests/desktop_vulkan_build/test_desktop_vulkan_config.py
+          python tests/desktop_vulkan_build/test_verify_windows_vulkan.py
 
       - name: Set up NASM
         if: ${{ inputs.enable_avif }}
@@ -85,11 +105,33 @@ jobs:
             -DMILESTRO_ENABLE_CLI=OFF ^
             -DMILESTRO_ENABLE_TESTS=OFF ^
             -DMILESTRO_ENABLE_AVIF=${{ inputs.enable_avif && 'ON' || 'OFF' }} ^
+            -DMILESTRO_ENABLE_DESKTOP_VULKAN_RENDER=ON ^
             -DMILESTRO_BUILD_SHARED_LIBS=ON ^
             -DCMAKE_INSTALL_PREFIX="./%MILESTRO_INSTALL_DIR%"
 
       - name: Build and install Milestro
         run: cmake --build build_native --target install --config RelWithDebInfo
+
+      - name: Verify the Vulkan backend is built in
+        shell: pwsh
+        run: |
+          python scripts/verify_windows_vulkan.py build `
+            --build-dir build_native `
+            --skia-out build_native/ext/skia `
+            --nm "$env:MILESTRO_LLVM_ROOT/bin/llvm-nm.exe"
+
+      - name: Verify there is no vulkan-1.dll dependency
+        shell: pwsh
+        run: python scripts/verify_windows_vulkan.py dlls --bin "$env:MILESTRO_INSTALL_DIR/bin"
+
+      - name: Smoke test the installed plugin
+        shell: cmd
+        run: |
+          clang-cl /nologo /std:c++20 /EHsc /MD /I ext\PluginAPI /I src ^
+            tests\unity_render\windows_vulkan_smoke.cpp ^
+            /Fe:build_native\windows_vulkan_smoke.exe /Fo:build_native\windows_vulkan_smoke.obj ^
+            /link psapi.lib || exit /b 1
+          build_native\windows_vulkan_smoke.exe "%CD%\%MILESTRO_INSTALL_DIR%\bin\libMilestro.dll" || exit /b 1
 
       - name: Prepare release symbols
         shell: pwsh

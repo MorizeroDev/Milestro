@@ -124,4 +124,7 @@ Android 默认启用 GLES 和 Vulkan，Vulkan 要求 API 24+ 和 NDK Vulkan 库�
 API 23 GLES-only 构建需显式 `-DMILESTRO_ENABLE_ANDROID_VULKAN_RENDER=OFF`。
 桌面 OpenGL 和 Vulkan 分别由 MILESTRO_ENABLE_DESKTOP_OPENGL_RENDER、
 MILESTRO_ENABLE_DESKTOP_VULKAN_RENDER 控制，默认关闭。
+请求桌面 Vulkan 时，缺少 Vulkan 头文件会让 CMake 直接报错，不会悄悄去掉该后端。
+Windows 发布构建只使用 Vulkan 头文件：设置 `VULKAN_SDK`（或传入 `-DMILESTRO_VULKAN_INCLUDE_DIR=`）
+让构建找到 `vulkan/vulkan.h`；插件不链接 `vulkan-1.lib`，没有 Vulkan loader 的机器仍可用 Direct3D 加载。
 实验后端启用前，请先在目标设备确认画面与性能；运行边界见[渲染参考](../reference/rendering.md)。

@@ -24,20 +24,20 @@ TABLE OF CONTENTS
  9. libyuv [libyuv] (android-arm64, ios-arm64, linux-amd64, macos-arm64, windows-amd64)
 10. Skia [skia] (android-arm64, ios-arm64, linux-amd64, macos-arm64, windows-amd64)
 11. skcms (Skia Color Management System) [skia-skcms] (android-arm64, ios-arm64, linux-amd64, macos-arm64, windows-amd64)
-12. Skia Internal Vulkan Headers Wrapper [skia-vulkan-wrapper] (android-arm64, linux-amd64)
+12. Skia Internal Vulkan Headers Wrapper [skia-vulkan-wrapper] (android-arm64, linux-amd64, windows-amd64)
 13. Adobe DNG SDK [skia-ext-dng_sdk] (android-arm64, ios-arm64, linux-amd64, macos-arm64)
 14. Brotli [skia-ext-brotli] (android-arm64, ios-arm64, linux-amd64, macos-arm64, windows-amd64)
 15. D3D12 Memory Allocator [skia-ext-d3d12allocator] (windows-amd64)
 16. Expat [skia-ext-expat] (android-arm64, ios-arm64, linux-amd64, macos-arm64, windows-amd64)
 17. FreeType (FreeType License) [skia-ext-freetype] (android-arm64, ios-arm64, linux-amd64, macos-arm64, windows-amd64)
 18. HarfBuzz [skia-ext-harfbuzz] (android-arm64, ios-arm64, linux-amd64, macos-arm64, windows-amd64)
-19. Khronos Vulkan Headers [skia-ext-vulkan-headers] (android-arm64, linux-amd64)
+19. Khronos Vulkan Headers [skia-ext-vulkan-headers] (android-arm64, linux-amd64, windows-amd64)
 20. libjpeg-turbo [skia-ext-libjpeg-turbo] (android-arm64, ios-arm64, linux-amd64, macos-arm64, windows-amd64)
 21. libpng [skia-ext-libpng] (android-arm64, ios-arm64, linux-amd64, macos-arm64, windows-amd64)
 22. libwebp [skia-ext-libwebp] (android-arm64, ios-arm64, linux-amd64, macos-arm64, windows-amd64)
 23. PIEX (Preview Image Extractor) [skia-ext-piex] (android-arm64, ios-arm64, linux-amd64, macos-arm64)
 24. SPIRV-Cross [skia-ext-spirv-cross] (windows-amd64)
-25. Vulkan Memory Allocator [skia-ext-vulkanmemoryallocator] (android-arm64, linux-amd64)
+25. Vulkan Memory Allocator [skia-ext-vulkanmemoryallocator] (android-arm64, linux-amd64, windows-amd64)
 26. Wuffs [skia-ext-wuffs] (android-arm64, ios-arm64, linux-amd64, macos-arm64, windows-amd64)
 27. zlib (Chromium fork) [skia-ext-zlib] (android-arm64, ios-arm64, linux-amd64, macos-arm64, windows-amd64)
 28. Android NDK cpufeatures [android-ndk-cpufeatures] (android-arm64)
@@ -1276,7 +1276,7 @@ License-Source: ext/skia/modules/skcms/LICENSE
 12. Skia Internal Vulkan Headers Wrapper
 Component-ID: skia-vulkan-wrapper
 Origin: https://github.com/google/skia.git (ext/skia/include/third_party/vulkan)
-Platforms: android-arm64, linux-amd64
+Platforms: android-arm64, linux-amd64, windows-amd64
 License-Source: ext/skia/include/third_party/vulkan/LICENSE
 --------------------------------------------------------------------------------
 // Copyright (c) 2018 Google Inc. All rights reserved.
@@ -2050,7 +2050,7 @@ PROVIDE MAINTENANCE, SUPPORT, UPDATES, ENHANCEMENTS, OR MODIFICATIONS.
 19. Khronos Vulkan Headers
 Component-ID: skia-ext-vulkan-headers
 Origin: https://chromium.googlesource.com/external/github.com/KhronosGroup/Vulkan-Headers (ext/skia/third_party/externals/vulkan-headers)
-Platforms: android-arm64, linux-amd64
+Platforms: android-arm64, linux-amd64, windows-amd64
 License-Source: ext/skia/third_party/externals/vulkan-headers/LICENSE.md
 Additional-License-Source: ext/skia/third_party/externals/vulkan-headers/LICENSES/Apache-2.0.txt
 --------------------------------------------------------------------------------
@@ -3319,7 +3319,7 @@ Apache License
 25. Vulkan Memory Allocator
 Component-ID: skia-ext-vulkanmemoryallocator
 Origin: https://chromium.googlesource.com/external/github.com/GPUOpen-LibrariesAndSDKs/VulkanMemoryAllocator (ext/skia/third_party/externals/vulkanmemoryallocator)
-Platforms: android-arm64, linux-amd64
+Platforms: android-arm64, linux-amd64, windows-amd64
 License-Source: ext/skia/third_party/externals/vulkanmemoryallocator/LICENSE.txt
 --------------------------------------------------------------------------------
 Copyright (c) 2017-2026 Advanced Micro Devices, Inc. All rights reserved.

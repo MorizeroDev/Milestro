@@ -114,7 +114,7 @@
 **依次检查：**
 
 1. 确认目标平台和 CPU 架构对应的原生插件已包含在构建产物中，且与托管代码来自同一修订。
-2. 核对目标平台使用的图形 API 是否在支持范围内（桌面端 OpenGL / Vulkan 为实验性后端）。
+2. 核对目标平台使用的图形 API 是否在支持范围内（桌面 OpenGL 与 Windows 包之外的桌面 Vulkan 为实验性后端）。
 3. 确认渲染目标没有启用不支持的 MSAA，且 OpenGL ES 下未使用 `BGRA32`。
 
 **仍未解决：** 查阅[渲染、合批与后端](../reference/rendering.md)与[已知限制](../reference/limitations.md)。

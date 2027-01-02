@@ -21,7 +21,7 @@ IME, safe-area, and component boundaries, see
 
 | Platform | Prebuilt binary | CI build & checks | On-device verified | Current guidance |
 | --- | --- | --- | --- | --- |
-| Windows | `x86-64` (default D3D12 / D3D11; no arm64) | CI prebuilt build | Verify on target machine | Profile VRAM and frame cost with [Rendering & evaluation](../reference/rendering.md#evaluation-checklist) |
+| Windows | `x86-64` (D3D12 / D3D11 and Vulkan built in; no arm64) | CI prebuilt build; CI checks that Vulkan is built in and `vulkan-1.dll` is not required | Verify on target machine; Vulkan awaits Windows device validation | Profile VRAM and frame cost with [Rendering & evaluation](../reference/rendering.md#evaluation-checklist) |
 | Linux | `x86-64` (experimental desktop OpenGL / Vulkan, built on Ubuntu 24.04) | CI prebuilt build and runtime compatibility check | Verify on target machine | Desktop OpenGL / Vulkan backends are experimental; verify visuals and performance on your target machine before enabling |
 | macOS | **arm64 (Apple Silicon)** (no Intel x86-64) | CI prebuilt build | Verify on target machine (see [Known limitations](../reference/limitations.md) for IME candidate UI) | Test system IME focus handoff when using `TextInput` |
 | Android | **arm64-v8a** (no armeabi-v7a; Vulkan requires API 24+) | CI prebuilt build | Pending device validation | Before shipping, validate rendering, IME, touch, safe area, package size, and performance on physical devices (see [Known limitations](../reference/limitations.md)) |

@@ -105,7 +105,7 @@ Native plugin paths and configured render backends inside `milestro-unity-plugin
 
 | Platform | Architecture | Native plugin path inside package | Configured render backends |
 | --- | --- | --- | --- |
-| Windows | x86-64 | `Milestro/Plugins/Win64/libMilestro.dll` | Direct3D 12 / Direct3D 11 by default (desktop Vulkan / OpenGL are experimental build options) |
+| Windows | x86-64 | `Milestro/Plugins/Win64/libMilestro.dll` | Direct3D 12 / Direct3D 11 and Vulkan, following Unity's graphics device (desktop OpenGL is an experimental build option) |
 | Linux | x86-64 | `Milestro/Plugins/Linux/x86_64/libMilestro.so` | Experimental desktop OpenGL / Vulkan (built on Ubuntu 24.04) |
 | macOS | arm64 (Apple Silicon) | `Milestro/Plugins/MacOS/Aarch64/libMilestro.dylib` | Metal |
 | Android | arm64-v8a | `Milestro/Plugins/Android/arm64-v8a/libMilestro.so` | OpenGL ES 3; Vulkan requires Android API 24+ |
@@ -130,8 +130,10 @@ set `VulkanBackend` on an explicit `UnitySkiaRenderTextureDescriptor`. The
 selection is fixed for each target's lifetime; changing the configuration is not
 a live switch for existing surfaces.
 
-Android Vulkan requires API 24 or newer. Desktop Vulkan and desktop OpenGL are
-experimental build options; see the [build guide](../development/build.md).
+Android Vulkan requires API 24 or newer. The Windows package includes Vulkan
+alongside Direct3D and does not need a Vulkan loader unless Unity runs on
+Vulkan. Desktop Vulkan on other platforms and desktop OpenGL are experimental
+build options; see the [build guide](../development/build.md).
 
 ## Compatibility checks
 

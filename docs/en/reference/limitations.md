@@ -27,8 +27,8 @@ and constraints are listed below.
   support requires Unity `6000.3+` and `com.unity.modules.accessibility`.
 - **Rendering and packaging constraints:** Managed sources and native plugins
   must come from the same revision; MSAA render targets are not supported;
-  OpenGL ES does not accept `BGRA32`; desktop OpenGL/Vulkan backends remain
-  experimental (see [Rendering, batching, and backends](rendering.md)).
+  OpenGL ES does not accept `BGRA32`; desktop OpenGL and desktop Vulkan outside the
+  Windows package remain experimental (see [Rendering, batching, and backends](rendering.md)).
 - **Markdown tables:** The optional Markdown module does not include 2D table
   layout; table syntax remains plain text (see
   [Rich text and parsers](../guides/rich-text.md)).

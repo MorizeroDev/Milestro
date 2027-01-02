@@ -19,7 +19,7 @@
 | 专用手柄编辑 / 导航 | 可选 `TextBlockAccessibility` 链接导航 | — | 暂未实现 | — | — | 暂未实现 |
 
 - **额外 Unity 包依赖**：编辑输入需要 `com.unity.inputsystem` `1.16.0+` 与 `InputSystemUIInputModule`；屏幕阅读器需要 Unity `6000.3+` 与内置 `com.unity.modules.accessibility`。
-- **渲染与打包硬约束**：托管代码与原生插件必须来自同一构建修订；不支持 MSAA 渲染目标；OpenGL ES 不接受 `BGRA32`；桌面端 OpenGL / Vulkan 属于实验性构建选项（见[渲染、合批与后端](rendering.md)）。
+- **渲染与打包硬约束**：托管代码与原生插件必须来自同一构建修订；不支持 MSAA 渲染目标；OpenGL ES 不接受 `BGRA32`；桌面 OpenGL 与 Windows 包之外的桌面 Vulkan 属于实验性构建选项（见[渲染、合批与后端](rendering.md)）。
 - **Markdown 表格**：可选 Markdown 模块不提供二维表格排版，表格语法保持纯文本显示（见[富文本与解析器](../guides/rich-text.md)）。
 - **屏幕阅读器编辑能力**：结构化光标、选区和辅助技术直接修改文字受 Unity 无障碍模块限制（见[无障碍设计](../development/accessibility-design.md)）。
 

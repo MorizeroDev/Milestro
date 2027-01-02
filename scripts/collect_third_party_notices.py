@@ -55,6 +55,7 @@ NON_WINDOWS_PLATFORMS: Tuple[str, ...] = (
 VULKAN_PLATFORMS: Tuple[str, ...] = (
     "android-arm64",
     "linux-amd64",
+    "windows-amd64",
 )
 
 # Explicit license file selections for Skia third_party/externals/* directories.

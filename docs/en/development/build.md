@@ -169,6 +169,11 @@ Android API 24+ and the NDK Vulkan library. For an API 23 GLES-only build, pass
 Desktop OpenGL and desktop Vulkan are controlled by
 `MILESTRO_ENABLE_DESKTOP_OPENGL_RENDER` and
 `MILESTRO_ENABLE_DESKTOP_VULKAN_RENDER`, both off by default.
+When desktop Vulkan is requested, CMake stops with an error if the Vulkan headers
+are missing instead of building without it. Windows release builds use the
+Vulkan headers only: set `VULKAN_SDK` (or pass `-DMILESTRO_VULKAN_INCLUDE_DIR=`)
+so `vulkan/vulkan.h` can be found, and the plugin never links `vulkan-1.lib`, so
+machines without a Vulkan loader can still load it for Direct3D.
 Before enabling an experimental backend, check appearance and performance on the
 target device; see the [rendering reference](../reference/rendering.md) for
 runtime boundaries.

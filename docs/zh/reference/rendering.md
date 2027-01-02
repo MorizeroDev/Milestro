@@ -79,7 +79,7 @@ OpenGLES3、OpenGLCore，不改变 Unity API，也不在 Vulkan 后端缺失时�
 
 | 平台 | 架构 | 包内原生插件路径 | 预编译后端配置 |
 | --- | --- | --- | --- |
-| Windows | x86-64 | `Milestro/Plugins/Win64/libMilestro.dll` | 默认 D3D12 / D3D11（桌面 Vulkan / OpenGL 为实验性构建选项） |
+| Windows | x86-64 | `Milestro/Plugins/Win64/libMilestro.dll` | D3D12 / D3D11 与 Vulkan，随 Unity 图形设备选择（桌面 OpenGL 为实验性构建选项） |
 | Linux | x86-64 | `Milestro/Plugins/Linux/x86_64/libMilestro.so` | 实验性桌面 OpenGL / Vulkan（Ubuntu 24.04 构建） |
 | macOS | arm64 (Apple Silicon) | `Milestro/Plugins/MacOS/Aarch64/libMilestro.dylib` | Metal |
 | Android | arm64-v8a | `Milestro/Plugins/Android/arm64-v8a/libMilestro.so` | GLES3；Vulkan 需 Android API 24+ |
@@ -97,7 +97,8 @@ StagingCopy 则在 CPU 上光栅化，再将整张纹理复制上传到 GPU。
 创建组件表面前设置 RenderSurface.VulkanBackend，或在显式 descriptor 上设置 VulkanBackend。
 每个目标创建后固定，修改全局配置不热切换已有表面。
 Android Vulkan 要求 API 24 或更新版本。
-桌面 Vulkan/OpenGL 是实验性构建选项，见[构建](../development/build.md)。
+Windows 包同时内置 Direct3D 与 Vulkan；只有 Unity 使用 Vulkan 时才需要系统的 Vulkan loader。
+其他平台的桌面 Vulkan 与桌面 OpenGL 是实验性构建选项，见[构建](../development/build.md)。
 
 ## 兼容性
 
