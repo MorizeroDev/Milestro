@@ -71,6 +71,9 @@ namespace Milestro.Components
         private float m_caretWidth = 2;
 
         [SerializeField]
+        private bool m_hideCaret;
+
+        [SerializeField]
         private TextInputAlignment m_textAlignment = TextInputAlignment.Left;
         [SerializeField] private TextInputParagraphDirection m_paragraphDirection = TextInputParagraphDirection.Ltr;
 
@@ -88,6 +91,26 @@ namespace Milestro.Components
 
         [SerializeField]
         private bool m_readOnly;
+
+        [SerializeField]
+        private bool m_interactable = true;
+
+        private TextInputEditKeyFilter? m_editKeyFilter;
+        private KeyCode suppressedRepeatKey;
+#if UNITY_EDITOR
+        private bool inspectorSyncedInteractable = true;
+        private bool inspectorSyncedHideSoftKeyboard;
+#endif
+
+        /// <summary>Remembers the settings a live input already acted on, so Inspector edits of other fields leave it alone.</summary>
+        [System.Diagnostics.Conditional("UNITY_EDITOR")]
+        private void RecordInspectorSyncedState()
+        {
+#if UNITY_EDITOR
+            inspectorSyncedInteractable = m_interactable;
+            inspectorSyncedHideSoftKeyboard = m_shouldHideSoftKeyboard;
+#endif
+        }
 
         [SerializeField]
         private bool m_maskInput;
@@ -150,6 +173,7 @@ namespace Milestro.Components
         [NonSerialized] private bool paintDirty = true;
         [NonSerialized] private bool caretVisible = true;
         [NonSerialized] private float nextBlinkTime;
+        [NonSerialized] private int selectionRevision;
         [NonSerialized] private bool compositionActive;
         [NonSerialized] private string lastCompositionText = "";
         [NonSerialized] private char pendingHighSurrogate;
@@ -200,23 +224,172 @@ namespace Milestro.Components
 
         public bool isFocused => IsDispatcherFocused;
 
+        public bool isComposing => enabled && compositionActive;
+
+        public bool hasSelection
+        {
+            get
+            {
+                var editor = editableText;
+                return enabled && m_selectionEnabled && editor != null && editor.Selection.HasSelection;
+            }
+        }
+
+        public int selectionStart
+        {
+            get
+            {
+                GetSelectionStateUtf16(out var start, out _, out _);
+                return start;
+            }
+        }
+
+        public int selectionEnd
+        {
+            get
+            {
+                GetSelectionStateUtf16(out _, out var end, out _);
+                return end;
+            }
+        }
+
+        public int caretPosition
+        {
+            get
+            {
+                GetSelectionStateUtf16(out _, out _, out var caret);
+                return caret;
+            }
+        }
+
         public string text
         {
             get => Text;
             set => Text = value;
         }
 
-        public bool Focus() => BeginEditingFromAccessibility();
+        public bool Focus()
+        {
+            softKeyboardOverride = null;
+            return BeginEditingFromAccessibility();
+        }
+
+        /// <summary>Focuses the input; <paramref name="openSoftKeyboard"/> overrides <see cref="shouldHideSoftKeyboard"/> for this call.</summary>
+        public bool Focus(bool openSoftKeyboard)
+        {
+            if (!isActiveAndEnabled || !m_interactable)
+            {
+                return false;
+            }
+
+            if (openSoftKeyboard)
+            {
+                CancelPendingSoftKeyboardClose();
+            }
+
+            var wasFocused = IsDispatcherFocused;
+            softKeyboardOverride = openSoftKeyboard;
+            ++explicitFocusDepth;
+            try
+            {
+                if (!BeginEditingFromAccessibility())
+                {
+                    // A focus request queued behind a running input transaction (for example
+                    // from another input's onSubmit) still gains focus later; keep the override
+                    // for that moment. Any other refusal drops it.
+                    if (inputRegistration?.IsFocusPending != true)
+                    {
+                        softKeyboardOverride = null;
+                    }
+
+                    return false;
+                }
+            }
+            finally
+            {
+                --explicitFocusDepth;
+            }
+
+            if (wasFocused && inputRegistration?.IsFocusPending != true)
+            {
+                ApplySoftKeyboardOverride();
+            }
+
+            return true;
+        }
 
         public void Blur() => EndEditingFromAccessibility();
 
+        public void SelectAll()
+        {
+            if (!enabled || !m_interactable || !m_selectionEnabled || compositionActive)
+            {
+                return;
+            }
+
+            var editor = editableText;
+            if (editor == null)
+            {
+                return;
+            }
+
+            ++selectionRevision;
+            ApplySelectionChange(editor.SelectAll());
+        }
+
+        public void MoveCaretToEnd()
+        {
+            if (!enabled || !m_interactable || compositionActive)
+            {
+                return;
+            }
+
+            var editor = editableText;
+            if (editor == null)
+            {
+                return;
+            }
+
+            ++selectionRevision;
+            ApplySelectionChange(editor.MoveDocumentEnd(extendSelection: false));
+        }
+
         internal EditableText? AccessibilityEditableText => editableText;
 
-        internal bool CompositionIsActive => compositionActive;
+        internal bool IsCaretDrawn => IsDispatcherFocused && caretVisible && !m_hideCaret;
+
+        internal void GetSelectionStateUtf16(out int start, out int end, out int caret)
+        {
+            var editor = editableText;
+            if (!enabled || editor == null)
+            {
+                start = 0;
+                end = 0;
+                caret = 0;
+                return;
+            }
+
+            var text = editor.Text;
+            caret = ClampUtf16Offset(editor.Cursor.Utf16Offset, text);
+            var selection = editor.Selection;
+            if (m_selectionEnabled && selection.HasSelection)
+            {
+                start = ClampUtf16Offset(editor.Utf8ToUtf16(selection.StartUtf8), text);
+                end = ClampUtf16Offset(editor.Utf8ToUtf16(selection.EndUtf8), text);
+                if (end < start)
+                {
+                    (start, end) = (end, start);
+                }
+                return;
+            }
+
+            start = caret;
+            end = caret;
+        }
 
         internal bool BeginEditingFromAccessibility()
         {
-            if (!isActiveAndEnabled)
+            if (!isActiveAndEnabled || !m_interactable)
             {
                 return false;
             }
@@ -227,7 +400,7 @@ namespace Milestro.Components
                 eventSystem.SetSelectedGameObject(gameObject);
             }
 
-            return IsDispatcherFocused || AcquireDispatcherFocus();
+            return AcquireDispatcherFocus();
         }
 
         internal void EndEditingFromAccessibility()
@@ -361,6 +534,30 @@ namespace Milestro.Components
         {
             get => m_caretWidth;
             set => m_caretWidth = value;
+        }
+
+        public bool hideCaret
+        {
+            get => m_hideCaret;
+            set
+            {
+                if (m_hideCaret == value)
+                {
+                    return;
+                }
+
+                m_hideCaret = value;
+                if (!m_hideCaret && IsDispatcherFocused)
+                {
+                    ResetBlink();
+                }
+                else
+                {
+                    editableText?.SetCaretVisible(IsCaretDrawn);
+                }
+
+                paintDirty = true;
+            }
         }
 
         public TextInputAlignment textAlignment
@@ -502,6 +699,39 @@ namespace Milestro.Components
             }
         }
 
+        /// <summary>
+        /// When <c>false</c> the text keeps rendering, but the input cannot be clicked, focused, selected or edited.
+        /// Turning it off while focused drops focus and closes the touch keyboard.
+        /// </summary>
+        public bool interactable
+        {
+            get => m_interactable;
+            set
+            {
+                if (m_interactable == value)
+                {
+                    return;
+                }
+
+                m_interactable = value;
+                RecordInspectorSyncedState();
+                if (!m_interactable)
+                {
+                    DropFocusForNonInteractable();
+                }
+            }
+        }
+
+        /// <summary>
+        /// Called for editing keys while the input is focused and not composing.
+        /// Return <c>false</c> to skip the key so the caret and text stay untouched.
+        /// </summary>
+        public TextInputEditKeyFilter? editKeyFilter
+        {
+            get => m_editKeyFilter;
+            set => m_editKeyFilter = value;
+        }
+
         public bool maskInput
         {
             get => m_maskInput;
@@ -562,7 +792,9 @@ namespace Milestro.Components
                 }
 
                 m_selectionEnabled = value;
+                ++selectionRevision;
                 ClearSelectionIfDisabled();
+                SyncTouchKeyboardSelection();
                 paintDirty = true;
             }
         }
@@ -604,6 +836,7 @@ namespace Milestro.Components
         protected override void OnEnable()
         {
             base.OnEnable();
+            RecordInspectorSyncedState();
             ElasticSettings();
             rectTransformCache = GetComponent<RectTransform>();
             inputRegistration?.Dispose();
@@ -651,6 +884,11 @@ namespace Milestro.Components
             {
                 return;
             }
+            if (softKeyboardOverride.HasValue && !IsDispatcherFocused && inputRegistration?.IsFocusPending != true)
+            {
+                // The queued focus request this choice belonged to was superseded or dropped.
+                softKeyboardOverride = null;
+            }
             if (m_consecutiveFailedRenderRetries > MaxConsecutiveFailedRenderRetries &&
                 UnityAutoRenderTextureSurface.ReadCurrentDeviceEpoch() != m_failedRetryDeviceEpoch)
             {
@@ -678,6 +916,11 @@ namespace Milestro.Components
 
         public void OnPointerDown(PointerEventData eventData)
         {
+            if (!m_interactable)
+            {
+                return;
+            }
+
             pointerSelecting = false;
             if (eventData.clickCount >= 2 && TrySelectByMultiClick(eventData))
             {
@@ -691,7 +934,7 @@ namespace Milestro.Components
 
         public void OnPointerClick(PointerEventData eventData)
         {
-            if (pointerSelecting || multiClickHandled)
+            if (!m_interactable || pointerSelecting || multiClickHandled)
             {
                 return;
             }
@@ -701,7 +944,7 @@ namespace Milestro.Components
 
         public void OnBeginDrag(PointerEventData eventData)
         {
-            if (multiClickHandled)
+            if (!m_interactable || multiClickHandled)
             {
                 return;
             }
@@ -712,7 +955,7 @@ namespace Milestro.Components
 
         public void OnDrag(PointerEventData eventData)
         {
-            if (!m_selectionEnabled || multiClickHandled)
+            if (!m_interactable || !m_selectionEnabled || multiClickHandled)
             {
                 return;
             }
@@ -1506,9 +1749,38 @@ namespace Milestro.Components
         }
 
 #if UNITY_EDITOR
+        /// <summary>Applies Inspector edits of interactable / soft keyboard settings to a live input.</summary>
+        private void SyncInspectorEditedInputState()
+        {
+            if (!Application.isPlaying || !isActiveAndEnabled)
+            {
+                return;
+            }
+
+            // Act only on settings the Inspector actually changed since they were last applied.
+            if (m_interactable != inspectorSyncedInteractable)
+            {
+                inspectorSyncedInteractable = m_interactable;
+                if (!m_interactable)
+                {
+                    DropFocusForNonInteractable();
+                    return;
+                }
+            }
+
+            if (m_shouldHideSoftKeyboard != inspectorSyncedHideSoftKeyboard)
+            {
+                inspectorSyncedHideSoftKeyboard = m_shouldHideSoftKeyboard;
+                ApplySoftKeyboardPreference();
+            }
+        }
+
         protected override void OnValidate()
         {
             base.OnValidate();
+            // First, so pending soft keyboard text is taken before the keyboard settings below
+            // write the model value back to a visible keyboard.
+            SyncInspectorEditedInputState();
             ElasticSettings().Validate();
             ValidateFormSettings();
             CoerceWrapModeForLineMode();
@@ -1529,6 +1801,7 @@ namespace Milestro.Components
             editableText?.SetMaskChar(m_maskChar);
             editableText?.SetTextOverflow(m_textOverflow);
             editableText?.SetEllipsis(m_ellipsisString);
+            editableText?.SetCaretVisible(IsCaretDrawn);
             ClearSelectionIfDisabled();
             ApplyImeCompositionMode();
             ApplyKeyboardOptions();
@@ -1605,6 +1878,10 @@ namespace Milestro.Components
 
         private void OnDispatcherFocusLost()
         {
+            if (inputRegistration?.IsFocusPending != true)
+            {
+                softKeyboardOverride = null;
+            }
             CloseTouchKeyboardSession();
             onFocusLost.Invoke();
         }
@@ -1614,12 +1891,56 @@ namespace Milestro.Components
             onValueChanged.Invoke(value);
         }
 
+        private void DropFocusForNonInteractable()
+        {
+            pointerSelecting = false;
+            multiClickHandled = false;
+            var eventSystem = EventSystem.current;
+            if (eventSystem != null && eventSystem.currentSelectedGameObject == gameObject)
+            {
+                eventSystem.SetSelectedGameObject(null);
+            }
+
+            ReleaseInputFocus();
+        }
+
+        private bool AllowEditKey(TextInputEditKey key)
+        {
+            var filter = m_editKeyFilter;
+            if (!m_interactable)
+            {
+                return false;
+            }
+
+            if (filter == null)
+            {
+                return true;
+            }
+
+            try
+            {
+                return filter(key) && m_interactable;
+            }
+            catch (Exception exception)
+            {
+                Debug.LogException(exception);
+                return false;
+            }
+        }
+
         private void ReleaseInputFocus()
         {
+            softKeyboardOverride = null;
             if (IsDispatcherFocused && inputRegistration != null)
             {
                 inputRegistration.ReleaseFocus();
                 return;
+            }
+
+            if (inputRegistration?.IsFocusPending == true)
+            {
+                // Withdraw a focus request still queued behind a running input transaction.
+                inputRegistration.ReleaseFocus();
             }
 
             ResetLocalInputState(releaseFocus: true);
@@ -1627,6 +1948,17 @@ namespace Milestro.Components
 
         private bool AcquireDispatcherFocus()
         {
+            if (explicitFocusDepth == 0)
+            {
+                // Only Focus(bool) may carry a soft keyboard choice into a focus request.
+                softKeyboardOverride = null;
+            }
+
+            if (!m_interactable)
+            {
+                return false;
+            }
+
             if (inputRegistration != null)
             {
                 return inputRegistration.AcquireFocus();
@@ -1646,6 +1978,7 @@ namespace Milestro.Components
             inputFrameState.Reset();
             ResetSurrogateInputState();
             ResetKeyRepeatState();
+            suppressedRepeatKey = KeyCode.None;
             if (releaseFocus)
             {
                 caretVisible = false;
@@ -1692,10 +2025,16 @@ namespace Milestro.Components
         {
             caretVisible = true;
             nextBlinkTime = Time.unscaledTime + Mathf.Max(0.05f, m_blinkInterval);
+            editableText?.SetCaretVisible(IsCaretDrawn);
         }
 
         private void UpdateCaretBlink()
         {
+            if (m_hideCaret)
+            {
+                return;
+            }
+
             if (Time.unscaledTime < nextBlinkTime)
             {
                 return;
@@ -1703,6 +2042,7 @@ namespace Milestro.Components
 
             caretVisible = !caretVisible;
             nextBlinkTime = Time.unscaledTime + Mathf.Max(0.05f, m_blinkInterval);
+            editableText?.SetCaretVisible(IsCaretDrawn);
             paintDirty = true;
         }
 
@@ -1714,7 +2054,7 @@ namespace Milestro.Components
             {
                 ClearPendingTextInput();
                 var readOnlyChanged = ClearActiveComposition();
-                readOnlyChanged |= ReadEditingKeys(frame, false, false);
+                readOnlyChanged |= ReadEditingKeys(frame, false, false, ResolveEnterAllowed(frame, false, string.Empty));
                 ApplyInputChange(readOnlyChanged, sessionBound: true);
                 return;
             }
@@ -1723,6 +2063,16 @@ namespace Milestro.Components
             var hadCompositionBeforeInput = compositionActive ||
                                             inputFrameState.HadComposition;
             var committedText = ReadCommittedText(frame, providerInput);
+            var enterAllowed = ResolveEnterAllowed(frame, hadCompositionBeforeInput, committedText);
+            if (!m_interactable)
+            {
+                return;
+            }
+
+            if (!enterAllowed)
+            {
+                committedText = committedText.Replace("\r", "").Replace("\n", "");
+            }
             var committedTextHadLineBreak = ContainsLineBreak(committedText);
             if (committedText.Length > 0 && editableText != null)
             {
@@ -1753,7 +2103,8 @@ namespace Milestro.Components
             }
             var editingGroupChanged = ReadEditingKeys(frame,
                 hadCompositionBeforeInput,
-                committedTextHadLineBreak);
+                committedTextHadLineBreak,
+                enterAllowed);
             if (editingGroupChanged)
             {
                 ApplyInputChange(changed: true, sessionBound: true);
@@ -1773,14 +2124,36 @@ namespace Milestro.Components
             }
         }
 
+        private bool ResolveEnterAllowed(HybridInputFrame frame, bool hadComposition, string committedText)
+        {
+            if (hadComposition || !string.IsNullOrEmpty(inputFrameState.CompositionText))
+            {
+                return true;
+            }
+
+            // A held Enter key repeats as committed line breaks without new key presses.
+            var pressed = frame.WasKeyPressed(KeyCode.Return) || frame.WasKeyPressed(KeyCode.KeypadEnter);
+            var heldOrReleased = frame.IsKeyPressed(KeyCode.Return) || frame.IsKeyPressed(KeyCode.KeypadEnter) ||
+                                 frame.WasKeyReleased(KeyCode.Return) || frame.WasKeyReleased(KeyCode.KeypadEnter);
+            var heldRepeat = heldOrReleased && ContainsLineBreak(committedText);
+            return !(pressed || heldRepeat) || AllowEditKey(TextInputEditKey.Enter);
+        }
+
         private bool ReadEditingKeys(HybridInputFrame frame,
             bool suppressForComposition,
-            bool suppressEnterInsertion)
+            bool suppressEnterInsertion,
+            bool enterAllowed)
         {
             if (suppressForComposition || compositionActive || editableText == null)
             {
                 ResetKeyRepeatState();
                 return false;
+            }
+
+            if (suppressedRepeatKey != KeyCode.None &&
+                (!frame.IsKeyPressed(suppressedRepeatKey) || frame.WasKeyPressed(suppressedRepeatKey)))
+            {
+                suppressedRepeatKey = KeyCode.None;
             }
 
             if (TryHandleUndoRedoShortcut(frame, out var historyChanged))
@@ -1794,7 +2167,7 @@ namespace Milestro.Components
             }
 
             var changed = false;
-            if (frame.WasKeyPressed(KeyCode.Return) || frame.WasKeyPressed(KeyCode.KeypadEnter))
+            if ((frame.WasKeyPressed(KeyCode.Return) || frame.WasKeyPressed(KeyCode.KeypadEnter)) && enterAllowed)
             {
                 ResetSurrogateInputState();
                 if (!m_readOnly && ShouldSubmitOnEnter(frame))
@@ -1808,7 +2181,7 @@ namespace Milestro.Components
                 }
             }
 
-            if (TextInputShortcutUtil.IsSelectAllDown(frame))
+            if (TextInputShortcutUtil.IsSelectAllDown(frame) && AllowEditKey(TextInputEditKey.SelectAll))
             {
                 ResetSurrogateInputState();
                 if (m_selectionEnabled)
@@ -1819,45 +2192,45 @@ namespace Milestro.Components
 
             var extendSelection = m_selectionEnabled && TextInputShortcutUtil.IsSelectionExtendDown(frame);
             var rtlParagraph = IsRtlParagraph();
-            if (ShouldProcessRepeatingKey(frame, KeyCode.LeftArrow, ref nextLeftRepeatTime))
+            if (ShouldProcessRepeatingKey(frame, KeyCode.LeftArrow, ref nextLeftRepeatTime) && AllowEditKey(TextInputEditKey.LeftArrow))
             {
                 ResetSurrogateInputState();
                 changed |= rtlParagraph
                     ? MoveRightArrow(frame, editableText, extendSelection)
                     : MoveLeftArrow(frame, editableText, extendSelection);
             }
-            if (ShouldProcessRepeatingKey(frame, KeyCode.RightArrow, ref nextRightRepeatTime))
+            if (ShouldProcessRepeatingKey(frame, KeyCode.RightArrow, ref nextRightRepeatTime) && AllowEditKey(TextInputEditKey.RightArrow))
             {
                 ResetSurrogateInputState();
                 changed |= rtlParagraph
                     ? MoveLeftArrow(frame, editableText, extendSelection)
                     : MoveRightArrow(frame, editableText, extendSelection);
             }
-            if (ShouldProcessRepeatingKey(frame, KeyCode.UpArrow, ref nextUpRepeatTime))
+            if (ShouldProcessRepeatingKey(frame, KeyCode.UpArrow, ref nextUpRepeatTime) && AllowEditKey(TextInputEditKey.UpArrow))
             {
                 ResetSurrogateInputState();
                 changed |= MoveUpArrow(frame, editableText, extendSelection);
             }
-            if (ShouldProcessRepeatingKey(frame, KeyCode.DownArrow, ref nextDownRepeatTime))
+            if (ShouldProcessRepeatingKey(frame, KeyCode.DownArrow, ref nextDownRepeatTime) && AllowEditKey(TextInputEditKey.DownArrow))
             {
                 ResetSurrogateInputState();
                 changed |= MoveDownArrow(frame, editableText, extendSelection);
             }
-            if (ShouldProcessRepeatingKey(frame, KeyCode.Home, ref nextHomeRepeatTime))
+            if (ShouldProcessRepeatingKey(frame, KeyCode.Home, ref nextHomeRepeatTime) && AllowEditKey(TextInputEditKey.Home))
             {
                 ResetSurrogateInputState();
                 changed |= TextInputShortcutUtil.IsDocumentBoundaryModifierDown(frame)
                     ? editableText.MoveDocumentStart(extendSelection)
                     : editableText.MoveLineStart(extendSelection);
             }
-            if (ShouldProcessRepeatingKey(frame, KeyCode.End, ref nextEndRepeatTime))
+            if (ShouldProcessRepeatingKey(frame, KeyCode.End, ref nextEndRepeatTime) && AllowEditKey(TextInputEditKey.End))
             {
                 ResetSurrogateInputState();
                 changed |= TextInputShortcutUtil.IsDocumentBoundaryModifierDown(frame)
                     ? editableText.MoveDocumentEnd(extendSelection)
                     : editableText.MoveLineEnd(extendSelection);
             }
-            if (ShouldProcessRepeatingKey(frame, KeyCode.PageUp, ref nextPageUpRepeatTime))
+            if (ShouldProcessRepeatingKey(frame, KeyCode.PageUp, ref nextPageUpRepeatTime) && AllowEditKey(TextInputEditKey.PageUp))
             {
                 ResetSurrogateInputState();
                 if (m_lineMode == TextInputLineMode.MultiLine)
@@ -1865,7 +2238,7 @@ namespace Milestro.Components
                     changed |= editableText.MovePageUp(extendSelection);
                 }
             }
-            if (ShouldProcessRepeatingKey(frame, KeyCode.PageDown, ref nextPageDownRepeatTime))
+            if (ShouldProcessRepeatingKey(frame, KeyCode.PageDown, ref nextPageDownRepeatTime) && AllowEditKey(TextInputEditKey.PageDown))
             {
                 ResetSurrogateInputState();
                 if (m_lineMode == TextInputLineMode.MultiLine)
@@ -1873,7 +2246,7 @@ namespace Milestro.Components
                     changed |= editableText.MovePageDown(extendSelection);
                 }
             }
-            if (ShouldProcessRepeatingKey(frame, KeyCode.Backspace, ref nextBackspaceRepeatTime))
+            if (ShouldProcessRepeatingKey(frame, KeyCode.Backspace, ref nextBackspaceRepeatTime) && AllowEditKey(TextInputEditKey.Backspace))
             {
                 ResetSurrogateInputState();
                 if (!m_readOnly)
@@ -1883,7 +2256,9 @@ namespace Milestro.Components
                         : editableText.DeleteBackward();
                 }
             }
-            if (ShouldProcessRepeatingKey(frame, KeyCode.Delete, ref nextDeleteRepeatTime))
+            if (suppressedRepeatKey != KeyCode.Delete &&
+                ShouldProcessRepeatingKey(frame, KeyCode.Delete, ref nextDeleteRepeatTime) &&
+                AllowEditKey(TextInputEditKey.Delete))
             {
                 ResetSurrogateInputState();
                 if (!m_readOnly)
@@ -1957,6 +2332,11 @@ namespace Milestro.Components
 
             if (TextInputShortcutUtil.IsUndoDown(frame))
             {
+                if (!AllowEditKey(TextInputEditKey.Undo))
+                {
+                    return true;
+                }
+
                 ResetSurrogateInputState();
                 ResetKeyRepeatState();
                 if (m_readOnly)
@@ -1969,6 +2349,11 @@ namespace Milestro.Components
 
             if (TextInputShortcutUtil.IsRedoDown(frame))
             {
+                if (!AllowEditKey(TextInputEditKey.Redo))
+                {
+                    return true;
+                }
+
                 ResetSurrogateInputState();
                 ResetKeyRepeatState();
                 if (m_readOnly)
@@ -1992,6 +2377,11 @@ namespace Milestro.Components
 
             if (TextInputShortcutUtil.IsCopyDown(frame))
             {
+                if (!AllowEditKey(TextInputEditKey.Copy))
+                {
+                    return true;
+                }
+
                 ResetSurrogateInputState();
                 ResetKeyRepeatState();
                 if (!m_allowCopy)
@@ -2009,6 +2399,16 @@ namespace Milestro.Components
 
             if (TextInputShortcutUtil.IsCutDown(frame))
             {
+                if (!AllowEditKey(TextInputEditKey.Cut))
+                {
+                    if (frame.WasKeyPressed(KeyCode.Delete))
+                    {
+                        suppressedRepeatKey = KeyCode.Delete;
+                    }
+
+                    return true;
+                }
+
                 ResetSurrogateInputState();
                 ResetKeyRepeatState();
                 if (!m_allowCopy)
@@ -2036,6 +2436,11 @@ namespace Milestro.Components
 
             if (TextInputShortcutUtil.IsPasteDown(frame))
             {
+                if (!AllowEditKey(TextInputEditKey.Paste))
+                {
+                    return true;
+                }
+
                 ResetSurrogateInputState();
                 ResetKeyRepeatState();
                 if (m_readOnly)
@@ -2165,6 +2570,27 @@ namespace Milestro.Components
                 ResetBlink();
                 paintDirty = true;
             }
+        }
+
+        private void ApplySelectionChange(bool changed)
+        {
+            var editor = editableText;
+            if (editor == null || !changed)
+            {
+                return;
+            }
+
+            ResetSurrogateInputState();
+            ResetKeyRepeatState();
+            editor.EnsureCaretVisible();
+            CancelScrollTweens();
+            SyncTouchKeyboardSelection();
+            if (IsDispatcherFocused)
+            {
+                UpdateCompositionCursorPosition();
+                ResetBlink();
+            }
+            paintDirty = true;
         }
 
         private bool TrySuppressKeyboardInterlockedScroll(PointerEventData eventData)
@@ -2749,7 +3175,7 @@ namespace Milestro.Components
             }
 
             m_retryPaintPending = false;
-            editableText.SetCaretVisible(IsDispatcherFocused && caretVisible);
+            editableText.SetCaretVisible(IsCaretDrawn);
             var submitted = surface!.TrySubmit(BuildRenderCommands(), out var replacedPending);
             if (!submitted)
             {
@@ -2949,6 +3375,7 @@ namespace Milestro.Components
             editableText.SetCaretColor(m_caretColor);
             editableText.SetSelectionColor(m_selectionColor);
             editableText.SetCaretWidth(m_caretWidth);
+            editableText.SetCaretVisible(IsCaretDrawn);
             editableText.SetViewport(ContentSize());
             ApplyEditableTextAutoMargin();
             ClearSelectionIfDisabled();

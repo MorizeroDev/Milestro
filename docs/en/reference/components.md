@@ -84,16 +84,18 @@ an internal native `EditableText`; do not add a child `TMP_InputField` or a manu
 
 ### Properties
 
-- Text: `Text`, `SetTextWithoutNotify(string)`, `Submit()`
+- Text and editing: `Text`, `SetTextWithoutNotify(string)`, `Focus()`, `Blur()`,
+  `isFocused`, `isComposing`, `hasSelection`, `selectionStart`, `selectionEnd`,
+  `caretPosition`, `SelectAll()`, `MoveCaretToEnd()`, `Submit()`, `Focus(bool)`
 - Appearance: `size`, `fontFamilies`, `textColor`, `caretColor`, `caretWidth`,
-  `selectionColor`, `textAlignment`, `lineMode`, `wrapMode`, `textOverflow`,
-  `ellipsisString`, `locale`, `srgb`
+  `hideCaret`, `selectionColor`, `textAlignment`, `lineMode`, `wrapMode`,
+  `textOverflow`, `ellipsisString`, `locale`, `srgb`
 - Form: `placeholder`, `characterLimit`, `contentType`, `characterValidation`,
   `keyboardType`, `readOnly`, `maskInput`, `maskChar`, `isPassword`,
-  `allowCopy`, `selectionEnabled`, `submitOnEnter`
+  `allowCopy`, `selectionEnabled`, `submitOnEnter`, `interactable`, `editKeyFilter`
 - Scroll: `smoothScroll`, `scrollTweenDurationSeconds`, `scrollElastic`,
   `GetScrollPercent*`, `ScrollToPercent*`, `TryGetScrollState`
-- Mobile: `shouldHideMobileInput`, `touchScreenKeyboard`
+- Mobile: `shouldHideMobileInput`, `shouldHideSoftKeyboard`, `touchScreenKeyboard`
 - Validation: `onValidateInput`, `onValidateEdit`
 
 See [Input and IME](../guides/input.md).

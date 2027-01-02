@@ -187,6 +187,7 @@ namespace Milestro.Components.Internal
 
         internal TouchScreenKeyboard? Keyboard => keyboard?.Keyboard;
         internal bool IsActive => keyboard != null;
+        internal int SessionToken => keyboard != null ? sessionToken : 0;
         internal bool UsesHiddenInput => keyboard != null && settings.HideMobileInput;
         internal bool IsCurrent(int token) => token != 0 && keyboard != null && sessionToken == token;
 
@@ -304,6 +305,34 @@ namespace Milestro.Components.Internal
             if (current.CanSetSelection)
             {
                 current.Selection = ClampSelection(selection, nextText);
+            }
+        }
+
+        internal void SyncSelection(string expectedText, RangeInt selection)
+        {
+            var current = keyboard;
+            if (current == null)
+            {
+                return;
+            }
+
+            var text = expectedText ?? string.Empty;
+            if (UsesHiddenInput)
+            {
+                SyncHidden(text, selection);
+                return;
+            }
+
+            // Visible mobile keyboard owns unpolled user input; never overwrite differing text
+            // or clobber its pending selection snapshot before the next Poll() consumes it.
+            if (!string.Equals(current.Text ?? string.Empty, text, System.StringComparison.Ordinal))
+            {
+                return;
+            }
+
+            if (current.CanSetSelection)
+            {
+                current.Selection = ClampSelection(selection, text);
             }
         }
 

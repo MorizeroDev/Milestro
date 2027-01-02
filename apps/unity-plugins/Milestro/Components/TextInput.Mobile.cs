@@ -9,6 +9,11 @@ namespace Milestro.Components
     public partial class TextInput
     {
         [SerializeField] private bool m_shouldHideMobileInput = true;
+        [SerializeField] private bool m_shouldHideSoftKeyboard;
+        private bool? softKeyboardOverride;
+        private bool touchKeyboardPolling;
+        private int explicitFocusDepth;
+        private int pendingSoftKeyboardCloseToken;
         [SerializeField]
         private TouchScreenKeyboardEvent m_OnTouchScreenKeyboardStatusChanged = new TouchScreenKeyboardEvent();
 
@@ -26,6 +31,46 @@ namespace Milestro.Components
             }
         }
 
+        /// <summary>
+        /// Keeps focus and hardware keyboard or IME input but never shows the on-screen keyboard.
+        /// Turning it on while the keyboard is open closes it without losing focus.
+        /// </summary>
+        public bool shouldHideSoftKeyboard
+        {
+            get => m_shouldHideSoftKeyboard;
+            set
+            {
+                if (m_shouldHideSoftKeyboard == value)
+                {
+                    return;
+                }
+
+                m_shouldHideSoftKeyboard = value;
+                RecordInspectorSyncedState();
+                ApplySoftKeyboardPreference();
+            }
+        }
+
+        private void ApplySoftKeyboardPreference()
+        {
+            if (m_shouldHideSoftKeyboard)
+            {
+                CloseSoftKeyboardKeepingFocus();
+                return;
+            }
+
+            CancelPendingSoftKeyboardClose();
+            if (IsDispatcherFocused && !m_readOnly && !touchKeyboardController.IsActive)
+            {
+                OpenTouchKeyboardSession();
+            }
+        }
+
+        private void CancelPendingSoftKeyboardClose()
+        {
+            pendingSoftKeyboardCloseToken = 0;
+        }
+
         public TouchScreenKeyboard? touchScreenKeyboard => touchKeyboardController.Keyboard;
 
         public TouchScreenKeyboardEvent onTouchScreenKeyboardStatusChanged =>
@@ -33,7 +78,46 @@ namespace Milestro.Components
 
         private void OpenTouchKeyboardSession()
         {
+            var allowed = softKeyboardOverride ?? !m_shouldHideSoftKeyboard;
+            softKeyboardOverride = null;
+            if (!allowed)
+            {
+                return;
+            }
+
+            CancelPendingSoftKeyboardClose();
             touchKeyboardController.Open(GetTouchKeyboardSettings(), m_text, CurrentTouchKeyboardSelection());
+        }
+
+        private void ApplySoftKeyboardOverride()
+        {
+            if (softKeyboardOverride is not bool open || !IsDispatcherFocused)
+            {
+                return;
+            }
+
+            if (open && !m_readOnly && !touchKeyboardController.IsActive)
+            {
+                OpenTouchKeyboardSession();
+                return;
+            }
+
+            softKeyboardOverride = null;
+            if (!open)
+            {
+                CloseSoftKeyboardKeepingFocus();
+            }
+        }
+
+        /// <summary>
+        /// Closes the current soft keyboard session once pending keyboard text has been taken.
+        /// A later request to show the keyboard (from a callback during that poll) cancels the
+        /// close, and a session opened in the meantime is never closed by it.
+        /// </summary>
+        private void CloseSoftKeyboardKeepingFocus()
+        {
+            pendingSoftKeyboardCloseToken = touchKeyboardController.SessionToken;
+            PollTouchKeyboardSession();
         }
 
         private void CloseTouchKeyboardSession()
@@ -55,6 +139,56 @@ namespace Milestro.Components
 
         private void PollTouchKeyboardSession()
         {
+            if (touchKeyboardPolling)
+            {
+                return;
+            }
+
+            touchKeyboardPolling = true;
+            var pollFailed = false;
+            try
+            {
+                PollTouchKeyboardSessionCore();
+            }
+            catch
+            {
+                pollFailed = true;
+                throw;
+            }
+            finally
+            {
+                touchKeyboardPolling = false;
+                // Also when a callback throws: finish the requested close and never carry it over.
+                var closeToken = pendingSoftKeyboardCloseToken;
+                pendingSoftKeyboardCloseToken = 0;
+                if (touchKeyboardController.IsCurrent(closeToken))
+                {
+                    CloseAfterPoll(pollFailed);
+                }
+            }
+        }
+
+        private void CloseAfterPoll(bool pollFailed)
+        {
+            if (!pollFailed)
+            {
+                CloseTouchKeyboardSession();
+                return;
+            }
+
+            // Keep the original poll exception for the caller; a failing close is only logged.
+            try
+            {
+                CloseTouchKeyboardSession();
+            }
+            catch (Exception exception)
+            {
+                Debug.LogException(exception);
+            }
+        }
+
+        private void PollTouchKeyboardSessionCore()
+        {
             if (!touchKeyboardController.IsActive)
             {
                 return;
@@ -65,6 +199,7 @@ namespace Milestro.Components
                 return;
             }
 
+            var selectionRevisionBeforePoll = selectionRevision;
             var poll = touchKeyboardController.Poll();
             if (poll.StatusChanged)
             {
@@ -73,7 +208,7 @@ namespace Milestro.Components
             }
             if (poll.HasSnapshot)
             {
-                ApplyTouchKeyboardSnapshot(poll.Text, poll.Selection, poll.SessionToken);
+                ApplyTouchKeyboardSnapshot(poll.Text, poll.Selection, poll.SessionToken, selectionRevisionBeforePoll);
                 if (!IsTouchKeyboardSessionCurrent(poll.SessionToken)) return;
             }
 
@@ -113,17 +248,8 @@ namespace Milestro.Components
                 return new RangeInt(m_text.Length, 0);
             }
 
-            var text = editor.Text;
-            var selection = editor.Selection;
-            if (selection.HasSelection)
-            {
-                var start = ClampUtf16Offset(editor.Utf8ToUtf16(selection.StartUtf8), text);
-                var end = ClampUtf16Offset(editor.Utf8ToUtf16(selection.EndUtf8), text);
-                return new RangeInt(start, end - start);
-            }
-
-            var caret = ClampUtf16Offset(editor.Cursor.Utf16Offset, text);
-            return new RangeInt(caret, 0);
+            GetSelectionStateUtf16(out var start, out var end, out _);
+            return new RangeInt(start, end - start);
         }
 
         private void SyncTouchKeyboardState()
@@ -136,7 +262,20 @@ namespace Milestro.Components
             touchKeyboardController.SyncHidden(m_text, CurrentTouchKeyboardSelection());
         }
 
-        private void ApplyTouchKeyboardSnapshot(string rawText, RangeInt? rawSelection, int sessionToken)
+        private void SyncTouchKeyboardSelection()
+        {
+            if (!touchKeyboardController.IsActive)
+            {
+                return;
+            }
+
+            touchKeyboardController.SyncSelection(m_text, CurrentTouchKeyboardSelection());
+        }
+
+        private void ApplyTouchKeyboardSnapshot(string rawText,
+            RangeInt? rawSelection,
+            int sessionToken,
+            int selectionRevisionBeforePoll)
         {
             var editor = editableText;
             if (editor == null || m_readOnly)
@@ -165,6 +304,7 @@ namespace Milestro.Components
                 nextText = currentText;
             }
 
+            var appliedText = nextText;
             if (!string.Equals(currentText, nextText, StringComparison.Ordinal))
             {
                 editor.BreakUndoGroup();
@@ -184,7 +324,12 @@ namespace Milestro.Components
             editor = editableText;
             if (editor == null) return;
 
-            ApplyTouchKeyboardSelection(rawSelection, editor.Text);
+            var listenerMutatedState = selectionRevision != selectionRevisionBeforePoll ||
+                !string.Equals(editor.Text, appliedText, StringComparison.Ordinal);
+            if (!listenerMutatedState)
+            {
+                ApplyTouchKeyboardSelection(rawSelection, editor.Text);
+            }
             touchKeyboardController.WriteVisible(editor.Text, CurrentTouchKeyboardSelection());
         }
 

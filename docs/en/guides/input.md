@@ -27,7 +27,7 @@ ordinary uGUI navigation, but it cannot focus a Milestro input field for editing
 | `size` | Font size |
 | `fontFamilies` | Ordered font-family list; defaults to `system-ui` |
 | `textColor` | Text color |
-| `caretColor`, `caretWidth`, `blinkInterval` | Caret appearance |
+| `caretColor`, `caretWidth`, `blinkInterval`, `hideCaret` | Caret appearance and independent caret visibility toggle |
 | `selectionColor`, `selectionEnabled` | Selection behavior |
 | `textAlignment` | `Left`, `Center`, or `Right` |
 | `lineMode` | `SingleLine` or `MultiLine` |
@@ -42,17 +42,24 @@ ordinary uGUI navigation, but it cannot focus a Milestro input field for editing
 | --- | --- |
 | `Text` | Canonical committed value |
 | `SetTextWithoutNotify(string)` | Change the value without firing `onValueChanged` |
+| `isFocused`, `isComposing` | Focus and active IME preedit state |
+| `hasSelection`, `selectionStart`, `selectionEnd`, `caretPosition` | Normalized UTF-16 selection range and caret offset |
+| `SelectAll()`, `MoveCaretToEnd()` | Select the full document or collapse the caret to the document end without triggering `onValueChanged`, `onEndEdit`, or `inputFormatter` |
+| `Focus()`, `Focus(bool openSoftKeyboard)`, `Blur()` | Acquire or release editing focus; the `bool` overload decides for this call whether the soft keyboard opens |
 | `placeholder` | Separate uGUI `Graphic` shown while empty |
 | `characterLimit` | Maximum Unicode scalar count, not a grapheme-cluster count; `0` is unlimited |
 | `contentType` | Standard, autocorrected, numeric, alphanumeric, name, email, password, PIN, or custom |
 | `characterValidation` | Built-in character filter; setting it changes `contentType` to `Custom` |
 | `keyboardType` | `TouchScreenKeyboardType` passed to mobile/keyboard providers |
 | `readOnly` | Prevents editing while retaining focus, caret navigation, and selection |
+| `interactable` | When `false`, text still renders but the input cannot be clicked, focused, selected, or edited |
+| `editKeyFilter` | `TextInputEditKeyFilter` called for editing keys while focused and not composing; return `false` to leave the key to your own code |
 | `maskInput`, `maskChar`, `isPassword` | Password-style display |
 | `allowCopy` | Allows copying the selected value |
 | `submitOnEnter` | In multiline mode, Enter submits instead of inserting a newline; Shift+Enter inserts a newline |
 | `smoothScroll`, `scrollTweenDurationSeconds` | Caret-following and wheel scroll animation |
 | `shouldHideMobileInput` | Hides the platform-native input box and edits the Unity field directly |
+| `shouldHideSoftKeyboard` | Keeps focus and hardware keyboard / IME input without showing the on-screen keyboard |
 
 `TextInput` also exposes `Submit()`. Submission retains focus; your listener may
 move focus or close the form, which then produces the normal `onEndEdit` and
@@ -60,15 +67,24 @@ move focus or close the form, which then produces the normal `onEndEdit` and
 
 ### Focus, selection, and read-only state
 
-These settings control different behavior; there is no separate TMP-style
-`interactable` state to reproduce:
+These settings control different behavior:
 
 - `readOnly = true` still allows focus, caret navigation, range selection, and
   copying when `selectionEnabled` and `allowCopy` allow them. It rejects edits
   and submission and does not open the mobile soft keyboard.
 - `selectionEnabled = false` disables range selection, not focus or editing.
-  The caret and mobile keyboard remain available, and copying still requires a
+  The caret and mobile keyboard remain available, `SelectAll()` becomes a no-op
+  while `MoveCaretToEnd()` still moves the caret, and copying still requires a
   selection permitted by `allowCopy`.
+- `hideCaret = true` suppresses only caret drawing across blinks, typing, and
+  re-focus while keeping focus, typing, and selection highlight active.
+- While `isComposing` is `true`, `SelectAll()` and `MoveCaretToEnd()` are
+  no-ops so IME preedit text is neither altered nor committed early.
+- `interactable = false` keeps the text visible but blocks clicking, focusing,
+  selecting, and editing, including `Focus()`, `SelectAll()`, and
+  `MoveCaretToEnd()`. Setting it on a focused input drops focus and closes the
+  soft keyboard; setting it back to `true` restores normal behavior. Unlike
+  `enabled = false`, the text keeps rendering.
 - `enabled = false`, or an inactive GameObject, rejects dispatcher focus and
   closes the soft keyboard. Disabling an already focused input ends that
   session once. Re-enable it and select it through the normal `EventSystem`
@@ -77,6 +93,22 @@ These settings control different behavior; there is no separate TMP-style
 Pointer selection and programmatic uGUI selection enter editing directly. There
 is no intermediate selected-but-not-editing state for ordinary mouse, touch, or
 programmatic selection.
+
+### Passing keys through
+
+`editKeyFilter` lets surrounding code keep keys such as the arrow keys for its
+own navigation while a `TextInput` is focused. It is called for
+`TextInputEditKey` values (arrows, `Home`, `End`, `PageUp`, `PageDown`, `Enter`,
+`Backspace`, `Delete`, and the select-all, copy, cut, paste, undo, and redo
+shortcuts) and is skipped while an IME is composing. Return `false` to leave the
+key alone: the text and caret stay untouched and your code can handle it.
+
+```csharp
+input.editKeyFilter = key => key is not (TextInputEditKey.UpArrow
+    or TextInputEditKey.DownArrow
+    or TextInputEditKey.PageUp
+    or TextInputEditKey.PageDown);
+```
 
 ## Events
 
@@ -206,6 +238,12 @@ rules, so the managed result is authoritative when native snapshots are applied.
   directly, with text and selection mirrored into the keyboard for context.
 - `false`: show the platform-native input field and poll its text back through
   the same canonicalization and validation pipeline.
+
+Set `shouldHideSoftKeyboard = true` to keep focus, hardware keyboards, and IME
+input while never showing the on-screen keyboard, for example in a search box
+driven by an attached keyboard. Turning it on while the keyboard is open immediately closes
+it without losing focus; turning it off while focused brings it back.
+`Focus(true)` or `Focus(false)` overrides the property for that single call.
 
 Android hardware keyboards suppress the soft keyboard in the same way as TMP.
 Blurring closes the session; Done submits and closes; Cancel or LostFocus closes

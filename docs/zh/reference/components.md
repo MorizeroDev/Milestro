@@ -78,16 +78,18 @@ producer.content = "Text";
 
 ### 属性
 
-- 文本：`Text`、`SetTextWithoutNotify(string)`、`Submit()`
+- 文本与编辑：`Text`、`SetTextWithoutNotify(string)`、`Focus()`、`Blur()`、
+  `isFocused`、`isComposing`、`hasSelection`、`selectionStart`、`selectionEnd`、
+  `caretPosition`、`SelectAll()`、`MoveCaretToEnd()`、`Submit()`、`Focus(bool)`
 - 外观：`size`、`fontFamilies`、`textColor`、`caretColor`、`caretWidth`、
-  `selectionColor`、`textAlignment`、`lineMode`、`wrapMode`、`textOverflow`、
-  `ellipsisString`、`locale`、`srgb`
+  `hideCaret`、`selectionColor`、`textAlignment`、`lineMode`、`wrapMode`、
+  `textOverflow`、`ellipsisString`、`locale`、`srgb`
 - 表单：`placeholder`、`characterLimit`、`contentType`、`characterValidation`、
   `keyboardType`、`readOnly`、`maskInput`、`maskChar`、`isPassword`、
-  `allowCopy`、`selectionEnabled`、`submitOnEnter`
+  `allowCopy`、`selectionEnabled`、`submitOnEnter`、`interactable`、`editKeyFilter`
 - 滚动：`smoothScroll`、`scrollTweenDurationSeconds`、`scrollElastic`、
   `GetScrollPercent*`、`ScrollToPercent*`、`TryGetScrollState`
-- 移动键盘：`shouldHideMobileInput`、`touchScreenKeyboard`
+- 移动键盘：`shouldHideMobileInput`、`shouldHideSoftKeyboard`、`touchScreenKeyboard`
 - 验证：`onValidateInput`、`onValidateEdit`
 
 详见[输入与 IME](../guides/input.md)。

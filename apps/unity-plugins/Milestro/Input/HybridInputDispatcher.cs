@@ -534,6 +534,13 @@ namespace Milestro.Input
             TryAcquireFocus(targetSinkId);
         }
 
+        private bool IsFocusPending(int sinkId)
+        {
+            return hasPendingFocusIntent &&
+                   pendingFocusSinkId == sinkId &&
+                   (focusedSinkId != sinkId || sessionBoundaryPending || releaseInProgress);
+        }
+
         private bool RequestFocus(int sinkId)
         {
             if (!IsMainThread() || IsRejectingTransactionWork() ||
@@ -541,7 +548,7 @@ namespace Milestro.Input
             {
                 return false;
             }
-            if (focusedSinkId == sinkId && !sessionBoundaryPending)
+            if (focusedSinkId == sinkId && !sessionBoundaryPending && !releaseInProgress)
             {
                 return true;
             }
@@ -1923,6 +1930,9 @@ namespace Milestro.Input
             }
 
             internal bool IsFocused => dispatcher?.focusedSinkId == sinkId;
+
+            /// <summary>True while a focus request is queued behind the running transaction.</summary>
+            internal bool IsFocusPending => dispatcher?.IsFocusPending(sinkId) == true;
 
             internal bool AcquireFocus()
             {

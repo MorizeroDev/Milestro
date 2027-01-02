@@ -119,37 +119,9 @@ namespace Milestro.Components
         private static TextInputAccessibilitySnapshot CaptureSnapshot(TextInput target)
         {
             var text = target.Text ?? string.Empty;
-            var caret = 0;
-            var selectionStart = 0;
-            var selectionEnd = 0;
-            var box = target.AccessibilityEditableText;
-            if (box != null)
-            {
-                caret = ClampOffset(box.Cursor.Utf16Offset, text.Length);
-                var selection = box.Selection;
-                if (selection.HasSelection)
-                {
-                    selectionStart = ClampOffset(box.Utf8ToUtf16(selection.StartUtf8), text.Length);
-                    selectionEnd = ClampOffset(box.Utf8ToUtf16(selection.EndUtf8), text.Length);
-                    if (selectionEnd < selectionStart)
-                    {
-                        (selectionStart, selectionEnd) = (selectionEnd, selectionStart);
-                    }
-                }
-                else
-                {
-                    selectionStart = caret;
-                    selectionEnd = caret;
-                }
-            }
-
+            target.GetSelectionStateUtf16(out var selectionStart, out var selectionEnd, out var caret);
             return new TextInputAccessibilitySnapshot(text, caret, selectionStart, selectionEnd,
-                target.IsDispatcherFocused, target.CompositionIsActive);
-        }
-
-        private static int ClampOffset(ulong utf16Offset, int textLength)
-        {
-            return utf16Offset >= (ulong)textLength ? textLength : (int)utf16Offset;
+                target.IsDispatcherFocused, target.isComposing);
         }
 
         private string ResolveLabel(TextInput target)

@@ -272,6 +272,37 @@ namespace Milestro.Tests
             Assert.That(source.LastSecure, Is.True);
         }
 
+        [Test]
+        public void SyncSelectionUpdatesVisibleKeyboardWhenTextMatchesAndPreservesUnpolledInput()
+        {
+            var source = new FakeKeyboardSource { Platform = RuntimePlatform.Android };
+            var controller = new TextInputTouchKeyboardController(source);
+            controller.Open(Settings(hideMobileInput: false), "a", new RangeInt(1, 0));
+            source.Keyboard.ResetWriteCounts();
+
+            // Same text: updates selection only without rewriting text.
+            controller.SyncSelection("a", new RangeInt(0, 1));
+            Assert.That(source.Keyboard.Text, Is.EqualTo("a"));
+            Assert.That(source.Keyboard.TextSetCount, Is.Zero);
+            Assert.That(source.Keyboard.Selection, Is.EqualTo(new RangeInt(0, 1)));
+
+            // Unpolled visible-keyboard input: differing text must not be overwritten or lose selection.
+            source.Keyboard.Text = "ab";
+            source.Keyboard.Selection = new RangeInt(2, 0);
+            source.Keyboard.Status = TouchScreenKeyboard.Status.Visible;
+            source.Keyboard.ResetWriteCounts();
+
+            controller.SyncSelection("a", new RangeInt(0, 1));
+            Assert.That(source.Keyboard.Text, Is.EqualTo("ab"));
+            Assert.That(source.Keyboard.TextSetCount, Is.Zero);
+            Assert.That(source.Keyboard.Selection, Is.EqualTo(new RangeInt(2, 0)));
+
+            var poll = controller.Poll();
+            Assert.That(poll.HasSnapshot, Is.True);
+            Assert.That(poll.Text, Is.EqualTo("ab"));
+            Assert.That(poll.Selection, Is.EqualTo(new RangeInt(2, 0)));
+        }
+
         private static TextInputTouchKeyboardSettings Settings(
             bool hideMobileInput = true,
             TouchScreenKeyboardType keyboardType = TouchScreenKeyboardType.Default,
@@ -332,15 +363,30 @@ namespace Milestro.Tests
         private sealed class FakeKeyboardHandle : ITextInputTouchKeyboardHandle
         {
             private bool active = true;
+            private string text;
 
             internal FakeKeyboardHandle(string text, int characterLimit)
             {
-                Text = text;
+                this.text = text;
                 CharacterLimit = characterLimit;
             }
 
             public TouchScreenKeyboard Keyboard => null!;
-            public string Text { get; set; }
+            public string Text
+            {
+                get => text;
+                set
+                {
+                    ++TextSetCount;
+                    text = value;
+                }
+            }
+            internal int TextSetCount { get; private set; }
+
+            internal void ResetWriteCounts()
+            {
+                TextSetCount = 0;
+            }
 
             public bool Active
             {
